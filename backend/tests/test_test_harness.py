@@ -250,6 +250,7 @@ def test_routed_worker_points_at_its_own_database_and_trees() -> None:
 def test_catalog_min_pack_is_referentially_closed() -> None:
     """The narrowed fixture pack parses and every kept job resolves its refs."""
     from app.core.seed_pack.manifest import parse_pack
+    from app.seeds.metrics import riasec_of_category
     from tests.seed_pack_fixture import CATALOG_MIN_JOBS, catalog_min_files
 
     parsed = parse_pack(catalog_min_files())
@@ -276,4 +277,42 @@ def test_catalog_min_pack_is_referentially_closed() -> None:
                 assert step["family_key"] in families, (path["job"], step)
             if step.get("skill_key"):
                 assert step["skill_key"] in skills, (path["job"], step)
+    for interest in by_type["interest_tags"]:
+        assert riasec_of_category(interest["category"]) is not None, interest
     assert parsed.digest.startswith("sha256:")
+
+
+async def test_catalog_min_seeds_the_riasec_category_anchors(db, tmp_path) -> None:
+    """`apply_catalog_min` seeds the anchors its interest tags require.
+
+    The planner rejects an interest tag whose category has no published
+    RIASEC anchor, so the narrowed fixture must seed them like a
+    reference-banks install. The anchors are deleted first: a fresh SQLite
+    worker's database does not carry the boot-time bank stamp.
+    """
+    import json
+
+    from sqlalchemy import delete, select
+
+    from app.models.metric_model import MetricCategoryAnchor
+    from tests.seed_pack_fixture import apply_catalog_min, catalog_min_files
+
+    interests = json.loads(catalog_min_files()["items/interest_tags/interests.json"])["items"]
+    required = {row["category"] for row in interests}
+
+    await db.execute(delete(MetricCategoryAnchor))
+    await db.commit()
+    assert await db.scalar(select(MetricCategoryAnchor.category).limit(1)) is None
+
+    await apply_catalog_min(db, tmp_path)
+
+    published = set(
+        (
+            await db.execute(
+                select(MetricCategoryAnchor.category).where(
+                    MetricCategoryAnchor.status == "published"
+                )
+            )
+        ).scalars()
+    )
+    assert required <= published

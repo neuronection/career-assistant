@@ -218,6 +218,7 @@ async def apply_catalog_pack(db, root: Path) -> FixtureCatalog:
 
 async def apply_catalog_min(db, root: Path) -> FixtureCatalog:
     """Apply the narrowed job-catalog pack (a handful of jobs)."""
+    await _seed_category_anchors(db)
     return await _apply_pack(db, root, catalog_min_files(), name="Fixture job catalog")
 
 
