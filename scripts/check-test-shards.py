@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
-"""Deterministic, duration-aware shard assignment for the backend test suite.
+"""Deterministic shard assignment by file count for the backend test suite.
 
-Plan 227 T1. The manifest is the file list pytest collects (one path per
-line, relative to ``backend/``); the duration table is a balance hint only,
-never a correctness input. Correctness comes from the manifest plus
-``--check``: every collected file is assigned exactly once, no duplicates,
-no empty shard.
+The manifest is the file list pytest collects (one path per line, relative
+to ``backend/``). By default every file weighs the same, so the shards are
+balanced by file count: this cannot go stale, and the committed duration
+table it replaces was measurably worse — on CI's own per-file durations it
+skewed the two shards 53.5% while the count split skewed 1.2%. An explicit
+``--durations`` table is an optional local-experiment input only; a file it
+does not name keeps the table's median weight. Correctness comes from the
+manifest plus ``--check``: every collected file is assigned exactly once,
+no duplicates, no empty shard.
 
 Usage::
 
     python3 scripts/check-test-shards.py --files /tmp/files.txt --of 2 \
         --shard 1 --out /tmp/shard.txt
     python3 scripts/check-test-shards.py --check --files /tmp/files.txt --of 2
+    python3 scripts/check-test-shards.py --check --files /tmp/files.txt \
+        --durations /tmp/durations.json --of 2
     python3 scripts/check-test-shards.py --merge-observations shard-1.json shard-2.json
     python3 scripts/check-test-shards.py --merge-observations --lane "" shard-1.json shard-2.json
     python3 scripts/check-test-shards.py --verify-junit junit-1.xml junit-2.xml \
@@ -31,17 +37,16 @@ from collections.abc import Iterable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_DURATIONS = ROOT / "backend" / "tests" / "ci_durations.json"
 DEFAULT_OBSERVATIONS = ROOT / "backend" / "tests" / "_xdist" / "skip_observations.json"
 PARALLEL_LANE = "not serial"
 SHARD_COUNT = 2
 
 
 def load_durations(path: Path) -> dict[str, float]:
-    """Read the per-file duration table (seconds), ignoring ``$``-prefixed metadata.
+    """Read an explicit per-file duration table (seconds), ignoring ``$`` metadata.
 
     Args:
-        path: path to ``backend/tests/ci_durations.json``.
+        path: an explicit duration table; the script has no default table.
 
     Returns:
         Mapping of manifest-relative file path to measured seconds.
@@ -92,11 +97,12 @@ def file_weight(path: str, durations: dict[str, float], default: float) -> float
 
     Args:
         path: manifest-relative file path.
-        durations: measured per-file seconds.
-        default: fallback weight for a file with no measurement.
+        durations: measured per-file seconds (empty for the uniform count split).
+        default: fallback weight for a file with no measurement — the table
+            median under ``--durations``, or ``1.0`` for the count split.
 
     Returns:
-        The file's weight in seconds.
+        The file's weight in seconds, or a unit count under the uniform default.
     """
     return durations.get(path, default)
 
@@ -123,7 +129,7 @@ def assign_shards(
     """
     if shard_count < 1:
         raise SystemExit("--of must be at least 1")
-    default = statistics.median(durations.values()) if durations else 0.0
+    default = statistics.median(durations.values()) if durations else 1.0
     ordered = sorted(files, key=lambda path: (-file_weight(path, durations, default), path))
     buckets: list[list[str]] = [[] for _ in range(shard_count)]
     loads = [0.0] * shard_count
@@ -135,16 +141,16 @@ def assign_shards(
 
 
 def shard_estimates(buckets: list[list[str]], durations: dict[str, float]) -> list[float]:
-    """Estimated wall per shard from the duration table.
+    """Estimated load per shard: seconds with a duration table, file count without.
 
     Args:
         buckets: per-shard file lists.
-        durations: measured per-file seconds.
+        durations: measured per-file seconds (empty for the uniform count split).
 
     Returns:
-        One estimated-seconds total per shard.
+        One estimated total per shard (seconds, or files under the count split).
     """
-    default = statistics.median(durations.values()) if durations else 0.0
+    default = statistics.median(durations.values()) if durations else 1.0
     return [
         round(sum(file_weight(path, durations, default) for path in bucket), 3)
         for bucket in buckets
@@ -382,6 +388,13 @@ def _self_test() -> None:
     assert max(loads) - min(loads) <= 2, f"self-test: LPT did not balance ({loads})"
     assert sum(len(bucket) for bucket in buckets) == len(files)
 
+    uniform = assign_shards(files, {}, 2)
+    uniform_counts = [len(bucket) for bucket in uniform]
+    assert max(uniform_counts) - min(uniform_counts) <= 1, (
+        f"self-test: uniform count split unbalanced ({uniform_counts})"
+    )
+    assert not validate_assignment(uniform, files), "self-test: count split is not a partition"
+
     measured = {"tests/a.py": 10.0, "tests/b.py": 10.0}
     fallback = assign_shards(["tests/a.py", "tests/b.py", "tests/c.py", "tests/d.py"], measured, 2)
     fallback_loads = shard_estimates(fallback, measured)
@@ -525,7 +538,12 @@ def main(argv: list[str] | None = None) -> int:
         metavar="JUNIT",
         help="prove these shard JUnit reports executed every node in --files",
     )
-    parser.add_argument("--durations", type=Path, default=DEFAULT_DURATIONS, help="duration table")
+    parser.add_argument(
+        "--durations",
+        type=Path,
+        default=None,
+        help="optional explicit per-file duration table; omit for the file-count split",
+    )
     args = parser.parse_args(argv)
 
     if args.self_test:
@@ -557,14 +575,17 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("FRAGMENT arguments are only valid with --merge-observations")
     if not args.files:
         parser.error("--files is required outside --self-test/--merge-observations")
-    durations = load_durations(args.durations)
+    durations = load_durations(args.durations) if args.durations else {}
     files = load_manifest(args.files)
     buckets = assign_shards(files, durations, args.shard_count)
     estimates = shard_estimates(buckets, durations)
     if args.check:
         problems = validate_assignment(buckets, files)
         for index, (bucket, estimate) in enumerate(zip(buckets, estimates, strict=True), start=1):
-            print(f"shard {index}/{args.shard_count}: {len(bucket)} files, ~{estimate:.1f} s")
+            if durations:
+                print(f"shard {index}/{args.shard_count}: {len(bucket)} files, ~{estimate:.1f} s")
+            else:
+                print(f"shard {index}/{args.shard_count}: {len(bucket)} files")
         if problems:
             for problem in problems:
                 print(f"FAIL: {problem}", file=sys.stderr)
@@ -582,11 +603,17 @@ def main(argv: list[str] | None = None) -> int:
     text = "\n".join(selected) + "\n"
     if args.out:
         args.out.write_text(text, encoding="utf-8")
-        print(
-            f"shard {args.shard}/{args.shard_count}: {len(selected)} files, "
-            f"~{estimates[args.shard - 1]:.1f} s -> {args.out}",
-            file=sys.stderr,
-        )
+        if durations:
+            print(
+                f"shard {args.shard}/{args.shard_count}: {len(selected)} files, "
+                f"~{estimates[args.shard - 1]:.1f} s -> {args.out}",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"shard {args.shard}/{args.shard_count}: {len(selected)} files -> {args.out}",
+                file=sys.stderr,
+            )
     else:
         sys.stdout.write(text)
     return 0

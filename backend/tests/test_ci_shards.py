@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 import re
+import statistics
 import subprocess
 import sys
 from pathlib import Path
@@ -19,7 +20,6 @@ BACKEND = Path(__file__).resolve().parents[1]
 ROOT = BACKEND.parent
 SCRIPT = ROOT / "scripts" / "check-test-shards.py"
 SKIP_WALL_SCRIPT = ROOT / "scripts" / "check-skip-wall.py"
-DURATIONS = BACKEND / "tests" / "ci_durations.json"
 ALLOWLIST = BACKEND / "tests" / "skip_allowlist.json"
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 PROTECTED_BACKEND_CHECK = "Backend (ruff + pytest)"
@@ -129,26 +129,65 @@ def _collected_files() -> tuple[str, ...]:
     return tuple(sorted(nodeids))
 
 
-def test_duration_table_names_only_collected_test_files() -> None:
-    durations = _shard_module().load_durations(DURATIONS)
-    assert durations, "the duration table is empty"
-    for path in durations:
-        file = BACKEND / path
-        assert path.startswith("tests/test_"), path
-        assert file.name.startswith("test_") and file.suffix == ".py", path
-        assert file.is_file(), f"{path} is not a real test file"
-
-
-def test_assignment_covers_the_collected_tree_for_two_and_four_shards() -> None:
+def test_the_default_count_split_covers_the_collected_tree_for_two_and_four_shards() -> None:
     module = _shard_module()
-    durations = module.load_durations(DURATIONS)
     files = list(_collected_files())
     assert files
     for shard_count in (2, 4):
-        buckets = module.assign_shards(files, durations, shard_count)
+        buckets = module.assign_shards(files, {}, shard_count)
         problems = module.validate_assignment(buckets, files)
         assert not problems, (shard_count, problems)
         assert all(buckets), f"shard {shard_count} left a shard empty"
+        counts = [len(bucket) for bucket in buckets]
+        assert max(counts) - min(counts) <= 1, (shard_count, counts)
+
+
+def test_the_cli_default_is_a_count_split_and_passes_check(tmp_path: Path) -> None:
+    manifest = tmp_path / "files.txt"
+    manifest.write_text(
+        "".join(f"tests/test_{index}.py\n" for index in range(10)), encoding="utf-8"
+    )
+    completed = _run_script(SCRIPT, "--files", str(manifest), "--of", "2", "--check")
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert "assignment covers 10 files exactly once" in completed.stdout, completed.stdout
+    # Without --durations the output reports files, not a fabricated seconds estimate.
+    assert "~" not in completed.stdout, completed.stdout
+
+
+def test_an_explicit_durations_file_weighs_a_missing_file_at_the_table_median(
+    tmp_path: Path,
+) -> None:
+    module = _shard_module()
+    table = tmp_path / "durations.json"
+    table.write_text(
+        json.dumps(
+            {
+                "$comment": "explicit local example",
+                "tests/test_heavy.py": 10.0,
+                "tests/test_medium.py": 4.0,
+                "tests/test_light.py": 2.0,
+            }
+        ),
+        encoding="utf-8",
+    )
+    durations = module.load_durations(table)
+    assert durations == {
+        "tests/test_heavy.py": 10.0,
+        "tests/test_medium.py": 4.0,
+        "tests/test_light.py": 2.0,
+    }
+    median = statistics.median(durations.values())
+    assert median == 4.0
+    fresh = "tests/test_fresh.py"
+    assert module.file_weight(fresh, durations, median) == median
+    buckets = module.assign_shards(
+        ["tests/test_heavy.py", "tests/test_medium.py", "tests/test_light.py", fresh],
+        durations,
+        2,
+    )
+    assert not module.validate_assignment(buckets, [*durations, fresh])
+    loads = module.shard_estimates(buckets, durations)
+    assert sum(loads) == 20.0, (loads, sum(loads))
 
 
 def test_a_duplicated_file_fails_the_assignment() -> None:
