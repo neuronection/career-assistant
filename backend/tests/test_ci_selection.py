@@ -3,7 +3,10 @@
 The selection is iteration tooling, never a gate: these cases pin the path
 sets, the always-run set, the static importer mapping (including parent-package
 imports), the full-suite triggers, the no-importer warning and the fact that no
-workflow wires the selection in.
+workflow wires the selection in. The curated ``REPO_ROOT_READ_LITERALS`` map is
+a discovery aid derived from the regression scan; a repo-root literal it does
+not name is not detected, which is safe only because the classifier never
+certifies a backend skip.
 """
 
 from __future__ import annotations
@@ -38,6 +41,12 @@ EXPECTED_BACKEND_READ = {
     "contracts/",
     "docs/",
     "README.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "CODE_OF_CONDUCT.md",
+    "AGENTS.md",
+    "LICENSE",
     "frontend/",
     "scripts/",
     "docker/",
@@ -72,7 +81,6 @@ EXPECTED_FULL_SUITE_DIRS = {
     "scripts/",
     "docker/",
     "packaging/",
-    "assets/",
 }
 REPO_ROOT_READ_LITERALS = {
     "docs/": "docs/",
@@ -90,7 +98,6 @@ REPO_ROOT_INPUTS = (
     "docs/capabilities.json",
     "docs/docs-tree.json",
     "README.md",
-    "assets/icon.svg",
     "frontend/src/App.tsx",
     "frontend/src/config/features.json",
 )

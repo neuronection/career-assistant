@@ -8,7 +8,10 @@ module to the test files whose static imports name that module or any parent
 package, adds changed test files themselves, and always keeps the always-run
 set. A changed module with no importer warns and keeps only the always-run
 set; a path no rule claims warns the same way; a full-suite trigger prints its
-reason and selects every test file.
+reason and selects every test file. The repo-root ``assets/`` directory is not
+a trigger: no backend test reads the canonical brand SVGs (``test_spa`` builds
+its own ``dist/assets``), so a brand change reaches the suite only through the
+files ``sync-brand.sh`` derives from them.
 
 Usage::
 
@@ -50,7 +53,6 @@ FULL_SUITE_DIRS = (
     "scripts/",
     "docker/",
     "packaging/",
-    "assets/",
 )
 FULL_SUITE_FILES = (
     "backend/pyproject.toml",

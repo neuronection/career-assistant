@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 import functools
 import importlib.util
 import json
@@ -73,6 +74,25 @@ def _needs(spec: dict) -> set[str]:
 def _step(job: str, name: str) -> dict:
     """One named step of a workflow job."""
     return next(step for step in _jobs()[job]["steps"] if step.get("name") == name)
+
+
+def _expanded_uploads(jobs: dict[str, dict], job: str) -> dict[str, str]:
+    """A job's uploaded artifact names mapped to their paths, matrix expanded."""
+    shards = jobs[job].get("strategy", {}).get("matrix", {}).get("shard", [None])
+    uploaded: dict[str, str] = {}
+    for step in jobs[job]["steps"]:
+        if "upload-artifact" not in str(step.get("uses", "")):
+            continue
+        name = str(step["with"]["name"])
+        path = str(step["with"]["path"])
+        for shard in shards:
+            expanded = (
+                name.replace("${{ matrix.shard }}", str(shard)),
+                path.replace("${{ matrix.shard }}", str(shard)),
+            )
+            previous = uploaded.setdefault(*expanded)
+            assert previous == expanded[1], (job, expanded, previous)
+    return uploaded
 
 
 def _run_script(script: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -393,6 +413,88 @@ def test_the_gates_use_the_partition_node_manifest() -> None:
             if "download-artifact" in str(step.get("uses", ""))
         ]
         assert artifact in downloads, (gate, downloads)
+
+
+def test_every_downloaded_artifact_matches_a_producer_and_the_gate_step() -> None:
+    jobs = _jobs()
+    lanes = {
+        POSTGRES_GATE: ("backend", POSTGRES_CHECKS),
+        SQLITE_GATE: ("backend-sqlite", SQLITE_CHECKS),
+    }
+    for gate, producers in lanes.items():
+        produced: dict[str, str] = {}
+        for producer in producers:
+            produced.update(_expanded_uploads(jobs, producer))
+        assert produced, gate
+
+        claimed: set[str] = set()
+        for step in jobs[gate]["steps"]:
+            if "download-artifact" not in str(step.get("uses", "")):
+                continue
+            with_ = step["with"]
+            name, pattern = with_.get("name"), with_.get("pattern")
+            assert bool(name) != bool(pattern), (gate, with_)
+            if name:
+                assert name in produced, (gate, name)
+                claimed.add(str(name))
+            else:
+                matched = {
+                    candidate
+                    for candidate in produced
+                    if fnmatch.fnmatchcase(candidate, str(pattern))
+                }
+                assert matched, (gate, pattern)
+                claimed |= matched
+        assert claimed == set(produced), (gate, sorted(set(produced) - claimed))
+
+        merge = str(_step(gate, MERGE_OBSERVATIONS)["run"])
+        combine = str(_step(gate, "Combine shard coverage")["run"])
+        verify = str(_step(gate, VERIFY_JUNIT_UNION)["run"])
+        for name, path in produced.items():
+            inner = Path(path).name
+            if "-coverage-" in name:
+                assert inner in combine, (gate, name, inner)
+            elif "-junit-" in name:
+                assert f"/tmp/junit/{name}/{inner}" in verify, (gate, name)
+            elif "-observations-" in name:
+                assert f"/tmp/observations/{name}/{inner}" in merge, (gate, name)
+
+
+def test_the_gate_merge_wall_and_verify_steps_cannot_be_skipped() -> None:
+    jobs = _jobs()
+    pinned = {
+        POSTGRES_GATE: (MERGE_OBSERVATIONS, POSTGRES_OBSERVATIONS_SKIP_WALL, VERIFY_JUNIT_UNION),
+        SQLITE_GATE: (MERGE_OBSERVATIONS, VERIFY_JUNIT_UNION),
+    }
+    for gate, names in pinned.items():
+        # `if: always()` keeps the gate reachable so the guard can turn a
+        # failed/skipped dependency red; the gate's own critical steps must
+        # therefore have no `if:` that could skip them and leave it green.
+        assert jobs[gate].get("if") == "always()", gate
+        for name in names:
+            step = _step(gate, name)
+            assert "if" not in step, (gate, name, step.get("if"))
+
+
+def test_junit_union_verification_rejects_an_extra_file(tmp_path: Path) -> None:
+    module = _shard_module()
+    manifest = tmp_path / "nodes.txt"
+    manifest.write_text("tests/test_a.py::t1\n", encoding="utf-8")
+    complete = tmp_path / "complete.xml"
+    complete.write_text(
+        '<testsuite><testcase classname="tests.test_a" name="t1" file="tests/test_a.py"/>'
+        "</testsuite>",
+        encoding="utf-8",
+    )
+    assert module.verify_junit([complete], manifest) == []
+    extra = tmp_path / "extra.xml"
+    extra.write_text(
+        '<testsuite><testcase classname="tests.test_z" name="t1" file="tests/test_z.py"/>'
+        "</testsuite>",
+        encoding="utf-8",
+    )
+    problems = module.verify_junit([complete, extra], manifest)
+    assert any("executed but not collected" in problem for problem in problems), problems
 
 
 def test_junit_union_verification_rejects_a_shortfall(tmp_path: Path) -> None:

@@ -15,8 +15,10 @@ The backend-read set is derived from the path literals ``backend/tests``
 actually reads, not from assumption: ``test_docs_claims`` reads ``README.md``,
 ``frontend/src/App.tsx`` and ``frontend/src/config/features.json``,
 ``test_product_capabilities`` reads ``docs/capabilities.json``, and
-``test_no_private_integration_mentions`` scans every tracked file. Because of
-that last one no non-empty diff is provably backend-disjoint, so
+``test_no_private_integration_mentions`` scans every tracked file — so the
+repo-root docs it scans are backend-read too. A regression test derives each
+prefix from the backend tests' own literals. Because the mention scan reads
+every tracked file, no non-empty diff is provably backend-disjoint, so
 ``skippable_backend`` is always false and the mapping carries
 ``skippable_reason``.
 
@@ -44,6 +46,12 @@ REQUIRED_BACKEND_READ = (
     "contracts/",
     "docs/",
     "README.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "CODE_OF_CONDUCT.md",
+    "AGENTS.md",
+    "LICENSE",
     "frontend/",
     "scripts/",
     "docker/",
@@ -263,7 +271,8 @@ def _self_check() -> None:
         (["docs/dev/testing.md"], {"backend": True, "docs": True}),
         (["docs/deploy.md"], {"backend": True, "docs": True}),
         (["README.md"], {"backend": True, "docs": True}),
-        (["CHANGELOG.md"], {"backend": False, "docs": True}),
+        (["CHANGELOG.md"], {"backend": True, "docs": True}),
+        (["CONTRIBUTING.md"], {"backend": True, "docs": True}),
         (["scripts/run-tests.sh"], {"backend": True, "infra": True}),
         (["docker/Dockerfile"], {"backend": True, "infra": True}),
         (["packaging/spec.py"], {"backend": True, "infra": True}),

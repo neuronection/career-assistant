@@ -328,10 +328,17 @@ def junit_file_counts(paths: Iterable[Path]) -> tuple[dict[str, int], int]:
 
 
 def verify_junit(junit_paths: Iterable[Path], manifest_path: Path) -> list[str]:
-    """Prove the shard JUnit union executed every collected node exactly once.
+    """Prove the shard JUnit union executed every collected file's cases once.
 
-    JUnit counts skipped cases too, so a deselected or lost node is a
-    shortfall rather than a silent gap. A node executed twice (a duplicated
+    A shard is a set of whole files — ``--dist loadfile`` never splits one
+    file across workers — so a file's tests can only be lost or doubled as a
+    unit. Per-file equality is therefore the meaningful check, and pytest node
+    identities are not reconstructed from JUnit's ``classname``/``name``:
+    parameters, classes and dynamically generated ids make that mapping
+    ambiguous. The union's total is checked as well.
+
+    JUnit counts skipped cases too, so a deselected or lost file is a
+    shortfall rather than a silent gap. A file executed twice (a duplicated
     shard assignment) is an overrun.
 
     Args:
@@ -346,6 +353,13 @@ def verify_junit(junit_paths: Iterable[Path], manifest_path: Path) -> list[str]:
     problems: list[str] = []
     if unattributed:
         problems.append(f"{unattributed} executed case(s) name no test file")
+    collected_total = sum(collected.values())
+    executed_total = sum(executed.values())
+    if executed_total != collected_total:
+        problems.append(
+            f"union executed {executed_total} case(s) for "
+            f"{collected_total} collected node(s)"
+        )
     for file, expected in sorted(collected.items()):
         actual = executed.get(file, 0)
         if actual < expected:
@@ -448,9 +462,13 @@ def _self_test() -> None:
         assert verify_junit([junit_one, junit_two], manifest) == [], (
             "self-test: a complete JUnit union failed"
         )
-        assert verify_junit([junit_one], manifest) == [
-            "tests/b.py: 0 executed < 1 collected (shortfall)"
-        ], "self-test: a shortfall passed"
+        shortfall = verify_junit([junit_one], manifest)
+        assert "tests/b.py: 0 executed < 1 collected (shortfall)" in shortfall, (
+            "self-test: a shortfall passed"
+        )
+        assert "union executed 2 case(s) for 3 collected node(s)" in shortfall, (
+            "self-test: the total shortfall passed"
+        )
         doubled = Path(tmp) / "junit-doubled.xml"
         doubled.write_text(
             '<testsuite><testcase classname="tests.test_a" name="t_one" '
@@ -521,7 +539,7 @@ def main(argv: list[str] | None = None) -> int:
             for problem in problems:
                 print(f"FAIL: {problem}", file=sys.stderr)
             return 1
-        print(f"JUnit union covers every node in {args.files}")
+        print(f"JUnit union covers every collected file in {args.files}")
         return 0
     if args.merge_observations:
         if args.files:
