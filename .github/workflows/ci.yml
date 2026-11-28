@@ -457,7 +457,7 @@ jobs:
         run: uv run pytest -m contract
 
   backend-sqlite-gate:
-    name: Backend on SQLite (desktop profile) — gate
+    name: Backend on SQLite (desktop profile)
     needs: [backend-sqlite, backend-sqlite-checks]
     if: always()
     runs-on: ubuntu-latest

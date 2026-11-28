@@ -23,6 +23,7 @@ SKIP_WALL_SCRIPT = ROOT / "scripts" / "check-skip-wall.py"
 ALLOWLIST = BACKEND / "tests" / "skip_allowlist.json"
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 PROTECTED_BACKEND_CHECK = "Backend (ruff + pytest)"
+PROTECTED_SQLITE_CHECK = "Backend on SQLite (desktop profile)"
 SQLITE_GATE = "backend-sqlite-gate"
 SQLITE_CHECKS = "backend-sqlite-checks"
 SQLITE_CHECKS_NAME = "Backend on SQLite (desktop profile) — checks"
@@ -345,6 +346,22 @@ def test_the_protected_backend_context_is_owned_by_one_gate_job() -> None:
     assert jobs["backend"]["strategy"]["matrix"]["shard"] == list(
         range(1, _shard_module().SHARD_COUNT + 1)
     )
+
+
+def test_the_protected_sqlite_context_is_owned_by_one_gate_job() -> None:
+    """Classic protection also requires the exact legacy SQLite job name.
+
+    It is not in the ruleset, so a matrix rename would orphan it silently and
+    block every merge; the aggregate gate must carry the context verbatim.
+    """
+    jobs = _jobs()
+    holders = [job for job, spec in jobs.items() if spec.get("name") == PROTECTED_SQLITE_CHECK]
+    assert holders == [SQLITE_GATE], holders
+    gate = jobs[holders[0]]
+    assert _needs(gate) == {"backend-sqlite", SQLITE_CHECKS}
+    assert gate.get("if") == "always()"
+    shard_names = [spec.get("name") for job, spec in jobs.items() if job == "backend-sqlite"]
+    assert all(str(name).endswith("— shard ${{ matrix.shard }}/2") for name in shard_names)
 
 
 def test_the_postgres_gate_restores_the_skip_wall_completeness() -> None:
