@@ -4,6 +4,29 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
+### Internal
+
+- **The reference banks are published as the `neuronection-reference-banks`
+  seed pack.** The official seeds repository now carries the eight assessment
+  questions, the two batteries, the ten CV layouts, the metric registry with
+  its RIASEC category anchors, and the skill-pack instructions as one
+  versioned pack (six formats, digest-pinned). The code banks still ship and
+  seed this release; the app's fixture lane installs the released bytes and
+  proves they reproduce today's banks, adopt an already-seeded database
+  without duplicates or re-created rows, and apply as a no-op the second time.
+
+### Added
+
+- **Skill packs now arrive as data and go live only when an admin publishes
+  them.** A pack apply stores each instruction version as a draft, so an
+  official-install or version apply never changes what a model reads; the
+  provider hub shows the full instruction preview and content hash, and an
+  explicit publish makes the draft visible and retires the same-key
+  predecessor. Revoking a version restores the previous version's published
+  pack, and the last published version of a key cannot be retired. A key
+  dropped from a pack is reported as a plan warning instead of being retired
+  automatically.
+
 ### Fixed
 
 - **The SQLite CI lane no longer hides a leaked subprocess transport.** The
@@ -39,6 +62,17 @@ All notable changes to **Career Assistant** are documented here.
 
 
 ### Changed
+
+- **The metric vocabulary is reference data, not code.** Dimensions and the
+  interest-category → Holland-letter anchors arrive through the seed-pack lane;
+  a single in-process registry serves both and refreshes after every pack
+  apply. Before the reference banks are installed, profile saves and
+  assessment completion still succeed but skip metric writes, and a manual
+  metric recompute answers `METRIC_BANK_NOT_LOADED` (409) instead of inventing
+  values. A catalog pack that carries interest tags is refused until the
+  anchor bank is installed, and an anchor still used by an active interest tag
+  cannot be retired. The one-click official catalog install installs the
+  reference-banks tile first.
 
 - **Every filter surface now uses the shared filter module.** The rail, its
   sections, the tri-state value chips and the applied-filter row render
