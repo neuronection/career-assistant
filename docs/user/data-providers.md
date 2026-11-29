@@ -32,8 +32,8 @@ Each empty surface names what is missing and links here.
 2. Pick a source:
    - **Git repository** — a public HTTPS repository, a pinned tag or commit,
      and the pack subpath (`packs/<publisher>/<pack>`).
-   - **Index URL** — a static `seed-repo.json` index (for example the official
-     mirror at `https://neuronection.com/api/v1/career/`).
+   - **Index URL** — any static `seed-repo.json` index you host (for example an
+     internal mirror of the seeds repository).
    - **Uploaded pack** — a pack zip containing `manifest.json` and
      `items/**.json`; it stays on your instance.
 3. Give it a name, priority and trust tier. Higher priority wins when two
