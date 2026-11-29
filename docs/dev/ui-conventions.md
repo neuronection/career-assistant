@@ -754,6 +754,51 @@ career keeps exactly one.
   failed (no numbers, no busy), `'ready'` otherwise —
   `lib/filterFacets.ts#countsState` is the one mapping from a request state
   to that union.
+- **The badge counts facets only** (plan §2.5). One rule on every surface —
+  `/postings`, `/catalog`, `/companies`, `/autopilot`, `/rankings`, the
+  preset bar — through one helper (`activeFilterCount` in
+  `lib/filterFacets.ts`): **one per included value, one per excluded value,
+  one per bound or boolean filter**. Not counted: the text query (`q`, a
+  description search), the `basis` population mode (`open`/`all` — the
+  page's own chip, not a rail filter), `skill_mode` and the skill-expansion
+  modifier, the sort, the view and the page/cursor. Include + exclude of the
+  same value is **two** (one per value). A tri-state toggle (`remote_only`,
+  `saved`, a company `min_open=0` "any" sentinel) passes `value !== null` /
+  `> 0` so its off-state cannot count. Measured delta of the rule: a typed
+  query `1 → 0` on `/postings` and `/catalog`, `basis=all` `1 → 0`, one skill
+  in `any` mode `2 → 1`; `/companies` and `/autopilot` already ignored
+  `q`/`sort` and now share the helper (no delta there). The applied-chip row
+  is not the badge: it also carries the search text and the mode chip
+  because they must stay removable (chips > badge), while a single range chip
+  can stand for two bounds (badge > chips). A page's "is anything saved worth
+  saving" gate is separate: the preset bar still offers **Save** for a
+  query-only view.
+- **A page size is never a corpus count**, in the rail footer or in a list
+  header. `/companies` has no total in its payload (`CompaniesOut` carries
+  rows + facets only), so its header says **`N shown`** (`companies.countShown`)
+  — never `N companies`. A surface whose payload carries a real total says
+  `showing N of M`; the page's own held rows may be fewer than that (the
+  endpoint caps `limit`).
+- **A collapsed section stays mounted**, hidden with the shared `hidden`
+  attribute (0.93.0), not unmounted. Controlled children therefore keep
+  their state across collapse (an in-progress picker, focus in a chip), and
+  nothing may rely on collapse to reset a child — remount with a `key` if it
+  must. Hidden content is out of the accessibility tree and the tab order, so
+  anything that must keep announcing (a live region, a result count) sits
+  outside the section.
+- **A section header carries a facet count, never an active-value count.**
+  Career passes no `count` to `FilterSection`: it has no per-axis facet
+  totals for the section title (and a facet count there would be a number
+  where a filter count belongs). The active **dot** marks state and the rail
+  header carries the live active count; `FilterSection.count` stays reserved
+  for a real facet total if a surface ever has one.
+- **Rankings keeps its inline rail on purpose.** It has no container band and
+  no collapsing sheet: `railLayout()` with no band resolves to `"rail"` at
+  every width, because its rail is an analysis panel (score-distribution
+  chart and recent searches) whose content does not belong in a filter
+  sheet. Its count still comes from the shared `activeFilterCount`. If it
+  ever gains a compact mode it must measure the page band like the other
+  four.
 
 ## 2l. Bulk-selection mode — one contract
 

@@ -223,6 +223,19 @@ describe("Companies browsing (plan 135)", () => {
     expect(screen.getByTestId("posting-closed")).toBeInTheDocument();
   });
 
+  it("reports how many companies the page holds, never a corpus count", async () => {
+    mocked.fetchCompanies.mockResolvedValue({ items: [COMPANY, PROPOSED], facets: null });
+    render(
+      <MemoryRouter initialEntries={["/companies"]}>
+        <Companies />
+      </MemoryRouter>
+    );
+    await screen.findByTestId("company-card-acme-cloud");
+    const count = screen.getByTestId("company-count");
+    expect(count).toHaveTextContent("2 shown");
+    expect(count).not.toHaveTextContent(/companies/i);
+  });
+
   it("sorts the directory and keeps the sort in the URL", async () => {
     mocked.fetchCompanies.mockResolvedValue({ items: [COMPANY], facets: null });
     const user = userEvent.setup();

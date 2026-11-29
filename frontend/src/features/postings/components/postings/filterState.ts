@@ -5,6 +5,7 @@
  */
 
 import { emptyFilterSpec, type FilterSpec } from "@/api/postings";
+import { activeFilterCount } from "@/lib/filterFacets";
 
 export interface ActiveChip {
   axis: string;
@@ -51,27 +52,44 @@ export const AXIS_DEFINITIONS: Record<string, AxisDef> = {
 };
 
 export function countActiveFilters(spec: FilterSpec): number {
-  let count = 0;
-  for (const axis of ["skills", "location", "companies", "source", "languages"] as const) {
-    const a = spec[axis] as { include: string[]; exclude: string[] };
-    count += a.include.length + a.exclude.length;
-  }
-  if (spec.skills.min_level !== null) count++;
-  if (spec.skills.include.length && spec.skills.expand !== "off") count++;
-  if (spec.salary.min !== null || spec.salary.max !== null || spec.salary.currency) count++;
-  if (spec.location.remote_only !== null) count++;
-  if (spec.companies.industries_include.length) count++;
-  if (spec.companies.industries_exclude.length) count++;
-  if (spec.seniority.min || spec.seniority.max) count++;
-  count += spec.seniority.exclude.length;
-  for (const axis of ["employment", "work_mode", "education"] as const) {
-    count += spec[axis].include.length + spec[axis].exclude.length;
-  }
-  if (spec.posted_within.days !== null) count++;
-  if (spec.match_score.min !== null || spec.match_score.max !== null) count++;
-  if (spec.saved.value !== null) count++;
-  if (spec.description.text) count++;
-  return count;
+  return activeFilterCount({
+    include: [
+      spec.skills.include,
+      spec.location.include,
+      spec.companies.include,
+      spec.companies.industries_include,
+      spec.source.include,
+      spec.languages.include,
+      spec.employment.include,
+      spec.work_mode.include,
+      spec.education.include,
+    ],
+    exclude: [
+      spec.skills.exclude,
+      spec.seniority.exclude,
+      spec.location.exclude,
+      spec.companies.exclude,
+      spec.companies.industries_exclude,
+      spec.source.exclude,
+      spec.languages.exclude,
+      spec.employment.exclude,
+      spec.work_mode.exclude,
+      spec.education.exclude,
+    ],
+    // Not here: `description.text` (a text search), `skills.expand`/`hops`
+    // (how the skills match) and `sort` — none is a facet (plan §2.5).
+    bounds: [
+      spec.skills.min_level,
+      spec.salary.min,
+      spec.salary.max,
+      spec.seniority.min,
+      spec.seniority.max,
+      spec.posted_within.days,
+      spec.match_score.min,
+      spec.match_score.max,
+    ],
+    flags: [spec.location.remote_only !== null, spec.saved.value !== null],
+  });
 }
 
 export function buildSummaryChips(spec: FilterSpec): ActiveChip[] {

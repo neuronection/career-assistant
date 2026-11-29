@@ -55,4 +55,13 @@ describe("companies URL params", () => {
     expect(toParams(filters)).toEqual({ min_open: 3 });
     expect(countActive(filters)).toBe(2);
   });
+
+  it("does not count the search text or the sort, and counts each value once", () => {
+    expect(countActive(parseFilters(new URLSearchParams("q=acme&sort=name")))).toBe(0);
+    expect(countActive(parseFilters(new URLSearchParams("seniority=mid")))).toBe(1);
+    expect(countActive(parseFilters(new URLSearchParams("seniority_exclude=junior")))).toBe(1);
+    expect(
+      countActive(parseFilters(new URLSearchParams("seniority=mid&seniority_exclude=junior")))
+    ).toBe(2);
+  });
 });

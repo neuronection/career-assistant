@@ -11,7 +11,7 @@ import { FitStaleBadge } from "@/features/postings/components/FitStaleBadge";
 import { EmptyState, SearchableDropdown } from "@/components/ui";
 import { FilterRail } from "@neuronection/assistant-ui/filters";
 import { FilterRailSearch } from "@/components/filters/FilterRailSearch";
-import { railLabels, railLayout } from "@/lib/filterFacets";
+import { activeFilterCount, railLabels, railLayout } from "@/lib/filterFacets";
 import { useSearchHistory } from "@/hooks/useSearchHistory";
 import { CatalogEmptyNotice } from "@/components/CatalogEmptyNotice";
 import { ReferenceBankEmptyNotice } from "@/components/ReferenceBankEmptyNotice";
@@ -124,10 +124,11 @@ export function Rankings() {
     return buckets;
   }, [items]);
 
-  const activeCount =
-    [q.trim(), family, interests.trim(), demand, status].filter(Boolean).length +
-    (minScore !== null ? 1 : 0) +
-    (stretch ? 1 : 0);
+  const activeCount = activeFilterCount({
+    // `q` is the search field and `sort` an order — neither is a facet.
+    bounds: [family, interests.trim(), demand, status, minScore],
+    flags: [stretch],
+  });
   const clearFilters = () => {
     setQ("");
     setFamily("");

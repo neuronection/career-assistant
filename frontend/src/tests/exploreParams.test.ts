@@ -99,6 +99,31 @@ describe("explore URL params", () => {
   });
 });
 
+describe("active count is facets only (plan 2.5)", () => {
+  it("keeps the badge at zero for the query, the basis mode, the skill mode and the sort", () => {
+    expect(countActive(parseFilters(new URLSearchParams("q=backend")))).toBe(0);
+    expect(countActive(parseFilters(new URLSearchParams("basis=all")))).toBe(0);
+    expect(countActive(parseFilters(new URLSearchParams("sort=salary")))).toBe(0);
+    expect(
+      countActive(parseFilters(new URLSearchParams("skills=sql&skill_mode=any")))
+    ).toBe(1);
+  });
+
+  it("counts one per value, include and exclude separately", () => {
+    expect(countActive(parseFilters(new URLSearchParams("seniority=mid")))).toBe(1);
+    expect(countActive(parseFilters(new URLSearchParams("seniority_exclude=intern")))).toBe(1);
+    expect(
+      countActive(parseFilters(new URLSearchParams("seniority=mid&seniority_exclude=intern")))
+    ).toBe(2);
+  });
+
+  it("counts a bound or a toggle once", () => {
+    expect(countActive(parseFilters(new URLSearchParams("posted_within=7d")))).toBe(1);
+    expect(countActive(parseFilters(new URLSearchParams("salary_min=40000")))).toBe(1);
+    expect(countActive(parseFilters(new URLSearchParams("seen_exclude=true")))).toBe(1);
+  });
+});
+
 describe("explore basis (plan 195)", () => {
   it("parses all and defaults to open", () => {
     expect(parseFilters(new URLSearchParams("basis=all")).basis).toBe("all");
@@ -106,10 +131,10 @@ describe("explore basis (plan 195)", () => {
     expect(parseFilters(new URLSearchParams("basis=nonsense")).basis).toBe("open");
   });
 
-  it("serializes all only, and counts it as an active filter", () => {
+  it("serializes all only, and does not count the basis mode as a filter", () => {
     expect(toSearchParams({ ...DEFAULT_FILTERS, basis: "all" }).get("basis")).toBe("all");
     expect(toSearchParams(DEFAULT_FILTERS).has("basis")).toBe(false);
-    expect(countActive({ ...DEFAULT_FILTERS, basis: "all" })).toBe(1);
+    expect(countActive({ ...DEFAULT_FILTERS, basis: "all" })).toBe(0);
     expect(countActive(DEFAULT_FILTERS)).toBe(0);
   });
 

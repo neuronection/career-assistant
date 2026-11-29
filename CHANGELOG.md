@@ -64,6 +64,29 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Changed
 
+- **The filter badge counts facets, not searches or settings.** Every rail
+  (`/postings`, `/catalog`, `/companies`, `/autopilot`, `/rankings`) and the
+  preset bar now share one rule through `activeFilterCount`
+  (`lib/filterFacets.ts`): one per included value, one per excluded value, one
+  per bound or boolean filter. The text query, the `basis` population mode,
+  `skill_mode`/skill expansion, the sort, the view and the page no longer
+  move the badge — a typed query or "all postings" reads **0** where it read
+  **1**, and one skill in `any` mode reads **1** where it read **2**.
+  Include+exclude of the same value is two, one per value. Mode and search
+  chips stay removable in the applied row, so the chip count can exceed the
+  badge. Saving a preset is still offered for a query-only view (its gate is
+  "no facet and no query"), and **a section header never shows an
+  active-value count**: career has no axis totals, so the active dot carries
+  the state and the rail header carries the number. Two layout notes are now
+  recorded rather than implicit: a collapsed `FilterSection` stays mounted
+  (hidden, not unmounted) and Rankings keeps its inline rail on purpose (its
+  rail is the score-distribution panel, not a filter sheet).
+
+- **The companies header says how many it shows, not how many exist.** The
+  `/companies` payload (`CompaniesOut`) carries rows and facets but **no
+  total**, so the header prints the localized **`N shown`** instead of
+  presenting the page size as `N companies`. A surface whose payload carries a
+  real total says `showing N of M`.
 - **The remaining reference banks ship only as the `neuronection-reference-banks`
   pack.** The bundled assessment, CV-template, metric and skill-pack JSON, the
   code seeders and the boot stamping pass are gone; a fresh instance's

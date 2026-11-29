@@ -64,6 +64,31 @@ describe("findingsFilterState", () => {
     expect(countActiveFindingsFilters(several)).toBe(6);
   });
 
+  it("does not count the goal, run, view or sort", () => {
+    const context = {
+      ...DEFAULT_FINDINGS_FILTERS,
+      goal: "g1",
+      runId: "r1",
+      view: "byrun" as const,
+      sort: "score" as const,
+    };
+    expect(countActiveFindingsFilters(context)).toBe(0);
+  });
+
+  it("counts each bound and toggle once", () => {
+    for (const filter of [
+      { minScore: 0 },
+      { coverageMin: 2 },
+      { source: "board" },
+      { seniority: "senior" as const },
+      { postedWithin: "7d" },
+      { remote: true },
+      { hideApplied: true },
+    ]) {
+      expect(countActiveFindingsFilters({ ...DEFAULT_FINDINGS_FILTERS, ...filter })).toBe(1);
+    }
+  });
+
   it("maps the filter set onto the feed endpoint's params", () => {
     const params = toFeedParams({
       ...DEFAULT_FINDINGS_FILTERS,

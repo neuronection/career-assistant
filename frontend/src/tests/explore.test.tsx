@@ -476,17 +476,22 @@ describe("Explore page", () => {
     expect(await screen.findByTestId("preset-note")).toHaveTextContent("Preset saved");
   });
 
-  it("clears all filters", async () => {
+  it("clears all filters and the search text", async () => {
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={["/?seniority=mid"]}>
         <Explore />
+        <LocationProbe />
       </MemoryRouter>
     );
     fireEvent.change(await screen.findByTestId("explore-q"), {
       target: { value: "engineer" },
     });
+    await waitFor(() =>
+      expect(screen.getByTestId("location-search")).toHaveTextContent("q=engineer")
+    );
     fireEvent.click(await screen.findByRole("button", { name: /Clear all/ }));
     expect(screen.getByTestId("explore-q")).toHaveValue("");
+    expect(screen.getByTestId("location-search").textContent).toBe("");
   });
 
   it("labels the job facet with titles and supports multi-select include-only", async () => {
@@ -546,6 +551,27 @@ describe("Explore page", () => {
       )
     );
     expect(countBadge("explore-filters")).toHaveTextContent("1");
+  });
+
+  it("counts no badge for a search, the basis mode or the skill mode", async () => {
+    render(
+      <MemoryRouter initialEntries={["/postings?q=backend&basis=all&sort=salary"]}>
+        <Explore band="compact" />
+      </MemoryRouter>
+    );
+    await screen.findByTestId("explore");
+    expect(countBadge("explore-filters")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Filters \(/ })).not.toBeInTheDocument();
+  });
+
+  it("counts one per included and excluded value on the badge", async () => {
+    render(
+      <MemoryRouter initialEntries={["/postings?seniority=mid&seniority_exclude=junior"]}>
+        <Explore band="compact" />
+      </MemoryRouter>
+    );
+    await screen.findByTestId("explore");
+    expect(screen.getByRole("button", { name: "Filters (2)" })).toBeInTheDocument();
   });
 
   it("collapses the rail into a toolbar and filter sheet on a narrow page", async () => {

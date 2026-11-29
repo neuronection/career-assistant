@@ -1,4 +1,5 @@
 import type { ExploreParams } from "@/types";
+import { activeFilterCount } from "@/lib/filterFacets";
 
 export const POSTED_WINDOWS = [
   { value: "24h", labelKey: "explore.posted.h24" },
@@ -316,30 +317,48 @@ export function toSearchParams(filters: Filters): URLSearchParams {
 }
 
 export function countActive(filters: Filters): number {
-  let count = 0;
-  if (filters.q) count++;
-  if (filters.basis === "all") count++;
-  count += filters.skills.length + filters.skillsExclude.length;
-  if (filters.skillMode !== "all" && filters.skills.length) count++;
-  if (filters.postedWithin) count++;
-  if (filters.salaryMin) count++;
-  if (filters.city) count++;
-  if (filters.country) count++;
-  count += filters.employmentType.length + filters.mappedFamily.length;
-  count += filters.job.length;
-  count += filters.seniority.length + filters.seniorityExclude.length;
-  count += filters.remotePolicy.length + filters.remotePolicyExclude.length;
-  count += filters.source.length + filters.sourceExclude.length;
-  count += filters.contract.length + filters.contractExclude.length;
-  count += filters.travel.length + filters.travelExclude.length;
-  count += filters.opportunityType.length + filters.opportunityTypeExclude.length;
-  count += filters.workAuthorization.length + filters.workAuthorizationExclude.length;
-  if (filters.closingWithin) count++;
-  count += filters.schedule.length + filters.scheduleExclude.length;
-  count += filters.orgs.length + filters.orgsExclude.length;
-  if (filters.extractedOnly) count++;
-  if (filters.saved) count++;
-  if (filters.seenExclude) count++;
-  if (filters.hideDuplicates) count++;
-  return count;
+  return activeFilterCount({
+    include: [
+      filters.skills.map((skill) => skill.key),
+      filters.employmentType,
+      filters.mappedFamily,
+      filters.job,
+      filters.seniority,
+      filters.remotePolicy,
+      filters.source,
+      filters.contract,
+      filters.travel,
+      filters.opportunityType,
+      filters.workAuthorization,
+      filters.schedule,
+      filters.orgs,
+    ],
+    exclude: [
+      filters.skillsExclude,
+      filters.seniorityExclude,
+      filters.remotePolicyExclude,
+      filters.sourceExclude,
+      filters.contractExclude,
+      filters.travelExclude,
+      filters.opportunityTypeExclude,
+      filters.workAuthorizationExclude,
+      filters.scheduleExclude,
+      filters.orgsExclude,
+    ],
+    // Bounds and toggles count once each. Not here: `q`, `basis`,
+    // `skillMode` and `sort` — searches and settings, not facets (plan §2.5).
+    bounds: [
+      filters.postedWithin,
+      filters.salaryMin,
+      filters.city,
+      filters.country,
+      filters.closingWithin,
+    ],
+    flags: [
+      filters.extractedOnly,
+      filters.saved,
+      filters.seenExclude,
+      filters.hideDuplicates,
+    ],
+  });
 }

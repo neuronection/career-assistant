@@ -5537,7 +5537,7 @@
   },
   "companies": {
     "subtitle": "Companies hiring right now — reviewed facts, financials with sources, and every open posting in one place.",
-    "count": "{{count}} companies",
+    "countShown": "{{count}} shown",
     "sortBy": "Sort",
     "sortOpen": "Most open roles",
     "sortName": "Name A–Z",
