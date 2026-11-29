@@ -250,8 +250,7 @@ def test_routed_worker_points_at_its_own_database_and_trees() -> None:
 def test_catalog_min_pack_is_referentially_closed() -> None:
     """The narrowed fixture pack parses and every kept job resolves its refs."""
     from app.core.seed_pack.manifest import parse_pack
-    from app.seeds.metrics import riasec_of_category
-    from tests.seed_pack_fixture import CATALOG_MIN_JOBS, catalog_min_files
+    from tests.seed_pack_fixture import CATALOG_MIN_JOBS, bank_items, catalog_min_files
 
     parsed = parse_pack(catalog_min_files())
     by_type: dict[str, list[dict]] = {}
@@ -277,8 +276,9 @@ def test_catalog_min_pack_is_referentially_closed() -> None:
                 assert step["family_key"] in families, (path["job"], step)
             if step.get("skill_key"):
                 assert step["skill_key"] in skills, (path["job"], step)
+    anchored = {row["category"] for row in bank_items("metric_category_anchors")}
     for interest in by_type["interest_tags"]:
-        assert riasec_of_category(interest["category"]) is not None, interest
+        assert interest["category"] in anchored, interest
     assert parsed.digest.startswith("sha256:")
 
 
