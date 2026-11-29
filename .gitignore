@@ -94,3 +94,5 @@ frontend/coverage/
 
 # Operator-feeder compose override written by scripts/install.sh (host-local).
 docker/docker-compose.integrations.yml
+
+.translations-state/
