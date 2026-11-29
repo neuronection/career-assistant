@@ -6,6 +6,7 @@
  */
 
 import type { FindingFeedParams, FindingFeedSort, FindingFeedState } from "@/api/autopilot";
+import { activeFilterCount } from "@/lib/filterFacets";
 
 export const FINDINGS_POSTED_WINDOWS = ["24h", "7d", "30d", "90d"] as const;
 export const FINDINGS_SENIORITIES = [
@@ -56,18 +57,12 @@ const STATE_VALUES: FindingFeedState[] = ["open", "dismissed", "all"];
 const VIEW_VALUES = ["flat", "byrun"] as const;
 
 export function countActiveFindingsFilters(f: FindingsFilters): number {
-  let count = 0;
-  if (f.state !== DEFAULT_FINDINGS_FILTERS.state) count++;
-  if (!f.latest) count++;
-  if (f.hideApplied) count++;
-  if (f.minScore !== null) count++;
-  if (f.coverageMin !== null) count++;
-  if (f.org.trim()) count++;
-  if (f.source) count++;
-  if (f.seniority) count++;
-  if (f.remote) count++;
-  if (f.postedWithin) count++;
-  return count;
+  return activeFilterCount({
+    // One slot per single-valued axis, bound and toggle. Not here: `goal`,
+    // `runId`, `view` and `sort` — context controls, not filter facets.
+    bounds: [f.minScore, f.coverageMin, f.org.trim(), f.source, f.seniority, f.postedWithin],
+    flags: [f.state !== DEFAULT_FINDINGS_FILTERS.state, !f.latest, f.hideApplied, f.remote],
+  });
 }
 
 /** The query params the findings feed endpoint reads. */

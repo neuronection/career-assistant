@@ -6,6 +6,7 @@
  */
 
 import { CONTRACT_VALUES, SCHEDULE_VALUES, TRAVEL_VALUES } from "./exploreParams";
+import { activeFilterCount } from "@/lib/filterFacets";
 
 export { CONTRACT_VALUES, SCHEDULE_VALUES, TRAVEL_VALUES };
 
@@ -320,25 +321,39 @@ export function catalogApiParams(
 }
 
 export function countActiveCatalogFilters(filters: CatalogFilters): number {
-  let count = 0;
-  if (filters.q) count++;
-  if (filters.family) count++;
-  count += filters.skills.length + filters.skillsExclude.length;
-  if (filters.skillMode !== "all" && filters.skills.length) count++;
-  if (filters.minLevel != null) count++;
-  count += filters.interests.length + filters.interestsExclude.length;
-  count += filters.education.length + filters.educationExclude.length;
-  if (filters.educationMin) count++;
-  count += filters.demand.length + filters.demandExclude.length;
-  if (filters.salaryMin) count++;
-  if (filters.salaryMax) count++;
-  count += filters.contract.length + filters.contractExclude.length;
-  count += filters.schedule.length + filters.scheduleExclude.length;
-  count += filters.travel.length + filters.travelExclude.length;
-  count += filters.environment.length + filters.environmentExclude.length;
-  if (filters.experienceMax) count++;
-  if (filters.hasRoles !== null) count++;
-  return count;
+  return activeFilterCount({
+    include: [
+      filters.family ? [filters.family] : [],
+      filters.skills.map((skill) => skill.key),
+      filters.interests,
+      filters.education,
+      filters.demand,
+      filters.contract,
+      filters.schedule,
+      filters.travel,
+      filters.environment,
+    ],
+    exclude: [
+      filters.skillsExclude,
+      filters.interestsExclude,
+      filters.educationExclude,
+      filters.demandExclude,
+      filters.contractExclude,
+      filters.scheduleExclude,
+      filters.travelExclude,
+      filters.environmentExclude,
+    ],
+    // Not here: `q` (a search), `skillMode` (how the skills match) and
+    // `sort` — the badge counts facets only (plan §2.5).
+    bounds: [
+      filters.minLevel,
+      filters.educationMin,
+      filters.salaryMin,
+      filters.salaryMax,
+      filters.experienceMax,
+    ],
+    flags: [filters.hasRoles !== null],
+  });
 }
 
 export function catalogActiveChips(filters: CatalogFilters): CatalogActiveChip[] {

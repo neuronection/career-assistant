@@ -159,8 +159,8 @@ describe("catalog active filters", () => {
     sort: "salary",
   });
 
-  it("counts every active axis but not the sort", () => {
-    expect(countActiveCatalogFilters(active)).toBe(9);
+  it("counts every active facet and bound, but not the text query or the sort", () => {
+    expect(countActiveCatalogFilters(active)).toBe(8);
   });
 
   it("builds labelled summary chips", () => {
@@ -186,7 +186,7 @@ describe("catalog active filters", () => {
     expect(roles?.labelKey).toBe("catalog.chips.hasRoles");
   });
 
-  it("chips the any/all modifier so the count never exceeds the chips", () => {
+  it("chips the any/all modifier without counting it as a filter", () => {
     const mixed = filters({
       skills: [{ key: "python", level: 6 }],
       skillMode: "any",
@@ -195,12 +195,29 @@ describe("catalog active filters", () => {
     const chips = catalogActiveChips(mixed);
     const mode = chips.find((chip) => chip.axis === "skillMode");
     expect(mode).toMatchObject({ kind: "flag", labelKey: "catalog.chips.skillMode" });
-    expect(countActiveCatalogFilters(mixed)).toBe(chips.length);
+    // The chip stays removable but the mode is not a facet (plan §2.5).
+    expect(countActiveCatalogFilters(mixed)).toBe(2);
+    expect(countActiveCatalogFilters(mixed)).toBe(chips.length - 1);
     expect(removeCatalogChip(mixed, mode!)).toEqual({ skillMode: "all" });
 
     const all = filters({ skills: [{ key: "python", level: null }] });
     expect(catalogActiveChips(all).some((chip) => chip.axis === "skillMode")).toBe(false);
     expect(countActiveCatalogFilters(all)).toBe(catalogActiveChips(all).length);
+  });
+
+  it("keeps the badge at zero for the query and the skill mode alone", () => {
+    expect(countActiveCatalogFilters(filters({ q: "nurse" }))).toBe(0);
+    expect(
+      countActiveCatalogFilters(filters({ skills: [{ key: "python", level: null }], skillMode: "any" }))
+    ).toBe(1);
+  });
+
+  it("counts each included and excluded value once", () => {
+    expect(countActiveCatalogFilters(filters({ education: ["bachelor"] }))).toBe(1);
+    expect(countActiveCatalogFilters(filters({ educationExclude: ["doctorate"] }))).toBe(1);
+    expect(
+      countActiveCatalogFilters(filters({ education: ["bachelor"], educationExclude: ["doctorate"] }))
+    ).toBe(2);
   });
 
   it("removes a chip without clearing unrelated axes", () => {

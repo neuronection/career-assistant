@@ -21,23 +21,47 @@ describe("filterState", () => {
     expect(buildSummaryChips(emptyFilterSpec())).toEqual([]);
   });
 
-  it("counts every active axis", () => {
+  it("counts every active facet value and bound", () => {
     const spec = {
       ...emptyFilterSpec(),
       skills: { ...emptyFilterSpec().skills, include: ["python"], min_level: 5 },
       salary: { min: 50000, max: null, currency: null },
       work_mode: { include: ["remote"], exclude: [] },
     };
-    expect(countActiveFilters(spec)).toBe(5);
+    // python + min_level + salary min + remote — the expansion mode is not a
+    // filter (plan §2.5).
+    expect(countActiveFilters(spec)).toBe(4);
   });
 
-  it("counts the expansion chip with an included skill and expansion on", () => {
+  it("never counts the expansion mode, the description search or the sort", () => {
     const exact = withSkills({ include: ["programming"], expand: "off" });
     const down = withSkills({ include: ["programming"] });
     const related = withSkills({ include: ["programming"], expand: "related", hops: 2 });
-    expect(countActiveFilters(down)).toBe(countActiveFilters(exact) + 1);
-    expect(countActiveFilters(related)).toBe(countActiveFilters(exact) + 1);
+    expect(countActiveFilters(down)).toBe(countActiveFilters(exact));
+    expect(countActiveFilters(related)).toBe(countActiveFilters(exact));
+    expect(countActiveFilters(exact)).toBe(1);
     expect(countActiveFilters(withSkills({ expand: "related" }))).toBe(0);
+
+    const searching = {
+      ...emptyFilterSpec(),
+      description: { text: "kubernetes" },
+      sort: "salary",
+    };
+    expect(countActiveFilters(searching)).toBe(0);
+  });
+
+  it("counts each include, exclude and bound once", () => {
+    const pair = {
+      ...emptyFilterSpec(),
+      seniority: { min: null, max: null, exclude: ["intern"] },
+      employment: { include: ["full_time"], exclude: ["contract"] },
+    };
+    expect(countActiveFilters(pair)).toBe(3);
+    const range = {
+      ...emptyFilterSpec(),
+      salary: { min: 40000, max: 90000, currency: "EUR" },
+    };
+    expect(countActiveFilters(range)).toBe(2);
   });
 
   it("builds bound and exclude chips for seniority range", () => {
@@ -58,7 +82,7 @@ describe("filterState", () => {
     const chips = buildSummaryChips(spec);
     const next = removeChip(spec, chips[0]);
     expect(next.skills.include).toEqual(["sql"]);
-    expect(countActiveFilters(next)).toBe(2);
+    expect(countActiveFilters(next)).toBe(1);
   });
 
   it("surfaces the skill expansion state as a removable chip", () => {

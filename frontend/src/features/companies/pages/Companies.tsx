@@ -399,7 +399,8 @@ export function Companies({ band: bandOverride }: { band?: ContainerBand } = {})
         <div className="flex-1 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-slate-500" data-testid="company-count">
-          {loaded ? t("companies.count", { count: visible.length }) : ""}
+          {/* The payload has no total: this is the page held, never the corpus. */}
+          {loaded ? t("companies.countShown", { count: visible.length }) : ""}
         </p>
         <div className="flex items-center gap-2 text-xs text-slate-500">
           <ArrowUpDown aria-hidden className="h-3.5 w-3.5" />

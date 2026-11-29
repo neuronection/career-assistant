@@ -1,4 +1,5 @@
 import type { CompanyQuery } from "@/api/companies";
+import { activeFilterCount } from "@/lib/filterFacets";
 
 export const MIN_OPEN_OPTIONS = [1, 3, 5, 10] as const;
 
@@ -111,19 +112,19 @@ export function toSearchParams(filters: CompanyFilters): URLSearchParams {
 }
 
 export function countActive(filters: CompanyFilters): number {
-  return (
-    filters.workMode.length +
-    filters.workModeExclude.length +
-    filters.seniority.length +
-    filters.seniorityExclude.length +
-    filters.employment.length +
-    filters.employmentExclude.length +
-    filters.industries.length +
-    filters.industriesExclude.length +
-    (filters.minOpen ? 1 : 0) +
-    (filters.location ? 1 : 0) +
-    (filters.status === "new" ? 1 : 0)
-  );
+  return activeFilterCount({
+    include: [filters.workMode, filters.seniority, filters.employment, filters.industries],
+    exclude: [
+      filters.workModeExclude,
+      filters.seniorityExclude,
+      filters.employmentExclude,
+      filters.industriesExclude,
+    ],
+    // `q` is the search field and `sort` is an order — neither is a facet.
+    // `min_open=0` is the "any" sentinel, not a bound.
+    bounds: [filters.minOpen > 0 ? filters.minOpen : null, filters.location],
+    flags: [filters.status === "new"],
+  });
 }
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;

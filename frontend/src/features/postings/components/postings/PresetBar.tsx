@@ -71,6 +71,9 @@ export function PresetBar({
     [filters]
   );
   const activeCount = countActive(filters);
+  /** The badge counts facets only (plan §2.5), so the text query is its own
+   * gate for "is there anything worth saving as a preset". */
+  const nothingToSave = activeCount === 0 && !filters.q.trim();
   const matching = presets.find(
     (preset) => CANONICAL_KEYS(presetFilters(preset.filters)) === current.canonical
   );
@@ -224,7 +227,7 @@ export function PresetBar({
         <button
           type="button"
           onClick={openSave}
-          disabled={busy || (loaded && activeCount === 0)}
+          disabled={busy || (loaded && nothingToSave)}
           className="inline-flex items-center gap-1 rounded-full border border-dashed border-slate-300 px-2.5 py-1 text-xs text-slate-500 transition-colors hover:border-primary-300 hover:text-primary-700 disabled:opacity-40"
           title={t("presets.saveHint")}
           data-testid="preset-save"

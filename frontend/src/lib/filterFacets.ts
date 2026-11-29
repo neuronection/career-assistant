@@ -3,7 +3,8 @@
  * stays career-shaped (`include`/`exclude` string arrays per axis) and every
  * rail renders the family `FacetChip`/`FilterSection`/`FilterRail` from
  * `@neuronection/assistant-ui/filters`. Nothing here renders — it is the
- * pure translation between the two shapes, so the three career URL
+ * pure translation between the two shapes plus the one active-count rule
+ * every surface shares (`activeFilterCount`), so the three career URL
  * encodings and their allowlists stay untouched.
  */
 
@@ -51,6 +52,42 @@ export function countsState({
 } = {}): CountsState {
   if (failed) return "error";
   return loading ? "loading" : "ready";
+}
+
+/**
+ * The one active-count rule (plan §2.5), shared by every career surface so
+ * `/postings`, `/catalog`, `/companies`, `/autopilot` and the preset bar
+ * cannot drift apart again: **one per included value, one per excluded
+ * value, one per bound or boolean filter**.
+ *
+ * Values that are not facets have no argument here on purpose — the text
+ * query (`q`, a description search), a mode that selects the dataset
+ * (`basis`), a match modifier (`skill_mode`, skill expansion), the sort and
+ * the page/cursor are searches or settings, not filters, and must never move
+ * the badge. A facet include + exclude pair counts two (one per value).
+ *
+ * `bounds` counts everything that is set: `null`/`undefined`/`""` mean unset,
+ * and a real `0` is a bound — `false` counts too, so plain booleans belong in
+ * `flags`. A tri-state toggle (`remote_only`, `saved`) must be passed as
+ * `value !== null` in `flags`, because its `false` is a filter.
+ */
+export function activeFilterCount(parts: {
+  /** Per-axis include value lists; every value counts once. */
+  include?: ReadonlyArray<ReadonlyArray<unknown>>;
+  /** Per-axis exclude value lists; every value counts once. */
+  exclude?: ReadonlyArray<ReadonlyArray<unknown>>;
+  /** One slot per bound filter (min/max/window/level); set values count. */
+  bounds?: ReadonlyArray<unknown>;
+  /** One slot per boolean filter; truthy counts once. */
+  flags?: ReadonlyArray<boolean | null | undefined>;
+}): number {
+  const values = (lists: ReadonlyArray<ReadonlyArray<unknown>> = []) =>
+    lists.reduce((sum, list) => sum + list.length, 0);
+  const bounds = (parts.bounds ?? []).filter(
+    (value) => value !== null && value !== undefined && value !== ""
+  ).length;
+  const flags = (parts.flags ?? []).filter(Boolean).length;
+  return values(parts.include) + values(parts.exclude) + bounds + flags;
 }
 
 /**

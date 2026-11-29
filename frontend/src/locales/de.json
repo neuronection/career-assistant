@@ -5536,7 +5536,7 @@
   },
   "companies": {
     "subtitle": "Unternehmen, die gerade einstellen — geprüfte Fakten, Finanzangaben mit Quellen und alle offenen Stellen an einem Ort.",
-    "count": "{{count}} Unternehmen",
+    "countShown": "{{count}} angezeigt",
     "sortBy": "Sortieren",
     "sortOpen": "Meiste offene Stellen",
     "sortName": "Name A–Z",
