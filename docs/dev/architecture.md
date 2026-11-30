@@ -553,9 +553,9 @@ accepts at most one subtag** (`language[-script|region]`, e.g. `zh-Hans`,
 persisted. The SPA may collapse a longer browser tag to `zh-Hans` before
 sending it, but that is a client convenience, not a server contract. UI
 chrome lives in `frontend/src/locales/`; catalog data is never
-JSON-translated. Server email copy stays outside this path — see the
-explicit English-email gap in
-[frontend.md](frontend.md#internationalization).
+JSON-translated. Server-composed email copy resolves the same
+`users.locale` through `app/services/notification_email.py` (`en`, `es`,
+`fr`, `zh-Hans`; unknown or untranslated tags fall back to English).
 
 Catalog entity labels use **review-first overlays** (`label_overrides`):
 `app/services/catalog/label_overlay_service.py` resolves an

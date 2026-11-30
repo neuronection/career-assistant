@@ -141,14 +141,15 @@ keys. Catalog entity labels are **not** translated in JSX: they use
 review-first `label_overrides` rows resolved server-side (approved → base →
 key).
 
-**Known gap (plan 73 H6): email copy is English-only.**
-`app/services/notification_email.py` keeps its own English `email.*`
-`COPY` map and does not receive `users.locale`, so a Chinese user sees a
-Chinese UI but an English follow-up, digest or verification email. Options
-are (a) move `email.*` into the shared catalog and render with the user's
-locale, (b) keep a per-locale email `COPY` map keyed by `users.locale`, or
-(c) accept English email. This phase records option (c) explicitly; it is
-not silently treated as translated.
+**Email copy follows `users.locale`.** `app/services/notification_email.py`
+owns a per-locale `email.*` `COPY` map (`en`, `es`, `fr`, `zh-Hans`) and
+resolves the recipient's tag through `locale_service.normalize_locale`;
+unknown or untranslated tags fall back to English, and a missing key falls
+back to its English entry. `render_notification`, `render_test` and
+`render_verification` take `locale`, and `deliver` / `request_verification`
+pass `user.locale`. The settings test email uses the same localized
+`channel_test` copy, not the English notification title/body. `de`/`el`
+still fall back to English email copy.
 
 ## Conventions
 

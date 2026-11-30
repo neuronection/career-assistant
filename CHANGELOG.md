@@ -18,6 +18,12 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Added
 
+- **Notification emails follow your language.** Follow-ups, alerts, digests,
+  verification messages and the settings test email now resolve
+  `users.locale`; Spanish, French and Simplified Chinese copy ships with a
+  formal register (usted/vous/您), with English as the fallback for unknown
+  or untranslated tags.
+
 - **Spanish, French and Simplified Chinese join the interface languages.**
   The locale normalizer matches the longest shipped tag, so `zh-Hans` keeps
   its script (dates and numbers stay Chinese) while `de-AT` still falls back
