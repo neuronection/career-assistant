@@ -12,7 +12,8 @@ Account self-service — every signed-in user, on any instance mode:
   the default, and delete ones you no longer need (deleting a profile
   deletes everything scoped to it). Switching the active profile stays
   in the top bar.
-- **Appearance** — pick the interface language (English, German or Greek).
+- **Appearance** — pick the interface language (English, German, Greek,
+  Spanish, French or Simplified Chinese).
   The choice is personal and applies immediately, including the catalog
   labels that have an approved translation. Admins also set the
   **instance default** used by people who have not chosen one.

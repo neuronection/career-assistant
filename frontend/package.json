@@ -15,6 +15,7 @@
     "preview": "vite preview",
     "test": "vitest",
     "lint": "eslint src --ext ts,tsx",
+    "i18n": "python3 ../scripts/translations/check_translations.py && node ../scripts/check-zh-hans.mjs",
     "gate:graph": "node e2e/graph-gate.mjs",
     "gen:api": "openapi-typescript ../contracts/openapi.json -o src/types/api.gen.ts",
     "check:api": "npm run gen:api && git diff --exit-code -- src/types/api.gen.ts"

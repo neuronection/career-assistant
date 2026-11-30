@@ -7,6 +7,9 @@ import { describe, expect, test } from "vitest";
 import de from "@/locales/de.json";
 import el from "@/locales/el.json";
 import catalog from "@/locales/en.json";
+import es from "@/locales/es.json";
+import fr from "@/locales/fr.json";
+import zhHans from "@/locales/zh-Hans.json";
 
 const literals: Record<string, unknown> = catalog;
 
@@ -48,10 +51,29 @@ const LOCALE_CATALOGS: Record<string, Record<string, unknown>> = {
   en: literals,
   de: de as Record<string, unknown>,
   el: el as Record<string, unknown>,
+  es: es as Record<string, unknown>,
+  fr: fr as Record<string, unknown>,
+  "zh-Hans": zhHans as Record<string, unknown>,
 };
 
-const COMPLETENESS_FLOOR: Record<string, number> = { en: 1, de: 1, el: 1 };
-const TRANSLATED_SHARE_FLOOR: Record<string, number> = { en: 0, de: 0.85, el: 0.85 };
+const COMPLETENESS_FLOOR: Record<string, number> = {
+  en: 1,
+  de: 1,
+  el: 1,
+  es: 1,
+  fr: 1,
+  "zh-Hans": 1,
+};
+const TRANSLATED_SHARE_FLOOR: Record<string, number> = {
+  en: 0,
+  de: 0.85,
+  el: 0.85,
+  es: 0.85,
+  fr: 0.85,
+  "zh-Hans": 0.85,
+};
+
+const PLURAL_SUFFIX = /^(.*)_(zero|one|two|few|many|other)$/;
 
 function flattened(node: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {};
@@ -66,6 +88,46 @@ function flattened(node: Record<string, unknown>): Record<string, string> {
   };
   walk(node, "");
   return out;
+}
+
+/** CLDR plural categories the locale actually uses (zh-Hans: `other` only). */
+function pluralCategories(locale: string): Set<string> {
+  try {
+    return new Set(
+      new Intl.PluralRules(locale).resolvedOptions().pluralCategories as string[],
+    );
+  } catch {
+    return new Set(["other"]);
+  }
+}
+
+/**
+ * Every key the locale must carry. English source keys are required only when
+ * the locale uses their category; each plural family additionally requires
+ * every category the locale uses — so a French `_many` is required while a
+ * `_one` key is not required in zh-Hans.
+ */
+function requiredKeys(locale: string): string[] {
+  const categories = pluralCategories(locale);
+  const required = new Set<string>();
+  const families = new Set<string>();
+  for (const key of Object.keys(flattened(literals))) {
+    const match = PLURAL_SUFFIX.exec(key);
+    if (match === null) {
+      required.add(key);
+      continue;
+    }
+    families.add(match[1]);
+    if (categories.has(match[2])) {
+      required.add(key);
+    }
+  }
+  for (const base of families) {
+    for (const category of categories) {
+      required.add(`${base}_${category}`);
+    }
+  }
+  return [...required];
 }
 
 function catalogKeys(): string[] {
@@ -157,16 +219,18 @@ describe("translation catalog completeness", () => {
     expect(missing.sort()).toEqual([]);
   });
 
-  test("every locale completes the source catalog at its ratchet floor", () => {
+  test("every locale completes its CLDR source catalog at its ratchet floor", () => {
     const source = flattened(literals);
     for (const [locale, contents] of Object.entries(LOCALE_CATALOGS)) {
       const target = flattened(contents);
-      const missing = Object.keys(source).filter((key) => !(key in target));
-      const share =
-        (Object.keys(source).filter(
-          (key) => target[key] !== undefined && target[key] !== source[key],
-        ).length || 0) / Object.keys(source).length;
-      const coverage = (Object.keys(source).length - missing.length) / Object.keys(source).length;
+      const required = requiredKeys(locale);
+      const missing = required.filter((key) => !(key in target));
+      const translated = required.filter(
+        (key) => target[key] !== undefined && target[key] !== source[key],
+      ).length;
+      const coverage = (required.length - missing.length) / required.length;
+      const share = translated / required.length;
+      expect({ locale, missing: missing.length }).toEqual({ locale, missing: 0 });
       expect({ locale, coverage: coverage >= COMPLETENESS_FLOOR[locale] }).toEqual({
         locale,
         coverage: true,

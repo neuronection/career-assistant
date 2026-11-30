@@ -545,10 +545,17 @@ There is no side door around it.
 
 The UI locale is data, not a build setting: `users.locale` (NULL = the
 instance default in `app_settings` `i18n.default_locale`, else `en`).
-`app/services/locale_service.py` is the one resolver; `/me/bootstrap`
-carries the result and the SPA re-initialises i18next and `<html lang>`
-without a reload. UI chrome lives in `frontend/src/locales/`; catalog data
-is never JSON-translated.
+`app/services/locale_service.py` is the one resolver and preserves a
+script subtag (`zh-Hans`); `/me/bootstrap` carries the result and the SPA
+re-initialises i18next and `<html lang>` without a reload. The **API
+accepts at most one subtag** (`language[-script|region]`, e.g. `zh-Hans`,
+`pt-BR`); a three-part BCP-47 tag such as `zh-Hans-CN` is rejected, never
+persisted. The SPA may collapse a longer browser tag to `zh-Hans` before
+sending it, but that is a client convenience, not a server contract. UI
+chrome lives in `frontend/src/locales/`; catalog data is never
+JSON-translated. Server-composed email copy resolves the same
+`users.locale` through `app/services/notification_email.py` (`en`, `es`,
+`fr`, `zh-Hans`; unknown or untranslated tags fall back to English).
 
 Catalog entity labels use **review-first overlays** (`label_overrides`):
 `app/services/catalog/label_overlay_service.py` resolves an

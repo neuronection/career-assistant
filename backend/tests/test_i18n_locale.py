@@ -30,6 +30,20 @@ async def _enable_mock_translate(db):
     await db.commit()
 
 
+SUPPORTED = {"en", "de", "el", "es", "fr", "zh-Hans"}
+
+
+def test_normalize_locale_preserves_script_subtag():
+    from app.services.locale_service import normalize_locale
+
+    assert normalize_locale("zh-Hans") == "zh-Hans"
+    assert normalize_locale("ZH-HANS") == "zh-Hans"
+    assert normalize_locale("de-AT") == "de"
+    assert normalize_locale("pt-BR") is None
+    assert normalize_locale("zh-CN") is None
+    assert normalize_locale("zh-Hans-CN") is None
+
+
 async def test_locale_round_trip(client, auth_headers):
     response = await client.get("/api/v1/me/locale", headers=auth_headers)
     assert response.status_code == 200
@@ -39,12 +53,18 @@ async def test_locale_round_trip(client, auth_headers):
     assert response.status_code == 200
     assert response.json()["locale"] == "de"
 
-    bootstrap = await client.get("/api/v1/me/bootstrap", headers=auth_headers)
-    assert bootstrap.json()["locale"] == "de"
-    assert bootstrap.json()["locale_source"] == "user"
-    assert set(bootstrap.json()["supported_locales"]) == {"en", "de", "el"}
+    response = await client.put(
+        "/api/v1/me/locale", json={"locale": "zh-Hans"}, headers=auth_headers
+    )
+    assert response.status_code == 200
+    assert response.json()["locale"] == "zh-Hans"
 
-    rejected = await client.put("/api/v1/me/locale", json={"locale": "fr"}, headers=auth_headers)
+    bootstrap = await client.get("/api/v1/me/bootstrap", headers=auth_headers)
+    assert bootstrap.json()["locale"] == "zh-Hans"
+    assert bootstrap.json()["locale_source"] == "user"
+    assert set(bootstrap.json()["supported_locales"]) == SUPPORTED
+
+    rejected = await client.put("/api/v1/me/locale", json={"locale": "pt-BR"}, headers=auth_headers)
     assert rejected.status_code == 400
 
 

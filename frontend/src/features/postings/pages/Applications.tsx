@@ -20,6 +20,7 @@ import { IcsImportModal } from "@/features/postings/components/applications/IcsI
 import { ApplicationInsightsCard } from "@/features/postings/components/applications/ApplicationInsightsCard";
 import { Button, EmptyState, PanelModal, Spinner } from "@/components/ui";
 import { isUnread, markSeen } from "@/lib/applicationSeen";
+import { formatDay } from "@/lib/time";
 import type { Application, ApplicationList } from "@/types/application";
 
 const BOARD_STAGES = [
@@ -34,7 +35,7 @@ const BOARD_STAGES = [
 type BoardStage = (typeof BOARD_STAGES)[number];
 
 function formatDate(value: string | null): string {
-  return value === null ? "—" : new Date(value).toLocaleDateString();
+  return formatDay(value);
 }
 
 function columnOf(application: Application): BoardStage {
@@ -294,7 +295,7 @@ export function Applications() {
         >
           <CalendarClock className="size-3.5" aria-hidden />
           {t("applications.nextNudge", {
-            date: new Date(data.next_followup_at).toLocaleDateString(),
+            date: formatDay(data.next_followup_at),
           })}
         </p>
       )}

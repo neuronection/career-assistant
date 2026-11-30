@@ -40,6 +40,7 @@ from app.models.engagement_model import UserChannelConfig
 from app.models.enums import DeliveryStatus
 from app.models.settings_model import AppSetting
 from app.models.user_model import User
+from app.services.locale_service import normalize_locale
 from app.services.notification_channels import DeliveryContext, utcnow
 
 logger = logging.getLogger(__name__)
@@ -85,14 +86,109 @@ COPY: dict[str, dict[str, str]] = {
         "email.digest_mode": (
             "Digest mode is on: routine updates are batched into your weekly email."
         ),
-    }
+    },
+    "es": {
+        "email.followup_due.subject": "{title}",
+        "email.followup_due.lead": "Tiene un seguimiento pendiente.",
+        "email.alert_threshold.subject": "{title}",
+        "email.alert_threshold.lead": ("Una alerta profesional ha superado el umbral que definió."),
+        "email.digest_ready.subject": "Su resumen semanal de empleo",
+        "email.digest_ready.lead": "Aquí tiene su resumen.",
+        "email.smart_digest.subject": "Sus coincidencias inteligentes diarias",
+        "email.smart_digest.lead": (
+            "Nuevas ofertas encontradas por su sistema de clasificación inteligente."
+        ),
+        "email.interview_checkin.subject": "{title}",
+        "email.interview_checkin.lead": "Recordatorio sobre su entrevista.",
+        "email.proposal_resolved.subject": "{title}",
+        "email.proposal_resolved.lead": "Se ha resuelto una propuesta del asistente.",
+        "email.channel_test.subject": "Correo de prueba de Career Assistant",
+        "email.channel_test.lead": (
+            "Este es un mensaje de prueba de la configuración de notificaciones."
+        ),
+        "email.verification.subject": "Verifique su correo para recibir notificaciones",
+        "email.verification.lead": (
+            "Confirme que {address} es su dirección para recibir notificaciones."
+        ),
+        "email.verification.action": "Verificar dirección de correo",
+        "email.verification.expiry": "Este enlace vence en {hours} horas.",
+        "email.footer": (
+            "Recibe este correo porque las notificaciones por correo están activadas "
+            "en Career Assistant."
+        ),
+        "email.digest_mode": (
+            "El modo de resumen está activado: las actualizaciones habituales se "
+            "agrupan en un correo semanal."
+        ),
+    },
+    "fr": {
+        "email.followup_due.subject": "{title}",
+        "email.followup_due.lead": "Un suivi est à prévoir.",
+        "email.alert_threshold.subject": "{title}",
+        "email.alert_threshold.lead": "Une alerte emploi a dépassé votre seuil.",
+        "email.digest_ready.subject": "Votre récapitulatif emploi hebdomadaire",
+        "email.digest_ready.lead": "Voici votre récapitulatif.",
+        "email.smart_digest.subject": "Vos offres pertinentes du jour",
+        "email.smart_digest.lead": (
+            "De nouvelles offres repérées par notre classement intelligent."
+        ),
+        "email.interview_checkin.subject": "{title}",
+        "email.interview_checkin.lead": "Point sur votre entretien.",
+        "email.proposal_resolved.subject": "{title}",
+        "email.proposal_resolved.lead": "Une proposition de l'assistant a été traitée.",
+        "email.channel_test.subject": "E-mail de test de Career Assistant",
+        "email.channel_test.lead": (
+            "Ceci est un message de test envoyé depuis vos paramètres de notification."
+        ),
+        "email.verification.subject": "Vérifiez votre adresse e-mail de notification",
+        "email.verification.lead": ("Confirmez que {address} est votre adresse de notification."),
+        "email.verification.action": "Vérifier l'adresse e-mail",
+        "email.verification.expiry": "Ce lien expire dans {hours} heures.",
+        "email.footer": (
+            "Vous recevez cet e-mail parce que les notifications par e-mail sont "
+            "activées dans Career Assistant."
+        ),
+        "email.digest_mode": (
+            "Le mode récapitulatif est activé : les mises à jour courantes sont "
+            "regroupées dans votre e-mail hebdomadaire."
+        ),
+    },
+    "zh-Hans": {
+        "email.followup_due.subject": "{title}",
+        "email.followup_due.lead": "该跟进了。",
+        "email.alert_threshold.subject": "{title}",
+        "email.alert_threshold.lead": "一条职业提醒已达到您的阈值。",
+        "email.digest_ready.subject": "您的每周职业摘要",
+        "email.digest_ready.lead": "这是您的摘要。",
+        "email.smart_digest.subject": "为您每日精选的匹配职位",
+        "email.smart_digest.lead": "智能排序为您找到的最新职位。",
+        "email.interview_checkin.subject": "{title}",
+        "email.interview_checkin.lead": "面试提醒。",
+        "email.proposal_resolved.subject": "{title}",
+        "email.proposal_resolved.lead": "一项助手提议已处理完毕。",
+        "email.channel_test.subject": "Career Assistant 测试邮件",
+        "email.channel_test.lead": "这是一封来自通知设置的测试邮件。",
+        "email.verification.subject": "验证您的通知邮箱",
+        "email.verification.lead": "请确认将 {address} 设为您的通知邮箱。",
+        "email.verification.action": "验证邮箱地址",
+        "email.verification.expiry": "此链接将在 {hours} 小时后失效。",
+        "email.footer": "您会收到此邮件，因为 Career Assistant 已启用邮件通知。",  # noqa: RUF001
+        "email.digest_mode": "已开启摘要模式：常规更新将汇总到每周邮件中。",  # noqa: RUF001
+    },
 }
 DEFAULT_LOCALE = "en"
 
 
-def t(key: str, **params: object) -> str:
-    """English copy for a message key (plan 121 adds translations)."""
-    template = COPY[DEFAULT_LOCALE][key]
+def _email_locale(locale: str | None) -> str:
+    """A COPY locale for a user tag; unknown or untranslated tags use English."""
+    normalized = normalize_locale(locale)
+    return normalized if normalized in COPY else DEFAULT_LOCALE
+
+
+def t(key: str, *, locale: str | None = None, **params: object) -> str:
+    """Copy for a message key in the user's locale, English fallback."""
+    target = _email_locale(locale)
+    template = COPY[target].get(key) or COPY[DEFAULT_LOCALE][key]
     return template.format(**params) if params else template
 
 
@@ -105,13 +201,13 @@ class RenderedEmail:
     html: str
 
 
-def _html_body(lead: str, body: str, link: str | None = None) -> str:
+def _html_body(lead: str, body: str, link: str | None = None, *, locale: str | None = None) -> str:
     parts = [f"<p>{escape(lead)}</p>"]
     if body:
         parts.append(f"<p>{escape(body)}</p>")
     if link:
         parts.append(f'<p><a href="{escape(link, quote=True)}">{escape(link)}</a></p>')
-    parts.append(f"<p><small>{escape(t('email.footer'))}</small></p>")
+    parts.append(f"<p><small>{escape(t('email.footer', locale=locale))}</small></p>")
     return "<html><body>" + "".join(parts) + "</body></html>"
 
 
@@ -127,16 +223,22 @@ KIND_TEMPLATES = frozenset(
 )
 
 
-def render_notification(ctx: DeliveryContext, *, digest_mode: bool = False) -> RenderedEmail:
+def render_notification(
+    ctx: DeliveryContext, *, digest_mode: bool = False, locale: str | None = None
+) -> RenderedEmail:
     """Kind-aware message for one delivery context.
 
     The digest kind renders the digest service's body verbatim — the one
     rendering path — while alerts and follow-ups add a short lead line over
-    the emitter's own title/body (copy keys stay translatable).
+    the emitter's own title/body (copy keys stay translatable). The channel
+    test is the exception: its copy already says it is a test, so it never
+    repeats the notification's English title/body.
     """
     kind = ctx.kind if ctx.kind in KIND_TEMPLATES else "alert_threshold"
-    lead = t(f"email.{kind}.lead")
-    subject = t(f"email.{kind}.subject", title=ctx.title)
+    if kind == "channel_test":
+        return render_test(locale=locale)
+    lead = t(f"email.{kind}.lead", locale=locale)
+    subject = t(f"email.{kind}.subject", title=ctx.title, locale=locale)
     link = ctx.payload.get("link")
     link = link if isinstance(link, str) and link.startswith("/") else None
     lines = [] if kind == "digest_ready" else [ctx.title, ""]
@@ -144,38 +246,40 @@ def render_notification(ctx: DeliveryContext, *, digest_mode: bool = False) -> R
     if ctx.body:
         lines.extend(["", ctx.body])
     if digest_mode:
-        lines.extend(["", t("email.digest_mode")])
+        lines.extend(["", t("email.digest_mode", locale=locale)])
     if link:
         lines.extend(["", link])
     return RenderedEmail(
         subject=subject,
         text="\n".join(lines),
-        html=_html_body(lead, ctx.body, link),
+        html=_html_body(lead, ctx.body, link, locale=locale),
     )
 
 
-def render_test() -> RenderedEmail:
+def render_test(locale: str | None = None) -> RenderedEmail:
     """The channel-test message (Settings → Notifications)."""
-    lead = t("email.channel_test.lead")
+    lead = t("email.channel_test.lead", locale=locale)
     return RenderedEmail(
-        subject=t("email.channel_test.subject"), text=lead, html=_html_body(lead, "")
+        subject=t("email.channel_test.subject", locale=locale),
+        text=lead,
+        html=_html_body(lead, "", locale=locale),
     )
 
 
-def render_verification(address: str, verify_url: str) -> RenderedEmail:
+def render_verification(address: str, verify_url: str, locale: str | None = None) -> RenderedEmail:
     """The double opt-in message carrying the one-time verification link."""
-    lead = t("email.verification.lead", address=address)
+    lead = t("email.verification.lead", address=address, locale=locale)
     text = "\n".join(
         [
             lead,
             "",
             verify_url,
             "",
-            t("email.verification.expiry", hours=VERIFICATION_TTL_HOURS),
+            t("email.verification.expiry", hours=VERIFICATION_TTL_HOURS, locale=locale),
         ]
     )
-    action = escape(t("email.verification.action"))
-    expiry = escape(t("email.verification.expiry", hours=VERIFICATION_TTL_HOURS))
+    action = escape(t("email.verification.action", locale=locale))
+    expiry = escape(t("email.verification.expiry", hours=VERIFICATION_TTL_HOURS, locale=locale))
     html = (
         "<html><body>"
         f"<p>{escape(lead)}</p>"
@@ -183,7 +287,9 @@ def render_verification(address: str, verify_url: str) -> RenderedEmail:
         f"<p><small>{expiry}</small></p>"
         "</body></html>"
     )
-    return RenderedEmail(subject=t("email.verification.subject"), text=text, html=html)
+    return RenderedEmail(
+        subject=t("email.verification.subject", locale=locale), text=text, html=html
+    )
 
 
 class EmailTransport(Protocol):
@@ -419,7 +525,9 @@ async def request_verification(db: AsyncSession, user: User, *, verify_base_url:
     row.config = config
     flag_modified(row, "config")
     verify_url = f"{verify_base_url.rstrip('/')}{LINK_PATH}?verify={token}"
-    ok, _error = await send_email(db, to=pending, rendered=render_verification(pending, verify_url))
+    ok, _error = await send_email(
+        db, to=pending, rendered=render_verification(pending, verify_url, locale=user.locale)
+    )
     if not ok:
         return None
     return pending
@@ -474,7 +582,11 @@ async def deliver(ctx: DeliveryContext) -> tuple[str, str | None]:
     if not address:
         return DeliveryStatus.FAILED.value, "no notification address"
     digest_mode = bool((row.config or {}).get("digest_mode"))
-    rendered = render_notification(ctx, digest_mode=digest_mode and ctx.kind != "digest_ready")
+    rendered = render_notification(
+        ctx,
+        digest_mode=digest_mode and ctx.kind != "digest_ready",
+        locale=user.locale,
+    )
     ok, error = await send_email(db, to=address, rendered=rendered)
     if ok:
         return DeliveryStatus.DELIVERED.value, None

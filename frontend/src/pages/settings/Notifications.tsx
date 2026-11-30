@@ -49,6 +49,7 @@ import {
 } from "@/components/settings/useSettingsDraft";
 import { apiDetail } from "@/api/client";
 import { hasChannel } from "@/lib/desktop";
+import { formatAbsolute, formatDay } from "@/lib/time";
 import { useAuthStore } from "@/stores/authStore";
 import { useBootstrapStore } from "@/stores/bootstrapStore";
 import type {
@@ -1051,14 +1052,14 @@ function FeedsCard({
               </p>
               <p className="text-[11px] text-[var(--as-muted-fg)]">
                 {t("notifications.feedCreated", {
-                  date: new Date(token.created_at).toLocaleDateString(),
+                  date: formatDay(token.created_at),
                 })}
                 {" · "}
                 {token.revoked_at
                   ? t("notifications.feedRevoked")
                   : token.last_used_at
                     ? t("notifications.feedLastUsed", {
-                        date: new Date(token.last_used_at).toLocaleString(),
+                        date: formatAbsolute(token.last_used_at),
                       })
                     : t("notifications.feedNeverUsed")}
               </p>
@@ -1324,7 +1325,7 @@ function DeliveryHealthCard() {
                 ) : null}
                 {t(`notifications.deliveryStatus.${row.status}`)}
                 <span aria-hidden>·</span>
-                {new Date(row.created_at).toLocaleString()}
+                {formatAbsolute(row.created_at)}
               </span>
             </li>
           ))}

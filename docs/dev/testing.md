@@ -300,7 +300,8 @@ gate. The numbers live next to the gate: coverage floors in `ci.yml` +
 | Dependency audit | `python scripts/check-dependency-audit.py` | reviewed exceptions only |
 | Skip list | enforced by `tests/conftest.py` at session end | `tests/skip_allowlist.json` |
 | Serial registry | enforced at collection and in `pytest_runtest_setup` | `tests/serial_allowlist.json` |
-| i18n catalogs | `python3 scripts/translations/check_translations.py` | `de`/`el` complete; reverse lint + key audit in vitest |
+| i18n catalogs | `python3 scripts/translations/check_translations.py` | `es`/`fr`/`zh-Hans` complete; reverse lint + CLDR-aware key audit in vitest |
+| zh-Hans mechanical | `node scripts/check-zh-hans.mjs` (`--self-test` first) | Traditional characters, 您/你 register, placeholders, untranslated strings |
 
 **Up-only.** A coverage floor rises to the measured value; a type peg falls
 to the measured value. When your change improves a number, move the pin in

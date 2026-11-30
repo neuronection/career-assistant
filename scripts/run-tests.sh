@@ -1,5 +1,5 @@
 #!/bin/bash
-# Backend test runner. Full suite by default, or pass a path.
+# Backend test runner. Full suite by default, or pass one or more paths.
 # --changed [base] selects the tests importing the changed app modules plus the
 # always-run set. Iteration only: CI and the merge gate always run the full
 # suite, so --changed is never a gate.
@@ -23,10 +23,9 @@ cd backend
 if [[ -n "${DATABASE_URL_TEST:-}" ]]; then
   export CAREER_DATABASE_URL="$DATABASE_URL_TEST"
 fi
-target="${1:-}"
 mode="full"
 base="origin/main"
-if [[ "$target" == "--changed" ]]; then
+if [[ "${1:-}" == "--changed" ]]; then
   mode="changed"
   base="${2:-origin/main}"
 fi
@@ -40,12 +39,18 @@ if [[ "$mode" == "changed" ]]; then
   echo "changed selection (base $base): ${#selection[@]} file(s)"
   printf '  %s\n' "${selection[@]}"
 else
-  if [[ -z "$target" ]]; then
+  targets=("$@")
+  if [[ ${#targets[@]} -eq 0 ]]; then
     selection=(tests/)
-  elif [[ -e "$target" ]]; then
-    selection=("$target")
   else
-    selection=("tests/$target")
+    selection=()
+    for target in "${targets[@]}"; do
+      if [[ -e "$target" ]]; then
+        selection+=("$target")
+      else
+        selection+=("tests/$target")
+      fi
+    done
   fi
 fi
 if uv run python -c "import xdist" >/dev/null 2>&1 && [[ ${PYTEST_XDIST:-1} != 0 ]]; then

@@ -287,8 +287,9 @@ hidden scoring branches.
 - **Sourced and dated** — every market links official portals and the page
   shows the review date. The copy is general guidance, not legal or
   immigration advice.
-- **Locale-aware** — the page is fully translated into English, German and
-  Greek, while local application terms stay recognizable.
+- **Locale-aware** — the page is fully translated into English, German,
+  Greek, Spanish, French and Simplified Chinese, while local application
+  terms stay recognizable.
 
 ## CV Studio
 

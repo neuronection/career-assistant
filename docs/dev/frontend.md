@@ -107,15 +107,19 @@ Never reorder. Motion lives only in `styles/motion.css`.
 
 ## Internationalization
 
-`lib/i18n.ts` initializes i18next with the three shipped locales (`en`
-source, `de`, `el`); resources live in `locales/`. The active locale comes
-from the caller's `users.locale` (via `/me/bootstrap`), falls back to the
-instance default (`app_settings` `i18n.default_locale`), then `en`, and
-sets `<html lang>`; changes apply without a reload. Number, date and
-currency formatting goes through `lib/format.ts` so `Intl` follows the same
-locale.
+`lib/i18n.ts` initializes i18next with the six shipped locales (`en`
+source, `de`, `el`, `es`, `fr`, `zh-Hans`); resources live in `locales/`.
+The active locale comes from the caller's `users.locale` (via
+`/me/bootstrap`), falls back to the instance default (`app_settings`
+`i18n.default_locale`), then `en`, and sets `<html lang>`; changes apply
+without a reload. `normalizeLocale()` matches the longest shipped tag, so
+`zh-Hans` is never truncated to `zh` (dates and numbers keep the script)
+while `de-AT` still falls back to `de`. Number and currency formatting goes
+through `lib/format.ts`; relative/absolute dates go through `lib/time.ts`
+(`formatAbsolute`, `formatDay`) so `Intl` follows the same locale. Use those
+helpers rather than a bare `toLocaleDateString()` for new date labels.
 
-Two gates keep coverage measurable:
+Three gates keep coverage measurable:
 
 - **reverse lint** (`reverse-lint.test.ts`) — raw user-facing English in
   `src/pages` and `src/components` fails the suite. The allowlist is
@@ -123,12 +127,29 @@ Two gates keep coverage measurable:
   content and therefore exempt.
 - **catalog audit** (`i18n-audit.test.ts`) — every static `t()` key must
   exist in `en.json`, and every catalog key must be referenced from app
-  source (dynamic `t(\`ns.${value}\`)` prefixes count).
+  source (dynamic `t(\`ns.${value}\`)` prefixes count). Completeness is
+  CLDR-aware: `es`/`fr` require their `_many` category and `zh-Hans`
+  requires `_other` only, never `_one`.
+- **zh-Hans mechanical gate** (`scripts/check-zh-hans.mjs`) — no
+  Traditional-only characters, no mixed 您/你 register, placeholder/markup
+  parity with `en`, and no untranslated strings. It runs with
+  `--self-test` in CI next to the translation gate.
 
 `scripts/translations/check_translations.py` (no flags) is the CI
-completeness gate for `de`/`el`; it fails on missing or extra keys.
-Catalog entity labels are **not** translated in JSX: they use review-first
-`label_overrides` rows resolved server-side (approved → base → key).
+completeness gate for all target locales; it fails on missing or extra
+keys. Catalog entity labels are **not** translated in JSX: they use
+review-first `label_overrides` rows resolved server-side (approved → base →
+key).
+
+**Email copy follows `users.locale`.** `app/services/notification_email.py`
+owns a per-locale `email.*` `COPY` map (`en`, `es`, `fr`, `zh-Hans`) and
+resolves the recipient's tag through `locale_service.normalize_locale`;
+unknown or untranslated tags fall back to English, and a missing key falls
+back to its English entry. `render_notification`, `render_test` and
+`render_verification` take `locale`, and `deliver` / `request_verification`
+pass `user.locale`. The settings test email uses the same localized
+`channel_test` copy, not the English notification title/body. `de`/`el`
+still fall back to English email copy.
 
 ## Conventions
 

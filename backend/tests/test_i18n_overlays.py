@@ -160,5 +160,6 @@ async def test_apply_ignores_drafts_and_maps_fields(db):
     assert approved[0]["short_description"] == "Base summary"
 
     assert normalize_locale("de-AT") == "de"
-    assert normalize_locale("fr") is None
+    assert normalize_locale("fr") == "fr"
+    assert normalize_locale("pt-BR") is None
     assert normalize_locale("DE") == "de"

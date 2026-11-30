@@ -80,7 +80,7 @@ all read.
 | Production self-host stack (prod + standalone nginx, TLS) | done | See [dev/deployment.md](dev/deployment.md) |
 | Object storage (documents, CV pages, exports) | done | `DocumentStorage` over the family contract: local on desktop/self-host, `s3`/`azure_blob` under a cloud profile; server-generated keys with a `documents.object_key` backfill and legacy dual-read; CV page objects and streamed exports; desktop backups fail closed under an object backend. `/health` carries a cached storage row (degrade-open, 503 only when required/sustained) and boot logs one redacted storage line; AWS/Azure deployment profiles and a manual cloud smoke workflow are documented. Runbook: [dev/storage.md](dev/storage.md) |
 | Backups (DB + uploads scripts) | done | Desktop/self-host only: SQLite snapshot + uploads + keys, refused under an object backend; the compose sidecar dumps PostgreSQL. Built-in backup/export UI planned |
-| i18n coverage | in progress | Locale files under `frontend/src/locales/` |
+| i18n coverage | done | Six UI locales complete in `frontend/src/locales/` (`en`, `de`, `el`, `es` 6,730, `fr` 6,730, `zh-Hans` 6,566); server email copy localized for `en`/`es`/`fr`/`zh-Hans` (`de`/`el` fall back to English); zh-Hans mechanical gate |
 
 ## Known limitations
 

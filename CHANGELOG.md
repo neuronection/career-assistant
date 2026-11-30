@@ -18,6 +18,22 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Added
 
+- **Notification emails follow your language.** Follow-ups, alerts, digests,
+  verification messages and the settings test email now resolve
+  `users.locale`; Spanish, French and Simplified Chinese copy ships with a
+  formal register (usted/vous/您), with English as the fallback for unknown
+  or untranslated tags.
+
+- **Spanish, French and Simplified Chinese join the interface languages.**
+  The locale normalizer matches the longest shipped tag, so `zh-Hans` keeps
+  its script (dates and numbers stay Chinese) while `de-AT` still falls back
+  to `de`. Completeness is CLDR-aware (`es`/`fr` carry `_many`; `zh-Hans`
+  carries `_other` only), and a mechanical zh-Hans gate rejects Traditional
+  characters, mixed 您/你 register, placeholder drift and untranslated
+  strings. All three catalogs ship complete (Spanish 6,730 keys; French
+  6,730; Simplified Chinese 6,566). Server-composed email copy remains
+  English-only and is documented as a known gap.
+
 - **Skill packs now arrive as data and go live only when an admin publishes
   them.** A pack apply stores each instruction version as a draft, so an
   official-install or version apply never changes what a model reads; the
@@ -29,6 +45,12 @@ All notable changes to **Career Assistant** are documented here.
   automatically.
 
 ### Fixed
+
+- **Date-only labels follow the selected language.** Applications, job radar
+  and notification dates now go through the shared `formatDay` /
+  `formatAbsolute` helpers instead of the browser default, so a `zh-Hans`
+  date reads `2026年9月15日` rather than `Sep 15, 2026`; offer deadlines use
+  the same localized short-month form.
 
 - **The SQLite CI lane no longer hides a leaked subprocess transport.** The
   managed stdio MCP client kept its server process alive after each call

@@ -90,5 +90,10 @@ export function formatDay(
   if (!iso) return "—";
   const date = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString(locale ?? currentLocale(), { timeZone: "UTC" });
+  return date.toLocaleDateString(locale ?? currentLocale(), {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
 }
