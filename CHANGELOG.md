@@ -18,6 +18,16 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Added
 
+- **Spanish, French and Simplified Chinese join the interface languages.**
+  The locale normalizer matches the longest shipped tag, so `zh-Hans` keeps
+  its script (dates and numbers stay Chinese) while `de-AT` still falls back
+  to `de`. Completeness is CLDR-aware (`es`/`fr` carry `_many`; `zh-Hans`
+  carries `_other` only), and a mechanical zh-Hans gate rejects Traditional
+  characters, mixed 您/你 register, placeholder drift and untranslated
+  strings. All three catalogs ship complete (Spanish 6,730 keys; French
+  6,730; Simplified Chinese 6,566). Server-composed email copy remains
+  English-only and is documented as a known gap.
+
 - **Skill packs now arrive as data and go live only when an admin publishes
   them.** A pack apply stores each instruction version as a draft, so an
   official-install or version apply never changes what a model reads; the

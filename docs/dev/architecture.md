@@ -545,10 +545,12 @@ There is no side door around it.
 
 The UI locale is data, not a build setting: `users.locale` (NULL = the
 instance default in `app_settings` `i18n.default_locale`, else `en`).
-`app/services/locale_service.py` is the one resolver; `/me/bootstrap`
-carries the result and the SPA re-initialises i18next and `<html lang>`
-without a reload. UI chrome lives in `frontend/src/locales/`; catalog data
-is never JSON-translated.
+`app/services/locale_service.py` is the one resolver and preserves a
+script subtag (`zh-Hans`); `/me/bootstrap` carries the result and the SPA
+re-initialises i18next and `<html lang>` without a reload. UI chrome lives
+in `frontend/src/locales/`; catalog data is never JSON-translated. Server
+email copy stays outside this path — see the explicit English-email gap in
+[frontend.md](frontend.md#internationalization).
 
 Catalog entity labels use **review-first overlays** (`label_overrides`):
 `app/services/catalog/label_overlay_service.py` resolves an
