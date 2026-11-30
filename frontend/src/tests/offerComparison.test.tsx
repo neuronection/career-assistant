@@ -96,8 +96,8 @@ describe("OfferComparisonPage", () => {
     expect(screen.getByTestId("offers-page")).toHaveTextContent("€60,000");
     expect(screen.getByTestId("offers-page")).toHaveTextContent("€48,000");
     expect(screen.getByTestId("offers-page")).toHaveTextContent("health insurance");
-    expect(screen.getByTestId("offers-page")).toHaveTextContent("12/1/2026");
-    expect(screen.getByTestId("offers-page")).not.toHaveTextContent("11/30/2026");
+    expect(screen.getByTestId("offers-page")).toHaveTextContent("Dec 1, 2026");
+    expect(screen.getByTestId("offers-page")).not.toHaveTextContent("Nov 30, 2026");
     expect(screen.getByTestId("offers-page")).toHaveTextContent("—");
   });
 
@@ -112,8 +112,8 @@ describe("OfferComparisonPage", () => {
         <OfferComparisonPage />
       </MemoryRouter>
     );
-    expect(await screen.findByTestId("offers-page")).toHaveTextContent("12/1/2026");
-    expect(screen.getByTestId("offers-page")).not.toHaveTextContent("11/30/2026");
+    expect(await screen.findByTestId("offers-page")).toHaveTextContent("Dec 1, 2026");
+    expect(screen.getByTestId("offers-page")).not.toHaveTextContent("Nov 30, 2026");
   });
 
   it("flags mixed currencies and renders the empty state", async () => {

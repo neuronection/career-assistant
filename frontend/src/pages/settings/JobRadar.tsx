@@ -35,6 +35,7 @@ import { SettingsPage } from "@/components/settings/SettingsPage";
 import { SettingsSectionCard } from "@/components/settings/SettingsSectionCard";
 import { SaveStateIndicator } from "@/components/settings/saveState";
 import { useSettingsDraft } from "@/components/settings/useSettingsDraft";
+import { formatAbsolute, formatDay } from "@/lib/time";
 import type { ExploreResponse } from "@/types/wire";
 
 const SENIORITY_BANDS = ["intern", "junior", "mid", "senior", "lead", "principal"] as const;
@@ -340,7 +341,7 @@ export function JobRadarSettings() {
       {schedule?.last_run_at ? (
         <Badge variant="secondary" data-testid="radar-last-scan-chip">
           {t("jobRadar.lastScan", {
-            date: new Date(schedule.last_run_at).toLocaleString(),
+            date: formatAbsolute(schedule.last_run_at),
           })}
         </Badge>
       ) : null}
@@ -386,7 +387,7 @@ export function JobRadarSettings() {
           badges={
             updated_at ? (
               <Badge variant="outline" data-testid="radar-updated">
-                {t("jobRadar.savedAt", { date: new Date(updated_at).toLocaleDateString() })}
+                {t("jobRadar.savedAt", { date: formatDay(updated_at) })}
               </Badge>
             ) : null
           }
@@ -434,7 +435,7 @@ export function JobRadarSettings() {
                 <span>
                   {t("jobRadar.lastScanShort", {
                     date: schedule.last_run_at
-                      ? new Date(schedule.last_run_at).toLocaleString()
+                      ? formatAbsolute(schedule.last_run_at)
                       : "—",
                   })}
                 </span>
@@ -451,7 +452,7 @@ export function JobRadarSettings() {
                 <span>
                   {t("jobRadar.nextScanShort", {
                     date: schedule.next_run_at
-                      ? new Date(schedule.next_run_at).toLocaleString()
+                      ? formatAbsolute(schedule.next_run_at)
                       : "—",
                   })}
                 </span>

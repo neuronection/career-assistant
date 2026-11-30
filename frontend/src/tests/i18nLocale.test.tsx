@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { Account } from "@/pages/settings/Account";
 import { setAppLocale } from "@/lib/i18n";
+import { formatDay } from "@/lib/time";
 import i18next from "i18next";
 
 const setMyLocale = vi.fn(async (locale: string) => ({ locale, supported: ["en", "de", "el"] }));
@@ -36,5 +37,14 @@ describe("locale switcher", () => {
     await waitFor(() => expect(document.documentElement.lang).toBe("de"));
     expect(i18next.language).toBe("de");
     expect(screen.getAllByText("Aussehen").length).toBeGreaterThanOrEqual(1);
+  });
+
+  test("Simplified Chinese keeps its script for strings and dates", async () => {
+    await setAppLocale("zh-Hans");
+
+    expect(i18next.language).toBe("zh-Hans");
+    expect(document.documentElement.lang).toBe("zh-Hans");
+    expect(i18next.t("account.appearanceTitle")).toBe("外观");
+    expect(formatDay("2026-09-15")).toBe("2026年9月15日");
   });
 });

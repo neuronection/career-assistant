@@ -114,8 +114,10 @@ The active locale comes from the caller's `users.locale` (via
 `i18n.default_locale`), then `en`, and sets `<html lang>`; changes apply
 without a reload. `normalizeLocale()` matches the longest shipped tag, so
 `zh-Hans` is never truncated to `zh` (dates and numbers keep the script)
-while `de-AT` still falls back to `de`. Number, date and currency
-formatting goes through `lib/format.ts` so `Intl` follows the same locale.
+while `de-AT` still falls back to `de`. Number and currency formatting goes
+through `lib/format.ts`; relative/absolute dates go through `lib/time.ts`
+(`formatAbsolute`, `formatDay`) so `Intl` follows the same locale. Use those
+helpers rather than a bare `toLocaleDateString()` for new date labels.
 
 Three gates keep coverage measurable:
 

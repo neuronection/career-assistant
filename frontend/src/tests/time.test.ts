@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAbsolute, formatRelativeTime } from "@/lib/time";
+import { formatAbsolute, formatDay, formatRelativeTime } from "@/lib/time";
 
 const NOW = new Date("2026-10-27T12:00:00Z");
 
@@ -63,5 +63,13 @@ describe("formatAbsolute", () => {
     expect(formatAbsolute("2026-10-27T12:00:00Z")).not.toBe("");
     expect(formatAbsolute(undefined)).toBe("");
     expect(formatAbsolute("not a date")).toBe("");
+  });
+});
+
+describe("formatDay", () => {
+  it("formats a date-only value in the requested locale on its UTC day", () => {
+    expect(formatDay("2026-09-15", "en")).toBe("Sep 15, 2026");
+    expect(formatDay("2026-09-15", "zh-Hans")).toBe("2026年9月15日");
+    expect(formatDay(undefined)).toBe("—");
   });
 });

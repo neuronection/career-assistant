@@ -41,6 +41,7 @@ def test_normalize_locale_preserves_script_subtag():
     assert normalize_locale("de-AT") == "de"
     assert normalize_locale("pt-BR") is None
     assert normalize_locale("zh-CN") is None
+    assert normalize_locale("zh-Hans-CN") is None
 
 
 async def test_locale_round_trip(client, auth_headers):

@@ -40,6 +40,12 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Fixed
 
+- **Date-only labels follow the selected language.** Applications, job radar
+  and notification dates now go through the shared `formatDay` /
+  `formatAbsolute` helpers instead of the browser default, so a `zh-Hans`
+  date reads `2026年9月15日` rather than `Sep 15, 2026`; offer deadlines use
+  the same localized short-month form.
+
 - **The SQLite CI lane no longer hides a leaked subprocess transport.** The
   managed stdio MCP client kept its server process alive after each call
   (the SDK transport defaults to `keep_alive=True`, while the app builds one
