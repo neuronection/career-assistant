@@ -368,6 +368,7 @@ function AppearanceCard({ isAdmin }: { isAdmin: boolean }) {
     >
       <div className="max-w-xs" data-testid="account-appearance">
         <Combobox
+          id="account-language"
           label={t("account.languageLabel")}
           hideLabel
           options={LANGUAGE_OPTIONS}
@@ -389,6 +390,7 @@ function AppearanceCard({ isAdmin }: { isAdmin: boolean }) {
           </p>
           <div className="max-w-xs">
             <Combobox
+              id="instance-language"
               label={t("account.languageLabel")}
               hideLabel
               options={LANGUAGE_OPTIONS}

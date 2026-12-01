@@ -22,7 +22,8 @@ def test_language_switch_and_overlay_review(page) -> None:
     page.get_by_test_id("account-appearance").wait_for(state="visible")
 
     try:
-        page.get_by_test_id("locale-de").click()
+        page.locator("#account-language").click()
+        page.get_by_role("option", name="German — Deutsch").click()
         page.wait_for_function(
             "() => document.documentElement.lang === 'de'", timeout=15_000
         )
