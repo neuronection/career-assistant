@@ -77,6 +77,12 @@ Multiple Neuronection stacks on one host get distinct ports
 
 The same one-line URL updates — it is not install-only:
 
+Each upgrade extracts into `<install>.new`, preserves `.env`, the compose
+override, certificates and backups, swaps only after verification, and keeps
+the previous tree at `<install>.old`; `--rollback` swaps it back. The install
+dir/port/version are recorded under
+`${XDG_STATE_HOME:-~/.local/state}/neuronection/career/`.
+
 ```bash
 curl -fsSL https://neuronection.com/install/career.sh | bash
 ```
@@ -328,6 +334,8 @@ by default; set `BACKUP_AGE_RECIPIENT` (keep the age private key off-host) to
 encrypt it. A configured `BACKUP_REMOTE` requires encryption.
 Set `BACKUP_KEEP=N` to prune older local archives after a successful run
 (remote copies are never pruned).
+New installs write snapshots to `${XDG_DATA_HOME:-~/.local/share}/neuronection/career/backups`;
+an existing `<install>/backups` is kept. `BACKUP_DIR` overrides either.
 
 The compose `backup` sidecar (`--profile backup`) stays a same-host dump
 loop and writes the same ledger rows; T1 off-host scheduling is

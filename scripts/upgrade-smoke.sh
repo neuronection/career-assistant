@@ -30,6 +30,7 @@ done
 [ -f "$(dirname "$NEW")/manifest.json" ] || { echo "manifest.json must sit beside $NEW" >&2; exit 2; }
 
 WORK="${DIR:-$(mktemp -d)}"
+export NEURONECTION_STATE_DIR="$WORK/state"
 INST="$WORK/install"
 PREVDIR="$WORK/prev"
 mkdir -p "$INST" "$PREVDIR"
@@ -64,6 +65,9 @@ EXPECTED="$(sed -n 's/.*"app"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$(dir
 [ "$NEW_PIN" = "$EXPECTED" ] \
   || { echo "FAIL: pin is '$NEW_PIN', expected '$EXPECTED'" >&2; exit 1; }
 curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null
+[ -f "$WORK/state/career/install.json" ] \
+  && grep -q "\"dir\":\"$INST\"" "$WORK/state/career/install.json" \
+  || { echo "FAIL: install state not written for $INST" >&2; exit 1; }
 
 echo "==> Idempotent second upgrade"
 bash "$ROOT/scripts/bootstrap.sh" --upgrade --offline "$NEW" --dir "$INST" --no-backup

@@ -671,6 +671,7 @@ echo "  Docs:     ${DOCS_URL}"
 echo
 echo -e "${YELLOW}Next steps:${NC}"
 echo "  * Backups: bash scripts/backup.sh (set BACKUP_REMOTE in ${ENV_FILE} for off-host copies — T1)"
+write_install_state "$(pwd)" "${HTTP_PORT}" "${MANIFEST_VERSION:-}"
 echo "  * Updates: curl -fsSL https://neuronection.com/install/career.sh | bash -s -- --dir ${INSTALL_DIR}"
 echo "             (asks before upgrading; --upgrade for automation; low-level: scripts/update.sh)"
 echo "  * Rollback: the previous pin is kept by update.sh; data restores via scripts/restore.sh"

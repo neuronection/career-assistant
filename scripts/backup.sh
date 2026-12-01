@@ -28,7 +28,6 @@ case "${1:-}" in -h|--help) print_help ;; esac
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="${1:-$ROOT/backups}"
-mkdir -p "$OUT_DIR"
 
 # Load docker/.env if present (does not override real env vars).
 if [[ -f "$ROOT/docker/.env" ]]; then
@@ -37,6 +36,15 @@ if [[ -f "$ROOT/docker/.env" ]]; then
   source "$ROOT/docker/.env"
   set +a
 fi
+
+if [ -z "${1:-}" ]; then
+  if [ -n "${BACKUP_DIR:-}" ]; then
+    OUT_DIR="$BACKUP_DIR"
+  elif [ ! -d "$ROOT/backups" ]; then
+    OUT_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/neuronection/career/backups"
+  fi
+fi
+mkdir -p "$OUT_DIR"
 
 POSTGRES_DB="${POSTGRES_DB:-neuronection_career}"
 POSTGRES_USER="${POSTGRES_USER:-neuronection_career_owner}"
