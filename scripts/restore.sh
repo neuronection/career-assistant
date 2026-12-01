@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Restore a Career Assistant instance backup produced by scripts/backup.sh.
-# Usage: scripts/restore.sh <archive.tar.gz>
+# Usage: scripts/restore.sh <archive.tar.gz> [--with-env]
+#        --with-env  write the archived env beside docker/.env (never over it)
 # WARNING: replaces the current database contents and uploads volume.
 set -euo pipefail
 
@@ -11,12 +12,29 @@ print_help() {
 case "${1:-}" in -h|--help) print_help ;; esac
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-ARCHIVE="${1:?Usage: scripts/restore.sh <archive.tar.gz> (see --help)}"
+
+# shellcheck source=/dev/null
+source "$ROOT/scripts/lib-docker.sh"
+ARCHIVE=""
+WITH_ENV=0
+for arg in "$@"; do
+  case "$arg" in
+    --with-env) WITH_ENV=1 ;;
+    -h|--help) print_help ;;
+    -*) echo "Unknown option: $arg (see --help)" >&2; exit 1 ;;
+    *) ARCHIVE="$arg" ;;
+  esac
+done
+if [[ -z "$ARCHIVE" ]]; then
+  echo "Usage: scripts/restore.sh <archive.tar.gz> [--with-env] (see --help)" >&2
+  exit 1
+fi
 
 if [[ ! -f "$ARCHIVE" ]]; then
   echo "No such archive: $ARCHIVE" >&2
   exit 1
 fi
+take_install_lock "$ROOT"
 
 if [[ -f "$ROOT/docker/.env" ]]; then
   set -a
@@ -36,7 +54,26 @@ fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+
+# An encrypted archive is decrypted with the operator-held key first; the
+# private key never lives on the host that produced the backup.
+case "$ARCHIVE" in
+  *.age)
+    command -v age >/dev/null 2>&1 \
+      || { echo "age is not installed — needed to decrypt $ARCHIVE" >&2; exit 1; }
+    PLAINTEXT="$WORK/$(basename "${ARCHIVE%.age}")"
+    echo "==> Decrypting $ARCHIVE (age)"
+    age -d -o "$PLAINTEXT" "$ARCHIVE"
+    ARCHIVE="$PLAINTEXT"
+    ;;
+esac
+
 tar xzf "$ARCHIVE" -C "$WORK"
+
+if [[ "$WITH_ENV" -eq 1 ]]; then
+  # Writes docker/.env.restored with mode 600; never overwrites the live env.
+  place_archived_env "$WORK/env" "$ROOT" "docker/.env" || exit 1
+fi
 
 echo "==> Restoring database (drops existing rows)"
 "${COMPOSE[@]}" exec -T db \

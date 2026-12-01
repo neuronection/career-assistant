@@ -4,6 +4,12 @@ on:
   push:
     tags: ["v*"]
 
+# One release pipeline at a time, family-wide: two tag runs must never race
+# the latest alias (or each other's draft release). A queued run waits.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 permissions:
   contents: write
   packages: write
@@ -183,6 +189,7 @@ jobs:
             packaging/*.AppImage
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
+          draft: true
           make_latest: false
 
   windows:
@@ -287,6 +294,7 @@ jobs:
             packaging/CareerAssistant-*-windows-x64.exe
             packaging/CareerAssistant-windows-x64.exe
           prerelease: ${{ contains(github.ref_name, '-') }}
+          draft: true
           make_latest: false
 
   docker:
@@ -377,6 +385,7 @@ jobs:
             dist/career-bootstrap-v*.sh
             dist/career-bootstrap.sh
           prerelease: ${{ contains(github.ref_name, '-') }}
+          draft: true
           make_latest: false
 
   upgrade-smoke:
@@ -385,7 +394,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
-      contents: read
+      # Draft releases are only visible to writers; the smoke downloads the
+      # draft bundle uploaded by deploy-bundle.
+      contents: write
       packages: read
     steps:
       - uses: actions/checkout@v4
@@ -394,7 +405,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tag="$(gh release list --exclude-drafts --exclude-pre-releases --limit 50 --json tagName --jq '.[].tagName' | sort -Vr | grep -vx "$GITHUB_REF_NAME" | head -1)"
+          tag="$(timeout 2m gh release list --exclude-drafts --exclude-pre-releases --limit 50 --json tagName --jq '.[].tagName' | sort -Vr | grep -vx "$GITHUB_REF_NAME" | head -1)"
           if [ -z "$tag" ]; then
             echo "no previous stable release — first release; skipping the N-1 gate"
             echo "tag=" >> "$GITHUB_OUTPUT"
@@ -407,22 +418,22 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p "$RUNNER_TEMP/new"
-          gh release download "$GITHUB_REF_NAME" --pattern 'career-compose-*.tar.gz' --pattern manifest.json --pattern SHA256SUMS --dir "$RUNNER_TEMP/new"
+          timeout 10m gh release download "$GITHUB_REF_NAME" --pattern 'career-compose-*.tar.gz' --pattern manifest.json --pattern SHA256SUMS --dir "$RUNNER_TEMP/new"
       - name: Install N-1 and upgrade
         if: steps.prev.outputs.tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           bundle="$(ls "$RUNNER_TEMP"/new/career-compose-*.tar.gz)"
-          bash scripts/upgrade-smoke.sh --previous-tag "${{ steps.prev.outputs.tag }}" --new-bundle "$bundle" --port 18092
+          timeout 40m bash scripts/upgrade-smoke.sh --previous-tag "${{ steps.prev.outputs.tag }}" --new-bundle "$bundle" --port 18092
 
   publish-release:
-    # Latest-alias gate (plan 69 §8 / audit §4a-3): the linux, windows and
-    # deploy-bundle jobs all create/update the release with make_latest:false,
-    # so `releases/latest/download/career-bootstrap.sh` cannot resolve to a
-    # release whose assets are still uploading. Only when EVERY asset job
-    # has succeeded does this job move the `latest` alias to this release —
-    # the last thing the release workflow does.
+    # Draft-first publish gate (plan 69 §8 / audit §4a-3): the linux,
+    # windows and deploy-bundle jobs create the release as a DRAFT, so no
+    # consumer — explicit --ref/tag or releases/latest — can reach assets
+    # that have not passed the N-1 upgrade smoke. Only when EVERY asset job
+    # is green does this job publish it and, for a stable non-backport tag,
+    # move the latest alias.
     name: Publish release (latest alias)
     needs: [linux, windows, deploy-bundle, upgrade-smoke]
     runs-on: ubuntu-latest
@@ -452,15 +463,26 @@ jobs:
             echo "::error::release $TAG is missing assets: $missing — refusing to take the latest alias (the one-liner would 404)."
             exit 1
           fi
-          # The release is published (never a draft — the asset jobs create
-          # it with softprops' default draft:false), so no --draft=false is
-          # needed here; add it only if release creation ever turns drafty.
-          # Prerelease tags (dashes — the same expression as prerelease:)
-          # keep the alias on the last stable release, exactly as before
-          # this job existed.
+          # The asset jobs created the release as a DRAFT, so this is the
+          # first and only moment it becomes public. Prerelease tags (dashes
+          # — the same expression as prerelease:) are published without the
+          # latest alias, exactly as before this job existed.
           if [[ "$TAG" == *-* ]]; then
-            echo "prerelease $TAG — leaving the latest alias on the last stable release."
+            gh release edit "$TAG" --draft=false --latest=false
+            echo "prerelease $TAG published — the latest alias stays on the last stable release."
             exit 0
           fi
-          gh release edit "$TAG" --latest
+          # A backport/older tag must publish but never move the alias
+          # backwards: compare it with the newest stable release.
+          prev="$(gh release list --exclude-drafts --exclude-pre-releases --limit 50 \
+                    --json tagName --jq '.[].tagName' | grep -vx "$TAG" | sort -Vr | head -1 || true)"
+          if [[ -n "$prev" ]]; then
+            newest="$(printf '%s\n%s\n' "${prev#v}" "${TAG#v}" | sort -V | tail -1)"
+            if [[ "$newest" != "${TAG#v}" ]]; then
+              gh release edit "$TAG" --draft=false --latest=false
+              echo "::warning::$TAG is older than the current latest ($prev) — published without moving the alias."
+              exit 0
+            fi
+          fi
+          gh release edit "$TAG" --draft=false --latest
           echo "release $TAG now holds the latest alias — every asset is attached."

@@ -18,6 +18,8 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Added
 
+- **Restore places the archived env, and upgrades share one lock.** `restore.sh --with-env` writes `docker/.env.restored` (mode 600, key-level diff, never over the live file) and decrypts `.age` archives. One `<install>.installer.lock` now serialises install/update/backup/restore. Releases attach to a draft and publish only after the N-1 smoke; `latest` never moves backwards.
+
 - **Upgrades swap a staged tree and keep a rollback.** The bundle extracts into
   `<install>.new`, carries over `.env`, the compose override, certificates and
   backups, swaps only after verification, and keeps the previous tree at

@@ -121,7 +121,8 @@ Manual equivalent, if you prefer to stage the release yourself:
 
 Rollback: `bash scripts/update.sh --image <previous pin>` (recorded in
 `docker/.env`), and restore the pre-upgrade dump with
-`scripts/restore.sh` if the release migrated the schema — pre-1.0 there is
+`scripts/restore.sh <archive>` (add `--with-env` to place the archived env
+beside `docker/.env`) if the release migrated the schema — pre-1.0 there is
 no downgrade path, so keep the previous bundle and a backup before every
 update.
 

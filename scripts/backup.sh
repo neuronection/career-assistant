@@ -24,10 +24,17 @@ print_help() {
     sed -n '3,/^[^#]/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
     exit 0
 }
-case "${1:-}" in -h|--help) print_help ;; esac
+CHECK_ONLY=0
+case "${1:-}" in
+  -h|--help) print_help ;;
+  --check) CHECK_ONLY=1; set -- ;;
+esac
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="${1:-$ROOT/backups}"
+
+# shellcheck source=/dev/null
+source "$ROOT/scripts/lib-docker.sh"
 
 # Load docker/.env if present (does not override real env vars).
 if [[ -f "$ROOT/docker/.env" ]]; then
@@ -36,6 +43,25 @@ if [[ -f "$ROOT/docker/.env" ]]; then
   source "$ROOT/docker/.env"
   set +a
 fi
+
+# --check is the bootstrap's pre-upgrade probe: read-only, it may not create
+# a directory, dump, upload or prune.
+if [ "$CHECK_ONLY" -eq 1 ]; then
+  command -v docker >/dev/null 2>&1 || { echo "backup check: docker is not installed" >&2; exit 2; }
+  docker compose version >/dev/null 2>&1 || { echo "backup check: docker compose is not available" >&2; exit 2; }
+  if [ -z "${CAREER_DB_OWNER_PASSWORD:-${POSTGRES_PASSWORD:-}}" ]; then
+    echo "backup check: CAREER_DB_OWNER_PASSWORD is not set (env or docker/.env)" >&2
+    exit 2
+  fi
+  if [ -n "${BACKUP_REMOTE:-}" ] && [ -z "${BACKUP_AGE_RECIPIENT:-}" ]; then
+    echo "backup check: BACKUP_REMOTE is set without BACKUP_AGE_RECIPIENT — refusing an unencrypted off-host upload" >&2
+    exit 2
+  fi
+  echo "backup check: ok (docker, DB credentials and encryption posture)"
+  exit 0
+fi
+
+take_install_lock "$ROOT"
 
 if [ -z "${1:-}" ]; then
   if [ -n "${BACKUP_DIR:-}" ]; then
