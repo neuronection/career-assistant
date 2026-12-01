@@ -18,6 +18,14 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Added
 
+- **One language switcher in the header and settings, plus first-visit
+  detection.** The header and Account → Appearance now use the shared family
+  `Combobox` (flag + native name, English as the faint second line) with
+  accessible names from the language catalog; the header control hides on the
+  narrowest screens. An explicit choice still persists, while a first visit
+  picks the browser's language (`navigator.languages`/`navigator.language`) by
+  exact shipped tag, then base, falling back to English.
+
 - **Notification emails follow your language.** Follow-ups, alerts, digests,
   verification messages and the settings test email now resolve
   `users.locale`; Spanish, French and Simplified Chinese copy ships with a

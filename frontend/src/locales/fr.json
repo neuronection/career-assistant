@@ -4402,6 +4402,7 @@
     "errorGeneric": "Une erreur s’est produite. Réessayez.",
     "appearanceTitle": "Apparence",
     "appearanceDescription": "Choisissez la langue de l’interface. Une fois traduits, les libellés du catalogue suivront la même langue.",
+    "languageLabel": "Langue",
     "instanceLocaleTitle": "Langue par défaut de l’instance",
     "instanceLocaleDescription": "Utilisée pour les personnes qui n’ont pas choisi leur propre langue."
   },

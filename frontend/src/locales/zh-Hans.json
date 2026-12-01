@@ -4196,6 +4196,7 @@
     "errorGeneric": "出了点问题，请重试。",
     "appearanceTitle": "外观",
     "appearanceDescription": "选择界面语言。目录标签完成翻译后也会使用相同的语言。",
+    "languageLabel": "语言",
     "instanceLocaleTitle": "实例默认语言",
     "instanceLocaleDescription": "供尚未自行选择语言的用户使用。",
     "localeError": "无法更改语言。",

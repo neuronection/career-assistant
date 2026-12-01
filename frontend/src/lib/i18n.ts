@@ -12,15 +12,6 @@ export const SOURCE_LOCALE = "en";
 export const SUPPORTED_LOCALES = ["en", "de", "el", "es", "fr", "zh-Hans"] as const;
 export type AppLocale = (typeof SUPPORTED_LOCALES)[number];
 
-export const LOCALE_LABELS: Record<AppLocale, string> = {
-  en: "English",
-  de: "Deutsch",
-  el: "Ελληνικά",
-  es: "Español",
-  fr: "Français",
-  "zh-Hans": "简体中文",
-};
-
 const STORAGE_KEY = "ca.locale";
 
 export function isSupportedLocale(value: string | null | undefined): value is AppLocale {
@@ -44,10 +35,52 @@ export function normalizeLocale(value: string | null | undefined): AppLocale | n
   return matches[0] ?? null;
 }
 
-function storedLocale(): AppLocale {
+function exactShippedLocale(tag: string): AppLocale | null {
+  const wanted = tag.trim().toLowerCase();
+  if (!wanted) return null;
+  return SUPPORTED_LOCALES.find((code) => code.toLowerCase() === wanted) ?? null;
+}
+
+function shippedBaseLocale(tag: string): AppLocale | null {
+  const base = tag.trim().toLowerCase().split("-")[0];
+  if (!base) return null;
+  return SUPPORTED_LOCALES.find((code) => code.toLowerCase() === base) ?? null;
+}
+
+/**
+ * Resolve the startup locale from an explicit stored choice and browser
+ * language tags. A stored choice always wins (an unsupported stored value
+ * becomes English, never another locale). On a first visit every exact
+ * shipped tag is tried first (`zh-Hans`), then every shipped base
+ * (`de-AT` → `de`), else English.
+ */
+export function resolveLocale(
+  stored: string | null | undefined,
+  languages: readonly string[] | null | undefined,
+  language?: string | null
+): AppLocale {
+  if (stored) {
+    return exactShippedLocale(stored) ?? shippedBaseLocale(stored) ?? SOURCE_LOCALE;
+  }
+  const preferred = [...(languages ?? []), ...(language ? [language] : [])];
+  for (const tag of preferred) {
+    const exact = exactShippedLocale(tag);
+    if (exact) return exact;
+  }
+  for (const tag of preferred) {
+    const base = shippedBaseLocale(tag);
+    if (base) return base;
+  }
+  return SOURCE_LOCALE;
+}
+
+function initialLocale(): AppLocale {
   if (typeof window === "undefined") return SOURCE_LOCALE;
-  const stored = window.localStorage.getItem(STORAGE_KEY);
-  return isSupportedLocale(stored) ? stored : SOURCE_LOCALE;
+  return resolveLocale(
+    window.localStorage.getItem(STORAGE_KEY),
+    typeof navigator === "undefined" ? undefined : navigator.languages,
+    typeof navigator === "undefined" ? undefined : navigator.language
+  );
 }
 
 export function currentLocale(): AppLocale {
@@ -62,7 +95,7 @@ export function applyHtmlLang(locale: string): void {
 }
 
 export const initI18n = async () => {
-  const locale = storedLocale();
+  const locale = initialLocale();
   await i18next.use(initReactI18next).init({
     lng: locale,
     fallbackLng: SOURCE_LOCALE,

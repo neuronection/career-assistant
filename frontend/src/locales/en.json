@@ -1730,6 +1730,7 @@
     "errorGeneric": "Something went wrong — try again.",
     "appearanceTitle": "Appearance",
     "appearanceDescription": "Choose the language for the interface. Catalog labels follow the same locale once translated.",
+    "languageLabel": "Language",
     "instanceLocaleTitle": "Instance default",
     "instanceLocaleDescription": "Used for people who have not picked a language of their own.",
     "localeError": "Could not change the language.",

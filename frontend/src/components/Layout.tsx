@@ -3,7 +3,7 @@ import { Outlet, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Menu } from "lucide-react";
 
-import { SidebarNav, TooltipProvider, UserMenu } from "@neuronection/assistant-ui";
+import { Combobox, localeOptions, SidebarNav, TooltipProvider, UserMenu } from "@neuronection/assistant-ui";
 import { useAuthStore } from "@/stores/authStore";
 import { useBootstrapStore } from "@/stores/bootstrapStore";
 import { useIsShortViewport } from "@/hooks/useMediaQuery";
@@ -11,7 +11,7 @@ import { ChatDock, ChatWidget } from "@/features/chat/components/chat/ChatWidget
 import { effectiveChatMode, useChatStore } from "@/stores/chatStore";
 import { NotificationBell } from "@/components/NotificationBell";
 import { loadUpdateCheck } from "@/components/UpdateBadge";
-import { currentLocale, isSupportedLocale, setAppLocale } from "@/lib/i18n";
+import { currentLocale, isSupportedLocale, setAppLocale, SUPPORTED_LOCALES } from "@/lib/i18n";
 import { ProfileSwitcherMenu } from "@/components/ProfileSwitcherMenu";
 import { SidebarFooter } from "@/components/SidebarFooter";
 import { ToastHost } from "@/components/ToastHost";
@@ -31,6 +31,8 @@ import { BetaBanner } from "@/components/BetaBanner";
 import { FirstRunSetupGate } from "@/features/profile/components/onboarding/FirstRunSetupGate";
 import { AiMockChip } from "@/components/ai/AiSetupPrompt";
 import { useMainScrollRestoration } from "@/hooks/useMainScrollRestoration";
+
+const LANGUAGE_OPTIONS = localeOptions([...SUPPORTED_LOCALES]);
 
 export function Layout() {
   const { t } = useTranslation();
@@ -190,6 +192,21 @@ export function Layout() {
           </button>
           <div className="flex-1" />
           <div className="flex items-center gap-2">
+            <div className="hidden w-44 sm:block">
+              <Combobox
+                label={t("account.languageLabel")}
+                hideLabel
+                options={LANGUAGE_OPTIONS}
+                value={currentLocale()}
+                onChange={(next) => {
+                  if (isSupportedLocale(next)) void setAppLocale(next);
+                }}
+                searchLabel={t("account.languageLabel")}
+                searchPlaceholder={t("common.searchPlaceholder")}
+                emptyLabel={t("common.noFilterMatches")}
+                className="w-44"
+              />
+            </div>
             <AiMockChip />
             {user && <ProfileSwitcherMenu />}
             {user && <NotificationBell />}
