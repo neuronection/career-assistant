@@ -35,24 +35,56 @@ export function normalizeLocale(value: string | null | undefined): AppLocale | n
   return matches[0] ?? null;
 }
 
-function exactShippedLocale(tag: string): AppLocale | null {
-  const wanted = tag.trim().toLowerCase();
-  if (!wanted) return null;
-  return SUPPORTED_LOCALES.find((code) => code.toLowerCase() === wanted) ?? null;
+const H14_LOCALE: AppLocale = "zh-Hans";
+
+function tagParts(tag: string): string[] {
+  return tag.trim().replace(/_/g, "-").toLowerCase().split("-").filter(Boolean);
 }
 
-function shippedBaseLocale(tag: string): AppLocale | null {
-  const base = tag.trim().toLowerCase().split("-")[0];
-  if (!base) return null;
-  return SUPPORTED_LOCALES.find((code) => code.toLowerCase() === base) ?? null;
+/** Progressive BCP-47 chain: `zh-Hans-CN` → `zh-Hans` → `zh`, with a
+ * case-insensitive exact lookup against the shipped codes at each step. */
+function shippedChain(tag: string): AppLocale | null {
+  const parts = tagParts(tag);
+  for (let end = parts.length; end > 0; end -= 1) {
+    const candidate = parts.slice(0, end).join("-");
+    const match = SUPPORTED_LOCALES.find((code) => code.toLowerCase() === candidate);
+    if (match) return match;
+  }
+  return null;
+}
+
+/** H14 (plan 73): a `zh` tag with region CN/SG, script Hant, or region
+ * TW/HK/MO routes to the shipped Simplified Chinese. Only applies after the
+ * exact/chain pass, so a shipped `zh-Hant` would still win. */
+function h14Locale(tag: string): AppLocale | null {
+  if (!SUPPORTED_LOCALES.includes(H14_LOCALE)) return null;
+  const parts = tagParts(tag);
+  if (parts[0] !== "zh") return null;
+  const script = parts.slice(1).find((part) => /^[a-z]{4}$/.test(part));
+  const region = parts.slice(1).find((part) => /^([a-z]{2}|\d{3})$/.test(part));
+  if (
+    region === "cn" ||
+    region === "sg" ||
+    script === "hant" ||
+    region === "tw" ||
+    region === "hk" ||
+    region === "mo"
+  ) {
+    return H14_LOCALE;
+  }
+  return null;
+}
+
+function resolveTag(tag: string): AppLocale | null {
+  return shippedChain(tag) ?? h14Locale(tag);
 }
 
 /**
  * Resolve the startup locale from an explicit stored choice and browser
- * language tags. A stored choice always wins (an unsupported stored value
- * becomes English, never another locale). On a first visit every exact
- * shipped tag is tried first (`zh-Hans`), then every shipped base
- * (`de-AT` → `de`), else English.
+ * language tags. A stored choice always wins under the same chain/H14 rules
+ * (an unsupported stored value becomes English, never another locale). On a
+ * first visit each candidate is walked through its BCP-47 chain, then H14,
+ * and the first shipped match in navigator order wins.
  */
 export function resolveLocale(
   stored: string | null | undefined,
@@ -60,16 +92,11 @@ export function resolveLocale(
   language?: string | null
 ): AppLocale {
   if (stored) {
-    return exactShippedLocale(stored) ?? shippedBaseLocale(stored) ?? SOURCE_LOCALE;
+    return resolveTag(stored) ?? SOURCE_LOCALE;
   }
-  const preferred = [...(languages ?? []), ...(language ? [language] : [])];
-  for (const tag of preferred) {
-    const exact = exactShippedLocale(tag);
-    if (exact) return exact;
-  }
-  for (const tag of preferred) {
-    const base = shippedBaseLocale(tag);
-    if (base) return base;
+  for (const tag of [...(languages ?? []), ...(language ? [language] : [])]) {
+    const resolved = resolveTag(tag);
+    if (resolved) return resolved;
   }
   return SOURCE_LOCALE;
 }

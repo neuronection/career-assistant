@@ -553,8 +553,9 @@ accepts at most one subtag** (`language[-script|region]`, e.g. `zh-Hans`,
 persisted. The SPA may collapse a longer browser tag to `zh-Hans` before
 sending it, but that is a client convenience, not a server contract.
 Without a stored client choice the SPA resolves the first supported
-browser language (`navigator.languages`, then `navigator.language`) by
-exact shipped tag, then base, and falls back to English; an explicit
+browser language (`navigator.languages`, then `navigator.language`)
+through its BCP-47 chain (exact tag, then shorter subtags) and the H14
+Simplified-Chinese mapping, then falls back to English; an explicit
 choice stored under the app's locale key always wins. UI chrome lives in
 `frontend/src/locales/`; catalog data is never JSON-translated. Server-composed email copy resolves the same
 `users.locale` through `app/services/notification_email.py` (`en`, `es`,

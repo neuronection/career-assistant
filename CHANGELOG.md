@@ -23,8 +23,10 @@ All notable changes to **Career Assistant** are documented here.
   `Combobox` (flag + native name, English as the faint second line) with
   accessible names from the language catalog; the header control hides on the
   narrowest screens. An explicit choice still persists, while a first visit
-  picks the browser's language (`navigator.languages`/`navigator.language`) by
-  exact shipped tag, then base, falling back to English.
+  walks the browser's language (`navigator.languages`/`navigator.language`)
+  through the BCP-47 chain (`zh-Hans-CN` → `zh-Hans`, `de-AT` → `de`), maps
+  `zh-TW`/`zh-HK`/`zh-Hant` to Simplified Chinese (H14), and falls back to
+  English.
 
 - **Notification emails follow your language.** Follow-ups, alerts, digests,
   verification messages and the settings test email now resolve

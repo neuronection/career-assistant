@@ -17,7 +17,8 @@ Account self-service — every signed-in user, on any instance mode:
   picker sits in the top bar. The choice is personal and applies
   immediately, including the catalog labels that have an approved
   translation. On a first visit the interface follows your browser
-  language when it is one we ship, and an explicit choice always wins.
+  language when it maps to one we ship (including `zh-TW`/`zh-HK`/`zh-Hant`
+  → Simplified Chinese), and an explicit choice always wins.
   Admins also set the **instance default** used by people who have not
   chosen one.
 
