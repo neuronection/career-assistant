@@ -21,7 +21,11 @@
     "allReleases": "All releases",
     "installed": "installed",
     "availableSuffix": "available",
-    "title": "Update available"
+    "title": "Update available",
+    "howToUpdate": "How to update",
+    "runOnServer": "Run this on the server that hosts Career Assistant — it asks before upgrading and backs up first.",
+    "copyCommand": "Copy update command",
+    "copied": "Copied"
   },
   "nav": {
     "dashboard": "Dashboard",

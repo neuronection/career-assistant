@@ -21,7 +21,11 @@
     "allReleases": "Alle Versionen",
     "installed": "installiert",
     "availableSuffix": "verfügbar",
-    "title": "Update verfügbar"
+    "title": "Update verfügbar",
+    "howToUpdate": "So aktualisieren",
+    "runOnServer": "Führen Sie dies auf dem Server aus, auf dem Career Assistant läuft – vor dem Upgrade wird gefragt und zuerst ein Backup erstellt.",
+    "copyCommand": "Update-Befehl kopieren",
+    "copied": "Kopiert"
   },
   "nav": {
     "dashboard": "Dashboard",

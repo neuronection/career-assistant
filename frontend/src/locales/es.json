@@ -3685,7 +3685,11 @@
     "allReleases": "Todas las versiones",
     "installed": "instalada",
     "availableSuffix": "disponible",
-    "title": "Actualización disponible"
+    "title": "Actualización disponible",
+    "howToUpdate": "Cómo actualizar",
+    "runOnServer": "Ejecútelo en el servidor que aloja Career Assistant: pregunta antes de actualizar y hace una copia de seguridad primero.",
+    "copyCommand": "Copiar el comando de actualización",
+    "copied": "Copiado"
   },
   "nav": {
     "dashboard": "Panel",

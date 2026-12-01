@@ -3545,7 +3545,11 @@
     "allReleases": "所有版本",
     "installed": "已安装",
     "availableSuffix": "可用",
-    "title": "有可用更新"
+    "title": "有可用更新",
+    "howToUpdate": "如何更新",
+    "runOnServer": "在托管 Career Assistant 的服务器上运行此命令——升级前会询问，并先创建备份。",
+    "copyCommand": "复制更新命令",
+    "copied": "已复制"
   },
   "shell": {
     "skipToContent": "跳转到正文",

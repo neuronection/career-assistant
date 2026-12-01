@@ -75,6 +75,34 @@ Multiple Neuronection stacks on one host get distinct ports
 
 ### Updating a bundle install
 
+The same one-line URL updates — it is not install-only:
+
+```bash
+curl -fsSL https://neuronection.com/install/career.sh | bash
+```
+
+The bootstrap reads the installed `manifest.json`, prints `vX → vY`, and asks
+before upgrading (default **No**). Answer `y`, or pass `--upgrade` to consent
+up front (scripts, cron, Ansible):
+
+```bash
+curl -fsSL https://neuronection.com/install/career.sh | bash -s -- --upgrade
+```
+
+Either path takes a backup first (`scripts/backup.sh`; skip with
+`--no-backup`), stops if the backup fails, downloads and verifies the new
+bundle, extracts it over the install directory (`docker/.env` is not in the
+bundle, so secrets and settings survive), places the new `manifest.json`, and
+runs the new release's `scripts/update.sh`: pin move, migrations, `/health`
+wait. The previous pin is kept as a comment in `docker/.env` for rollback, and
+no data volume is removed. With no terminal the bootstrap never prompts — it
+prints the `--upgrade` command and re-runs the current installer instead.
+
+Declining (or re-running while already current) is still the repair path: the
+existing installer re-runs with nothing downloaded and `.env` untouched.
+
+Manual equivalent, if you prefer to stage the release yourself:
+
 1. Read the release notes; take a backup (`scripts/backup.sh` — off-host
    destination via `BACKUP_REMOTE`).
 2. Download the new release's bundle + `manifest.json` + `SHA256SUMS`.
