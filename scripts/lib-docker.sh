@@ -14,6 +14,11 @@ NC='\033[0m'
 
 COMPOSE_FILE="docker/docker-compose.standalone.yml"
 COMPOSE_ENV_ARGS=(--env-file docker/.env -f "${COMPOSE_FILE}")
+# TLS/customisation seam: a local override is merged when present; the bundle
+# never ships it, so upgrades cannot overwrite it.
+OVERRIDE_FILE="docker/docker-compose.override.yml"
+[ -f "$OVERRIDE_FILE" ] || OVERRIDE_FILE="docker/docker-compose.override.yaml"
+if [ -f "$OVERRIDE_FILE" ]; then COMPOSE_ENV_ARGS+=(-f "$OVERRIDE_FILE"); fi
 # Operator feeder (ADR-0071): the installer writes this override; every
 # compose caller that sources this lib must pass it or the mount disappears.
 if [ -f docker/docker-compose.integrations.yml ]; then

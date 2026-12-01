@@ -44,6 +44,9 @@ POSTGRES_PASSWORD="${CAREER_DB_OWNER_PASSWORD:-${POSTGRES_PASSWORD:?Set CAREER_D
 COMPOSE_FILE="${CAREER_COMPOSE_FILE:-docker/docker-compose.prod.yml}"
 [[ "$COMPOSE_FILE" = /* ]] || COMPOSE_FILE="$ROOT/$COMPOSE_FILE"
 COMPOSE=(docker compose -f "$COMPOSE_FILE")
+if [[ "$COMPOSE_FILE" == *standalone* && -f "$ROOT/docker/docker-compose.override.yml" ]]; then
+  COMPOSE+=(-f "$ROOT/docker/docker-compose.override.yml")
+fi
 
 STAMP="$(date -u +%Y%m%d-%H%M%S)"
 WORK="$(mktemp -d)"

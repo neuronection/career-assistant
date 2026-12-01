@@ -18,6 +18,11 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Added
 
+- **Upgrades persist the image pin only after the new stack is healthy.** A failed pull,
+  compose start or health check leaves `docker/.env` on the previous pin and prints the
+  rollback. TLS/customisation now goes in `docker/docker-compose.override.yml` (copy the
+  shipped `docker-compose.override.example.yml`), which upgrades never replace.
+
 - **Updating a self-hosted instance is the same command.** Re-running the
   install one-liner now shows the installed and latest releases, offers the
   upgrade (default No), backs up first, and keeps the previous image pin for

@@ -27,7 +27,12 @@ fi
 POSTGRES_DB="${POSTGRES_DB:-neuronection_career}"
 POSTGRES_USER="${POSTGRES_USER:-neuronection_career_owner}"
 POSTGRES_PASSWORD="${CAREER_DB_OWNER_PASSWORD:-${POSTGRES_PASSWORD:?Set CAREER_DB_OWNER_PASSWORD (env or docker/.env)}}"
-COMPOSE=(docker compose --env-file "$ROOT/docker/.env" -f "$ROOT/docker/docker-compose.prod.yml")
+COMPOSE_FILE="${CAREER_COMPOSE_FILE:-docker/docker-compose.prod.yml}"
+[[ "$COMPOSE_FILE" = /* ]] || COMPOSE_FILE="$ROOT/$COMPOSE_FILE"
+COMPOSE=(docker compose --env-file "$ROOT/docker/.env" -f "$COMPOSE_FILE")
+if [[ "$COMPOSE_FILE" == *standalone* && -f "$ROOT/docker/docker-compose.override.yml" ]]; then
+  COMPOSE+=(-f "$ROOT/docker/docker-compose.override.yml")
+fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT

@@ -242,8 +242,10 @@ By default it serves HTTP on port 80 — fine for VPN/loopback only, and the
 derived cookies stay `Secure`-off so login works (deployment contract). For
 internet-facing TLS: set `SERVER_NAME` in `docker/nginx-TLS.conf`, provide
 certs at `docker/certs/{fullchain,privkey}.pem` (certbot webroot renewals
-answer on port 80), uncomment the TLS volumes and the `443:443` mapping in
-the compose file, and swap the mounted conf to `nginx-TLS.conf`. Then make
+answer on port 80), copy `docker/docker-compose.override.example.yml` to
+`docker/docker-compose.override.yml`, and uncomment the TLS ports/volumes there
+(the scripts merge the override automatically). Do not edit the bundled
+`docker-compose.standalone.yml` — an upgrade replaces it. Then make
 the cookies derive the public scheme: set `CAREER_PUBLIC_URL=https://…` (or
 `CAREER_TLS=1`) in `docker/.env` — session cookies flip to `Secure` without
 a hard-coded value. nginx streams SSE without buffering and enforces a 64 MB

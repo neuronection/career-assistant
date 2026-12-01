@@ -360,6 +360,7 @@ configure_integrations() { # PATH | off
         # override we just removed so this run does not pass a missing -f.
         # shellcheck disable=SC2034  # consumed by lib-docker.sh run_compose
         COMPOSE_ENV_ARGS=(--env-file docker/.env -f "${COMPOSE_FILE}")
+        if [ -f docker/docker-compose.override.yml ]; then COMPOSE_ENV_ARGS+=(-f docker/docker-compose.override.yml); fi
         return 0
     fi
     case "$choice" in
@@ -399,6 +400,7 @@ YAML
     # the array before the file existed).
     # shellcheck disable=SC2034  # consumed by lib-docker.sh run_compose
     COMPOSE_ENV_ARGS=(--env-file docker/.env -f "${COMPOSE_FILE}" -f "${INTEGRATIONS_OVERRIDE}")
+    if [ -f docker/docker-compose.override.yml ]; then COMPOSE_ENV_ARGS+=(-f docker/docker-compose.override.yml); fi
     echo -e "${GREEN}Extension bundles will be importable from ${path} (read-only at ${INTEGRATIONS_MOUNT}).${NC}"
     echo "  Next: Settings → Tools → Connectors → Extension sources → Install from folder."
 }
