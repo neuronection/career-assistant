@@ -3687,7 +3687,7 @@
     "availableSuffix": "disponible",
     "title": "Actualización disponible",
     "howToUpdate": "Cómo actualizar",
-    "runOnServer": "Ejecútelo en el servidor que aloja Career Assistant: pregunta antes de actualizar y hace una copia de seguridad primero.",
+    "runOnServer": "Si instaló con el comando de una línea, ejecútelo en el servidor que aloja Career Assistant: pregunta antes de actualizar y hace una copia de seguridad primero.",
     "copyCommand": "Copiar el comando de actualización",
     "copied": "Copiado"
   },

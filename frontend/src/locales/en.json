@@ -23,7 +23,7 @@
     "availableSuffix": "available",
     "title": "Update available",
     "howToUpdate": "How to update",
-    "runOnServer": "Run this on the server that hosts Career Assistant — it asks before upgrading and backs up first.",
+    "runOnServer": "If you installed with the release one-liner, run this on the server that hosts Career Assistant — it asks before upgrading and backs up first.",
     "copyCommand": "Copy update command",
     "copied": "Copied"
   },
