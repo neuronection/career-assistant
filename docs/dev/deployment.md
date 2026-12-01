@@ -320,6 +320,11 @@ uploads, one run row in the `backup_runs` ledger (backup policy), optional
 BACKUP_REMOTE=s3://my-bucket/career/backups ./scripts/backup.sh
 ```
 
+The pre-upgrade snapshot taken by the one-liner includes `docker/.env` (mode 600),
+so a restore keeps the data keys and the DB password. It is local and unencrypted
+by default; set `BACKUP_AGE_RECIPIENT` (keep the age private key off-host) to
+encrypt it. A configured `BACKUP_REMOTE` requires encryption.
+
 The compose `backup` sidecar (`--profile backup`) stays a same-host dump
 loop and writes the same ledger rows; T1 off-host scheduling is
 [backup-timer.md](backup-timer.md). — a local-only install must be

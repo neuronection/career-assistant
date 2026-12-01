@@ -18,6 +18,7 @@
 #
 # Reads docker/.env (does not override real env vars).
 set -euo pipefail
+umask 077
 
 print_help() {
     sed -n '3,/^[^#]/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
@@ -57,10 +58,14 @@ echo "==> Archiving uploads volume"
 docker run --rm -v career-assistant_uploads_data:/data:ro -v "$WORK":/out alpine \
   tar czf /out/uploads.tar.gz -C /data .
 
+echo "==> Archiving docker/.env (mode 600)"
+cp "$ROOT/docker/.env" "$WORK/env"
+chmod 600 "$WORK/env"
+
 cat > "$WORK/manifest.json" <<EOF
 {
   "created_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "contents": ["database.dump (pg_dump custom format)", "uploads.tar.gz"],
+  "contents": ["database.dump (pg_dump custom format)", "uploads.tar.gz", "env (docker/.env, mode 600)"],
   "postgres_db": "$POSTGRES_DB",
   "app_version": "see /health"
 }
@@ -68,6 +73,7 @@ EOF
 
 ARCHIVE="$OUT_DIR/career-assistant-$STAMP.tar.gz"
 tar czf "$ARCHIVE" -C "$WORK" .
+chmod 600 "$ARCHIVE"
 BYTES="$(stat -c%s "$ARCHIVE" 2>/dev/null || stat -f%z "$ARCHIVE")"
 CHECKSUM="$(sha256sum "$ARCHIVE" | cut -d' ' -f1)"
 
@@ -102,6 +108,11 @@ fi
 # Off-host upload (ADR-0063 §2): the uploader rides this script, on the
 # same run as the dump. A failed upload is a failed execution.
 REMOTE="${BACKUP_REMOTE:-}"
+if [[ -n "$REMOTE" && "$UPLOADED" == "$ARCHIVE" ]]; then
+  echo "refusing to upload an unencrypted archive that contains docker/.env — set BACKUP_AGE_RECIPIENT (keep the private key off-host)." >&2
+  status_finish "failed" "upload" "unencrypted-secret"
+  exit 1
+fi
 if [[ -z "$REMOTE" ]]; then
   echo "==> No BACKUP_REMOTE set: archive is local-only (label this install non-DR)"
 else

@@ -26,6 +26,12 @@ All notable changes to **Career Assistant** are documented here.
   install still just repairs it. The sidebar update badge now explains how to
   update and offers the command to copy.
 
+- **The pre-upgrade snapshot includes the environment file.** `docker/.env`
+  (mode 600) is archived with the database and uploads, so a rollback keeps the
+  data keys and the DB password. It is local and unencrypted by default; set
+  `BACKUP_AGE_RECIPIENT` to encrypt it, and note that an off-host destination
+  requires encryption.
+
 - **One language switcher in the header and settings, plus first-visit
   detection.** The header and Account → Appearance now use the shared family
   `Combobox` (flag + native name, English as the faint second line) with
