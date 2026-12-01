@@ -326,6 +326,8 @@ The pre-upgrade snapshot taken by the one-liner includes `docker/.env` (mode 600
 so a restore keeps the data keys and the DB password. It is local and unencrypted
 by default; set `BACKUP_AGE_RECIPIENT` (keep the age private key off-host) to
 encrypt it. A configured `BACKUP_REMOTE` requires encryption.
+Set `BACKUP_KEEP=N` to prune older local archives after a successful run
+(remote copies are never pruned).
 
 The compose `backup` sidecar (`--profile backup`) stays a same-host dump
 loop and writes the same ledger rows; T1 off-host scheduling is

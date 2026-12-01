@@ -80,6 +80,16 @@ chmod 600 "$ARCHIVE"
 BYTES="$(stat -c%s "$ARCHIVE" 2>/dev/null || stat -f%z "$ARCHIVE")"
 CHECKSUM="$(sha256sum "$ARCHIVE" | cut -d' ' -f1)"
 
+
+# Optional local retention: BACKUP_KEEP=N prunes older archives in OUT_DIR
+# after a successful run (never remote copies, never the newest N).
+if [[ "${BACKUP_KEEP:-}" =~ ^[0-9]+$ ]] && [ "$BACKUP_KEEP" -gt 0 ]; then
+  echo "==> Pruning local archives (keep $BACKUP_KEEP)"
+  ls -1t "$OUT_DIR"/career-assistant-*.tar.gz* 2>/dev/null | tail -n +$((BACKUP_KEEP + 1)) | while IFS= read -r old; do
+    rm -f "$old" && echo "    removed $(basename "$old")"
+  done
+fi
+
 # Ledger row (ADR-0063 §2): one row per run, best-effort — a pre-0016
 # schema must never break the backup itself. The writer is this script,
 # never the web app.

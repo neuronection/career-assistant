@@ -379,6 +379,37 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           make_latest: false
 
+  upgrade-smoke:
+    name: Upgrade smoke (N-1 -> N)
+    needs: [ci-gate, docker, deploy-bundle]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Previous stable tag
+        id: prev
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="$(gh release list --exclude-pre-releases --limit 20 --json tagName --jq '.[].tagName' | grep -vx "$GITHUB_REF_NAME" | head -1)"
+          [ -n "$tag" ] || { echo "no previous stable release to upgrade from" >&2; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Download this release's bundle
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/new"
+          gh release download "$GITHUB_REF_NAME" --pattern 'career-compose-*.tar.gz' --pattern manifest.json --pattern SHA256SUMS --dir "$RUNNER_TEMP/new"
+      - name: Install N-1 and upgrade
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bundle="$(ls "$RUNNER_TEMP"/new/career-compose-*.tar.gz)"
+          bash scripts/upgrade-smoke.sh --previous-tag "${{ steps.prev.outputs.tag }}" --new-bundle "$bundle" --port 18092
+
   publish-release:
     # Latest-alias gate (plan 69 §8 / audit §4a-3): the linux, windows and
     # deploy-bundle jobs all create/update the release with make_latest:false,
@@ -387,7 +418,7 @@ jobs:
     # has succeeded does this job move the `latest` alias to this release —
     # the last thing the release workflow does.
     name: Publish release (latest alias)
-    needs: [linux, windows, deploy-bundle]
+    needs: [linux, windows, deploy-bundle, upgrade-smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
