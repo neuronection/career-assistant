@@ -89,9 +89,6 @@ check_docker
 HEALTH_PATH="$(json_field installer.json healthPath)"; [ -n "$HEALTH_PATH" ] || HEALTH_PATH="/health"
 # readyPath null = not shipped at this release — print no Ready line, never probe.
 READY_PATH="$(json_field installer.json readyPath)"
-for ex in docker/.env.production.example .env.production.example docker/.env.example; do
-    [ -f "$ex" ] && { backfill_env "$ex" "$ENV_FILE"; break; }
-done
 IMAGE_ENV="$(json_field installer.json imageEnv)"; [ -n "$IMAGE_ENV" ] || IMAGE_ENV="CAREER_IMAGE"
 IMAGE_KEYS="$(json_keys installer.json imageKeys)"
 if [ -z "$IMAGE_KEYS" ]; then
@@ -124,6 +121,7 @@ image_repo_hint() { # repository part of a ref — derived, never hardcoded
 env_image_ref() { printf '%s' "${!1:-}"; }
 
 MANIFEST_IMAGE="$(manifest_primary_pin)"
+MANIFEST_VERSION="$(json_field manifest.json version)"
 NEW_PIN=""
 OPERATOR_TYPED=0
 for ARG in ${IMAGE_ARGS[@]+"${IMAGE_ARGS[@]}"}; do
@@ -233,6 +231,14 @@ if [ "$NO_PULL" -eq 0 ]; then
         echo "  local images, or fix the network/credentials." >&2
         exit 2
     fi
+fi
+
+# Non-secret keys introduced by this release are added only after the image
+# pull; the installed tree's example tells new from existing keys.
+if [ -n "${PREVIOUS_TREE:-}" ]; then
+    for ex in docker/.env.production.example .env.production.example docker/.env.example; do
+        [ -f "$ex" ] && { backfill_env "$ex" "$PREVIOUS_TREE/$ex" "$ENV_FILE"; break; }
+    done
 fi
 
 # One-time ADR-0022 DB/role rename (career_* → neuronection_*), before the

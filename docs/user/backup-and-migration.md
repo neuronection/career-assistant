@@ -13,7 +13,7 @@ Cross-VM mechanics live in the canonical runbook:
 - `uploads.tar.gz` — the uploads volume (documents)
 - `manifest.json` — contents + versions (ledger row in `backup_runs.jsonl`)
 
-Archives never contain secrets; `docker/.env` is excluded on purpose.
+Archives include the env file (mode 600) and are encrypted whenever they leave the host; treat every archive as secret material.
 
 ## Off-host targets (set in `docker/.env` or the shell)
 
