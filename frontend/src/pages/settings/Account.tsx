@@ -43,14 +43,14 @@ import {
   listProfiles,
   patchProfile,
 } from "@/api/profiles";
-import { LOCALE_LABELS, SUPPORTED_LOCALES, setAppLocale } from "@/lib/i18n";
+import { SUPPORTED_LOCALES, setAppLocale } from "@/lib/i18n";
 import { formatDateTime } from "@/lib/format";
 import {
   Badge,
   Button,
   ConfirmationModal,
 } from "@/components/ui";
-import { Input } from "@neuronection/assistant-ui";
+import { Combobox, Input, localeOptions } from "@neuronection/assistant-ui";
 import { AccountSessionList } from "@neuronection/assistant-ui/account-session-list";
 import { SettingsPage } from "@/components/settings/SettingsPage";
 import { SettingsSectionCard } from "@/components/settings/SettingsSectionCard";
@@ -59,6 +59,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { useProfilesStore } from "@/stores/profilesStore";
 
 const MIN_PASSWORD_LENGTH = 10;
+const LANGUAGE_OPTIONS = localeOptions([...SUPPORTED_LOCALES]);
 
 function errorText(error: unknown, wrongPassword: string, generic: string): string {
   if (axios.isAxiosError(error)) {
@@ -365,20 +366,19 @@ function AppearanceCard({ isAdmin }: { isAdmin: boolean }) {
       saveState={saved ? "saved" : error ? "error" : "idle"}
       saveError={error ?? undefined}
     >
-      <div className="flex flex-wrap gap-1.5" data-testid="account-appearance">
-        {SUPPORTED_LOCALES.map((code) => (
-          <Button
-            key={code}
-            variant={locale === code ? "default" : "outline"}
-            size="sm"
-            disabled={localeBusy}
-            data-testid={`locale-${code}`}
-            aria-pressed={locale === code}
-            onClick={() => void chooseLocale(code)}
-          >
-            {LOCALE_LABELS[code]}
-          </Button>
-        ))}
+      <div className="max-w-xs" data-testid="account-appearance">
+        <Combobox
+          id="account-language"
+          label={t("account.languageLabel")}
+          hideLabel
+          options={LANGUAGE_OPTIONS}
+          value={locale}
+          onChange={(next) => void chooseLocale(next)}
+          searchLabel={t("account.languageLabel")}
+          searchPlaceholder={t("common.searchPlaceholder")}
+          emptyLabel={t("common.noFilterMatches")}
+          disabled={localeBusy}
+        />
       </div>
       {isAdmin ? (
         <div className="mt-3 space-y-1.5 border-t border-[var(--as-border)] pt-3">
@@ -388,20 +388,19 @@ function AppearanceCard({ isAdmin }: { isAdmin: boolean }) {
           <p className="text-xs text-[var(--as-muted-fg)]">
             {t("account.instanceLocaleDescription")}
           </p>
-          <div className="flex flex-wrap gap-1.5">
-            {SUPPORTED_LOCALES.map((code) => (
-              <Button
-                key={code}
-                variant={instanceLocale === code ? "default" : "outline"}
-                size="sm"
-                disabled={localeBusy}
-                data-testid={`instance-locale-${code}`}
-                aria-pressed={instanceLocale === code}
-                onClick={() => void chooseInstanceLocale(code)}
-              >
-                {LOCALE_LABELS[code]}
-              </Button>
-            ))}
+          <div className="max-w-xs">
+            <Combobox
+              id="instance-language"
+              label={t("account.languageLabel")}
+              hideLabel
+              options={LANGUAGE_OPTIONS}
+              value={instanceLocale}
+              onChange={(next) => void chooseInstanceLocale(next)}
+              searchLabel={t("account.languageLabel")}
+              searchPlaceholder={t("common.searchPlaceholder")}
+              emptyLabel={t("common.noFilterMatches")}
+              disabled={localeBusy}
+            />
           </div>
         </div>
       ) : null}

@@ -1730,6 +1730,7 @@
     "errorGeneric": "Etwas ist schief gelaufen — versuchen Sie es erneut.",
     "appearanceTitle": "Aussehen",
     "appearanceDescription": "Wählen Sie die Sprache der Benutzeroberfläche. Katalogbezeichnungen folgen derselben Sprache, sobald sie übersetzt sind.",
+    "languageLabel": "Sprache",
     "instanceLocaleTitle": "Instanz-Standard",
     "instanceLocaleDescription": "Für Personen, die noch keine eigene Sprache ausgewählt haben.",
     "localeError": "Sprache konnte nicht geändert werden.",

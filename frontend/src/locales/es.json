@@ -4382,6 +4382,7 @@
     "errorGeneric": "Se produjo un error. Inténtelo de nuevo.",
     "appearanceTitle": "Apariencia",
     "appearanceDescription": "Elija el idioma de la interfaz. Las etiquetas del catálogo usarán la misma configuración regional cuando estén traducidas.",
+    "languageLabel": "Idioma",
     "instanceLocaleTitle": "Configuración regional predeterminada de la instancia",
     "instanceLocaleDescription": "Se usa para las personas que no han elegido un idioma.",
     "localeError": "No se pudo cambiar el idioma.",

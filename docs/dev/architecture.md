@@ -551,9 +551,13 @@ re-initialises i18next and `<html lang>` without a reload. The **API
 accepts at most one subtag** (`language[-script|region]`, e.g. `zh-Hans`,
 `pt-BR`); a three-part BCP-47 tag such as `zh-Hans-CN` is rejected, never
 persisted. The SPA may collapse a longer browser tag to `zh-Hans` before
-sending it, but that is a client convenience, not a server contract. UI
-chrome lives in `frontend/src/locales/`; catalog data is never
-JSON-translated. Server-composed email copy resolves the same
+sending it, but that is a client convenience, not a server contract.
+Without a stored client choice the SPA resolves the first supported
+browser language (`navigator.languages`, then `navigator.language`)
+through its BCP-47 chain (exact tag, then shorter subtags) and the H14
+Simplified-Chinese mapping, then falls back to English; an explicit
+choice stored under the app's locale key always wins. UI chrome lives in
+`frontend/src/locales/`; catalog data is never JSON-translated. Server-composed email copy resolves the same
 `users.locale` through `app/services/notification_email.py` (`en`, `es`,
 `fr`, `zh-Hans`; unknown or untranslated tags fall back to English).
 

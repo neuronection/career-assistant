@@ -13,10 +13,14 @@ Account self-service — every signed-in user, on any instance mode:
   deletes everything scoped to it). Switching the active profile stays
   in the top bar.
 - **Appearance** — pick the interface language (English, German, Greek,
-  Spanish, French or Simplified Chinese).
-  The choice is personal and applies immediately, including the catalog
-  labels that have an approved translation. Admins also set the
-  **instance default** used by people who have not chosen one.
+  Spanish, French or Simplified Chinese) from the shared picker; the same
+  picker sits in the top bar. The choice is personal and applies
+  immediately, including the catalog labels that have an approved
+  translation. On a first visit the interface follows your browser
+  language when it maps to one we ship (including `zh-TW`/`zh-HK`/`zh-Hant`
+  → Simplified Chinese), and an explicit choice always wins.
+  Admins also set the **instance default** used by people who have not
+  chosen one.
 
 - **Signed-in devices** — every login opens one session per device
   (shown by its device label). Sign out anything you don't recognize;

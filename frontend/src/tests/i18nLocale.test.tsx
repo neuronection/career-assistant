@@ -30,8 +30,10 @@ afterEach(async () => {
 describe("locale switcher", () => {
   test("choosing German persists and updates i18next + html lang", async () => {
     render(<Account />);
-    const german = await screen.findByTestId("locale-de");
-    await userEvent.click(german);
+    await userEvent.click(await screen.findByRole("combobox", { name: "English" }));
+    await userEvent.click(
+      await screen.findByRole("option", { name: "German — Deutsch" })
+    );
 
     await waitFor(() => expect(setMyLocale).toHaveBeenCalledWith("de"));
     await waitFor(() => expect(document.documentElement.lang).toBe("de"));
