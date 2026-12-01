@@ -3685,7 +3685,11 @@
     "allReleases": "Toutes les versions",
     "installed": "installée",
     "availableSuffix": "disponible",
-    "title": "Mise à jour disponible"
+    "title": "Mise à jour disponible",
+    "howToUpdate": "Comment mettre à jour",
+    "runOnServer": "Exécutez cette commande sur le serveur qui héberge Career Assistant : elle demande avant de mettre à jour et sauvegarde d'abord.",
+    "copyCommand": "Copier la commande de mise à jour",
+    "copied": "Copié"
   },
   "nav": {
     "dashboard": "Tableau de bord",

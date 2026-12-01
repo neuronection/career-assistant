@@ -4,12 +4,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as versionApi from "@/api/version";
 import { UpdateBadge, clearUpdateCheckCache } from "@/components/UpdateBadge";
+import { copyText } from "@/lib/clipboard";
 
 vi.mock("@/api/version", () => ({
   getUpdateCheck: vi.fn(),
 }));
 
+vi.mock("@/lib/clipboard", () => ({
+  copyText: vi.fn().mockResolvedValue(true),
+}));
+
 const mockedVersion = vi.mocked(versionApi);
+const mockedCopy = vi.mocked(copyText);
+
+function setDesktop(on: boolean): void {
+  if (on) {
+    (window as unknown as { pywebview?: unknown }).pywebview = { api: {} };
+  } else {
+    delete (window as unknown as { pywebview?: unknown }).pywebview;
+  }
+}
 
 const AVAILABLE: versionApi.UpdateCheck = {
   current_version: "0.16.0",
@@ -34,6 +48,7 @@ describe("UpdateBadge", () => {
 
   afterEach(() => {
     clearUpdateCheckCache();
+    setDesktop(false);
   });
 
   it("renders the version without a dot when up to date", async () => {
@@ -71,6 +86,30 @@ describe("UpdateBadge", () => {
     await screen.findByRole("dialog");
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("offers the copyable upgrade command on a self-hosted web instance", async () => {
+    mockedVersion.getUpdateCheck.mockResolvedValueOnce(AVAILABLE);
+    render(<UpdateBadge version="0.16.0" />);
+    fireEvent.click(await screen.findByRole("button"));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("curl -fsSL");
+    expect(dialog.textContent).toContain("install/career.sh | bash");
+    fireEvent.click(screen.getByRole("button", { name: "Copy update command" }));
+    await waitFor(() =>
+      expect(mockedCopy).toHaveBeenCalledWith(
+        expect.stringContaining("install/career.sh | bash"),
+      ),
+    );
+  });
+
+  it("hides the upgrade command in the desktop shell", async () => {
+    setDesktop(true);
+    mockedVersion.getUpdateCheck.mockResolvedValueOnce(AVAILABLE);
+    render(<UpdateBadge version="0.16.0" />);
+    fireEvent.click(await screen.findByRole("button"));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).not.toContain("curl -fsSL");
   });
 
   it("renders no popover controls when the check fails (fail-closed)", async () => {

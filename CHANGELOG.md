@@ -18,6 +18,14 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Added
 
+- **Updating a self-hosted instance is the same command.** Re-running the
+  install one-liner now shows the installed and latest releases, offers the
+  upgrade (default No), backs up first, and keeps the previous image pin for
+  rollback; `--upgrade` performs it non-interactively. With no terminal it
+  prints the command instead of prompting, and re-running an up-to-date
+  install still just repairs it. The sidebar update badge now explains how to
+  update and offers the command to copy.
+
 - **One language switcher in the header and settings, plus first-visit
   detection.** The header and Account → Appearance now use the shared family
   `Combobox` (flag + native name, English as the faint second line) with

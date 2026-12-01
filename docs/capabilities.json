@@ -1,18 +1,19 @@
 {
   "version": 1,
   "project": "career",
-  "updated": "2026-11-28",
+  "updated": "2026-12-01",
   "capabilities": [
     {
       "id": "update-checks",
       "verb": "See when a new version ships, right where you work",
-      "summary": "A quiet banner in the app shell announces new releases, checked against the family version API — no identifiers leave the instance, and updates still install the usual way.",
+      "summary": "A quiet banner in the app shell announces new releases, checked against the family version API — no identifiers leave the instance, and the installer offers the upgrade when you re-run the one-liner.",
       "category": "privacy",
       "status": "shipped",
       "proofs": [
         "Public /api/v1/instance/update-check endpoint, 6 h server-side cache",
         "Real semver ordering with the stable-channel law (prereleases never offered to stable clients)",
-        "The check is a plain anonymous GET — no telemetry, failures read as 'no update'"
+        "The check is a plain anonymous GET — no telemetry, failures read as 'no update'",
+        "The update popover copies the same install one-liner; re-running it asks first, backs up, and keeps the previous pin for rollback"
       ],
       "platforms": [
         "selfhosted",
