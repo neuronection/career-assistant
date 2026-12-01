@@ -235,7 +235,7 @@ marker and boot with a loud warning at serve time.
 | `CAREER_CLOUD_PROFILE` / `CAREER_OBJECT_STORAGE_BACKEND` | no | *(empty)* / `local` | `aws`/`azure`/`gcp`/`cloud` plus `s3`/`azure_blob` for provider storage. Leave both empty for the mounted uploads volume. Combine `docker-compose.cloud.yml` for a cloud deployment; see [storage.md](storage.md). |
 | `CAREER_CORS_ORIGINS` | no | *(empty)* | Only needed if you serve the SPA from a different origin than the API. |
 | `CAREER_IMAGE` | no | `career-assistant:local` | Deploy a pre-built registry image (e.g. `ghcr.io/neuronection/career-assistant:vX.Y.Z`) instead of building. |
-| `HTTP_PORT` | standalone | `80` | Host port the bundled nginx publishes on (standalone flavor). |
+| `HTTP_PORT` | standalone | `8092` | Host port the bundled nginx publishes on (standalone flavor). |
 
 ### TLS with the bundled nginx (standalone flavor)
 
@@ -245,7 +245,7 @@ Point a DNS A/AAAA record at the host, then use the standalone stack:
 docker compose -f docker/docker-compose.standalone.yml up -d --build
 ```
 
-By default it serves HTTP on port 80 — fine for VPN/loopback only, and the
+By default it serves HTTP on `HTTP_PORT` (8092) — fine for VPN/loopback only, and the
 derived cookies stay `Secure`-off so login works (deployment contract). For
 internet-facing TLS: set `SERVER_NAME` in `docker/nginx-TLS.conf`, provide
 certs at `docker/certs/{fullchain,privkey}.pem` (certbot webroot renewals

@@ -11,7 +11,7 @@ Cross-VM mechanics live in the canonical runbook:
 
 - `database.dump` — `pg_dump` custom format of `neuronection_career`
 - `uploads.tar.gz` — the uploads volume (documents)
-- `manifest.json` — contents + versions (ledger row in `backup_runs.jsonl`)
+- `manifest.json` — contents + versions (ledger row in the `backup_runs` table)
 
 Archives include the env file (mode 600) and are encrypted whenever they leave the host; treat every archive as secret material.
 
