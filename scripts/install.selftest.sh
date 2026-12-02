@@ -174,7 +174,7 @@ BUSY_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0
 new_sandbox() { # name pin published-port
     local DIR="$WORK/$1"
     mkdir -p "$DIR/docker" "$DIR/scripts" "$DIR/fixtures"
-    cp "$CORE/scripts/install.sh" "$CORE/scripts/update.sh" "$CORE/scripts/lib-docker.sh" "$DIR/scripts/"
+    cp "$CORE/scripts/install.sh" "$CORE/scripts/update.sh" "$CORE/scripts/lib-docker.sh" "$CORE/scripts/lib-family.sh" "$DIR/scripts/"
     cp "$CORE/installer.json" "$DIR/installer.json"
     cat > "$DIR/docker/docker-compose.standalone.yml" <<YAML
 services:
@@ -199,7 +199,8 @@ check_installer_shape() { # file
 import json, sys
 required = ["product", "title", "repo", "repoDir", "targetPath", "phase",
             "bundlePrefix", "bootstrapAsset", "envPrefix", "imageEnv",
-            "imageKeys", "defaultDirName", "defaultPort", "healthPath",
+            "imageKeys", "envFile", "dbService", "backupLedger", "restoreMode",
+            "defaultDirName", "defaultPort", "healthPath",
             "readyPath", "setupMode", "minRamGb", "docsUrl", "installUrl",
             "contractVersion", "installFlags", "cookiePrefix", "sensitiveBackups"]
 cfg = json.load(open(sys.argv[1]))
@@ -218,7 +219,11 @@ assert cfg["defaultPort"] == 8092, cfg["defaultPort"]  # family default (8090/80
 assert cfg["healthPath"] == "/health"
 assert cfg["docsUrl"] == "https://neuronection.com/docs/career", cfg["docsUrl"]
 assert cfg["installUrl"] == "https://neuronection.com/install/career.sh", cfg["installUrl"]
-assert cfg["contractVersion"] == "1"
+assert cfg["contractVersion"] == "2", cfg["contractVersion"]
+assert cfg["envFile"] == "docker/.env", cfg["envFile"]
+assert cfg["dbService"] == "db", cfg["dbService"]
+assert cfg["backupLedger"] == "postgres", cfg["backupLedger"]
+assert cfg["restoreMode"] == "in-place", cfg["restoreMode"]
 flags = set(cfg["installFlags"])
 need = {"no-pull", "no-wait", "auto-ports", "no-ports", "http-port", "public-url", "bind",
         "env-only", "reset", "yes", "image-tag", "integrations-dir", "no-integrations"}
@@ -301,6 +306,20 @@ assert_not_contains "--help performs no install" "$RUN_CALLS" "up -d"
 run_docker_script "$SB" install.sh --bogus-flag
 assert_eq "unknown flag exits 1" "$RUN_STATUS" "1"
 assert_contains "unknown flag points at --help" "$CASE_OUT" "try --help"
+
+say "${YELLOW}all scripts: --help exits 0 and prints their own header${NC}"
+for spec in \
+    "install.sh|Career Assistant — bundle installer" \
+    "update.sh|Career Assistant — bundle updater" \
+    "backup.sh|Usage: scripts/backup.sh [output-dir]" \
+    "restore.sh|Usage: scripts/restore.sh <archive.tar.gz> [--with-env]" \
+    "uninstall.sh|Career Assistant — uninstall"; do
+    script="${spec%%|*}"
+    header="${spec#*|}"
+    run_docker_script "$SB" "$script" --help
+    assert_eq "$script --help exits 0" "$RUN_STATUS" "0"
+    assert_contains "$script --help prints its header" "$CASE_OUT" "$header"
+done
 
 say "${YELLOW}install.sh: refuses root${NC}"
 TEST_PATH="$WORK/bin-root"
@@ -620,7 +639,7 @@ for f in docker-compose.prod.yml docker-compose.standalone.yml docker-compose.cl
     nginx.conf nginx-TLS.conf entrypoint.sh backup-sidecar.sh README.md .env.production.example; do
     cp "$CORE/docker/$f" "$BB/docker/$f"
 done
-for f in install.sh update.sh backup.sh restore.sh uninstall.sh lib-docker.sh build-deploy-bundle.sh; do
+for f in install.sh update.sh backup.sh restore.sh uninstall.sh lib-docker.sh lib-family.sh build-deploy-bundle.sh; do
     cp "$CORE/scripts/$f" "$BB/scripts/$f"
 done
 cp "$CORE/installer.json" "$BB/installer.json"
@@ -635,11 +654,12 @@ else
     printf '%s\n' "$CASE_OUT" | sed 's/^/       | /' | tail -n 25
 fi
 assert_contains "manifest is schemaVersion 2" "$(cat "$BB/dist/manifest.json")" '"schemaVersion": 2'
-assert_contains "manifest carries contractVersion" "$(cat "$BB/dist/manifest.json")" '"contractVersion": "1"'
+assert_contains "manifest carries contractVersion 2" "$(cat "$BB/dist/manifest.json")" '"contractVersion": "2"'
 assert_contains "manifest carries the passed digest" "$(cat "$BB/dist/manifest.json")" "\"app\": \"$BIMAGE\""
 assert_contains "manifest carries the version pair" "$(cat "$BB/dist/manifest.json")" '"version": "9.9.9",'
 TARLIST="$(tar -tzf "$BB/dist/career-compose-v9.9.9.tar.gz")"
 assert_contains "bundle ships scripts/install.sh" "$TARLIST" "scripts/install.sh"
+assert_contains "bundle ships scripts/lib-family.sh" "$TARLIST" "scripts/lib-family.sh"
 assert_contains "bundle ships scripts/update.sh" "$TARLIST" "scripts/update.sh"
 assert_contains "bundle ships installer.json" "$TARLIST" "installer.json"
 assert_contains "bundle ships backup helpers" "$TARLIST" "scripts/backup.sh"
@@ -685,6 +705,27 @@ grep -qx 'B=old' "$PE/docker/.env" && ok "the live env is not overwritten" \
 grep -qx 'C=3' "$PE/docker/.env.restored" && ok "the archived env is complete" \
   || bad "the archived env is complete"
 rm -rf "$PE"
+
+# lib-docker.sh must source lib-family.sh after its globals, so the moved
+# lock/env/compose primitives exist; resolve_compose_project must read
+# PROJECT_FALLBACK, never a hardcoded product name.
+say "${YELLOW}lib-docker: sources lib-family with PROJECT_FALLBACK${NC}"
+if SOURCED="$(cd "$WORK" && bash -c \
+      'source "$1"; declare -F take_install_lock >/dev/null && declare -F env_value >/dev/null && declare -F run_compose >/dev/null && printf ok' \
+      _ "$CORE/scripts/lib-docker.sh" 2>/dev/null)" && [ "$SOURCED" = "ok" ]; then
+    ok "sourcing lib-docker.sh defines take_install_lock/env_value (lib-family sourced)"
+else
+    bad "sourcing lib-docker.sh defines take_install_lock/env_value (lib-family sourced)"
+fi
+FALLBACK="$(cd "$WORK" && bash -c \
+    'source "$1"; PROJECT_FALLBACK=probe-product; resolve_compose_project' \
+    _ "$CORE/scripts/lib-docker.sh" 2>/dev/null)"
+assert_eq "resolve_compose_project follows PROJECT_FALLBACK (not a hardcoded product)" "$FALLBACK" "probe-product"
+if grep -q 'career-assistant' "$CORE/scripts/lib-family.sh"; then
+    bad "lib-family.sh carries no hardcoded product name"
+else
+    ok "lib-family.sh carries no hardcoded product name"
+fi
 
 say ""
 if [ "$FAIL" -eq 0 ]; then
