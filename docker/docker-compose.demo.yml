@@ -45,7 +45,7 @@ services:
     environment:
       POSTGRES_DB: neuronection_career_demo
       POSTGRES_USER: neuronection_career_owner
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for the demo stack (docker/.env or the shell)}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for the demo stack (.env or the shell)}
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:

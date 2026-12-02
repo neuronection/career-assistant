@@ -4,7 +4,7 @@
 #
 # Updates an install made by scripts/install.sh from a NEW source-free
 # release bundle (extracted over the existing install directory — the bundle
-# carries no .env, so docker/.env and its secrets survive):
+# carries no .env, so .env and its secrets survive):
 #   records and keeps the previous image pin → bumps CAREER_IMAGE to the
 #   new release (flags, $CAREER_IMAGE, or the manifest.json shipped next to
 #   the new bundle) → pull → up -d → wait for /health.
@@ -18,13 +18,12 @@
 #   bash scripts/update.sh -h|--help            # this help
 #
 # No destructive data operations: this script never removes volumes and
-# never touches secrets in docker/.env (the only writes are the
-# CAREER_IMAGE pin and a comment recording the previous pin). Take a
-# backup first — scripts/backup.sh — pre-1.0 schema migrations have no
-# downgrade path.
+# never touches secrets in .env (the only writes are the CAREER_IMAGE pin and
+# a comment recording the previous pin). Take a backup first —
+# scripts/backup.sh — pre-1.0 schema migrations have no downgrade path.
 #
-# Rollback: the previous pin is printed and kept as a comment in
-# docker/.env — restore it with:
+# Rollback: the previous pin is printed and kept as a comment in .env —
+# restore it with:
 #   bash scripts/update.sh --image <previous pin>
 # and restore data from the pre-upgrade backup when needed.
 #
@@ -50,7 +49,7 @@ source "$SCRIPT_DIR/lib-docker.sh"
 # port → verify → pull → backfill → start → wait → persist → state → summary).
 # Source it after lib-docker and before any lock is taken, then supply the
 # product config and hooks below. Never edit the vendored core.
-ENV_FILE="${ENV_FILE:-docker/.env}"
+ENV_FILE="${ENV_FILE:-.env}"
 ENV_TEMPLATE=""  # resolved by update_config_extra (release example for backfill)
 COMPOSE_FILE="${COMPOSE_FILE:-docker/docker-compose.standalone.yml}"
 PROJECT_FALLBACK="${PROJECT_FALLBACK:-career-assistant}"

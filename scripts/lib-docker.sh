@@ -13,7 +13,7 @@ RED='\033[0;31m'
 NC='\033[0m'
 
 COMPOSE_FILE="docker/docker-compose.standalone.yml"
-COMPOSE_ENV_ARGS=(--env-file docker/.env -f "${COMPOSE_FILE}")
+COMPOSE_ENV_ARGS=(--env-file .env -f "${COMPOSE_FILE}")
 # TLS/customisation seam: a local override is merged when present; the bundle
 # never ships it, so upgrades cannot overwrite it.
 OVERRIDE_FILE="docker/docker-compose.override.yml"
@@ -33,17 +33,22 @@ check_cwd() {
 }
 
 require_env() {
-    if [ ! -f "docker/.env" ]; then
-        die "docker/.env not found. Run: cp docker/.env.production.example docker/.env && edit secrets"
+    # Root .env is canonical; docker/.env is the legacy migration location
+    # kept for developer scripts on a pre-migration tree.
+    if [ -f ".env" ] || [ -f "docker/.env" ]; then
+        return 0
     fi
+    die "no .env found. Run: cp docker/.env.production.example .env && edit secrets"
 }
 
-# ── docker/.env helpers (shared installer/updater helpers) ───────────────────
-# Used by the bundle installer/updater (scripts/install.sh, update.sh); the
-# developer scripts keep using require_env above. Written to survive
-# `set -euo pipefail` in the sourcing script.
+# ── env-file helpers (shared installer/updater helpers) ──────────────────────
+# Root .env is the family convention (contract v2); docker/.env is the legacy
+# migration-only location. Used by the bundle installer/updater
+# (scripts/install.sh, update.sh); the developer scripts keep using require_env
+# above. Written to survive `set -euo pipefail` in the sourcing script.
 
-ENV_FILE="docker/.env"
+ENV_FILE=".env"
+LEGACY_ENV_FILE="docker/.env"
 PROJECT_FALLBACK="career-assistant"
 
 # Shared installer primitives (plan 231). Callers source lib-docker.sh — which
@@ -51,6 +56,7 @@ PROJECT_FALLBACK="career-assistant"
 # those and the rest of the documented runtime helpers.
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/lib-family.sh"
+resolve_env_file "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # Wait until the app reports healthy via the nginx entrypoint. The poll
 # interval and attempt count are overridable (HEALTH_WAIT_INTERVAL /
@@ -93,12 +99,12 @@ report_compose_failure() {
 # A bind conflict otherwise surfaces mid-startup as a raw daemon error,
 # after the pull, with no hint which knob to turn. The port set is read
 # from the RENDERED compose model — the only source that knows about bind
-# addresses and services added later — so this runs after docker/.env
+# addresses and services added later — so this runs after .env
 # exists (compose interpolates it).
 
 # Fail fast, before anything is pulled or started, when a published host
 # port is already taken by something that is not this stack. --auto moves
-# a busy port to the next free one and writes it to docker/.env instead.
+# a busy port to the next free one and writes it to .env instead.
 # Exit code 4 = port conflict (the installer contract).
 # Usage: check_published_ports [--auto]
 check_published_ports() {

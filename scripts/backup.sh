@@ -5,7 +5,7 @@
 #
 # Usage: scripts/backup.sh [output-dir]
 #
-# Environment (docker/.env or the shell):
+# Environment (.env or the shell):
 #   BACKUP_REMOTE          off-host destination (empty = local-only, which
 #                          is non-DR and must be labelled so):
 #                            s3://bucket/prefix        → aws s3 cp (or rclone)
@@ -16,7 +16,8 @@
 #                          shared; ADR-0063 §3)
 #   AWS_PROFILE / AWS_* / RCLONE_CONFIG / AZCOPY_*  pass through to the tool
 #
-# Reads docker/.env (does not override real env vars).
+# Reads the resolved env file (.env, or the legacy location on an unmigrated
+# tree; does not override real env vars).
 set -euo pipefail
 umask 077
 
@@ -36,13 +37,17 @@ OUT_DIR="${1:-$ROOT/backups}"
 # shellcheck source=/dev/null
 source "$ROOT/scripts/lib-docker.sh"
 
-# Load docker/.env if present (does not override real env vars).
-if [[ -f "$ROOT/docker/.env" ]]; then
+# Load the resolved env file if present (does not override real env vars).
+if [[ -f "$ROOT/$ENV_FILE" ]]; then
   set -a
   # shellcheck disable=SC1091
-  source "$ROOT/docker/.env"
+  source "$ROOT/$ENV_FILE"
   set +a
 fi
+
+# Destination values may be signed URLs (a bearer credential). Echo and
+# ledger only the redacted form; the uploader still receives the raw value.
+redact_destination() { printf '%s' "${1%%\?*}"; }
 
 # --check is the bootstrap's pre-upgrade probe: read-only, it may not create
 # a directory, dump, upload or prune.
@@ -50,7 +55,7 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
   command -v docker >/dev/null 2>&1 || { echo "backup check: docker is not installed" >&2; exit 2; }
   docker compose version >/dev/null 2>&1 || { echo "backup check: docker compose is not available" >&2; exit 2; }
   if [ -z "${CAREER_DB_OWNER_PASSWORD:-${POSTGRES_PASSWORD:-}}" ]; then
-    echo "backup check: CAREER_DB_OWNER_PASSWORD is not set (env or docker/.env)" >&2
+    echo "backup check: CAREER_DB_OWNER_PASSWORD is not set (env or .env)" >&2
     exit 2
   fi
   if [ -n "${BACKUP_REMOTE:-}" ] && [ -z "${BACKUP_AGE_RECIPIENT:-}" ]; then
@@ -74,7 +79,7 @@ mkdir -p "$OUT_DIR"
 
 POSTGRES_DB="${POSTGRES_DB:-neuronection_career}"
 POSTGRES_USER="${POSTGRES_USER:-neuronection_career_owner}"
-POSTGRES_PASSWORD="${CAREER_DB_OWNER_PASSWORD:-${POSTGRES_PASSWORD:?Set CAREER_DB_OWNER_PASSWORD (env or docker/.env)}}"
+POSTGRES_PASSWORD="${CAREER_DB_OWNER_PASSWORD:-${POSTGRES_PASSWORD:?Set CAREER_DB_OWNER_PASSWORD (env or .env)}}"
 COMPOSE_FILE="${CAREER_COMPOSE_FILE:-docker/docker-compose.prod.yml}"
 [[ "$COMPOSE_FILE" = /* ]] || COMPOSE_FILE="$ROOT/$COMPOSE_FILE"
 COMPOSE=(docker compose -f "$COMPOSE_FILE")
@@ -95,14 +100,26 @@ echo "==> Archiving uploads volume"
 docker run --rm -v career-assistant_uploads_data:/data:ro -v "$WORK":/out alpine \
   tar czf /out/uploads.tar.gz -C /data .
 
-echo "==> Archiving docker/.env (mode 600)"
-cp "$ROOT/docker/.env" "$WORK/env"
+# The contract config identifies the install the archive came from.
+if [[ -f "$ROOT/installer.json" ]]; then
+  echo "==> Archiving installer.json"
+  cp "$ROOT/installer.json" "$WORK/installer.json"
+  chmod 644 "$WORK/installer.json"
+fi
+
+echo "==> Archiving .env (mode 600)"
+cp "$ROOT/$ENV_FILE" "$WORK/env"
 chmod 600 "$WORK/env"
 
+CONTENTS='"database.dump (pg_dump custom format)", "uploads.tar.gz"'
+if [[ -f "$WORK/installer.json" ]]; then
+  CONTENTS+=', "installer.json"'
+fi
+CONTENTS+=', "env (.env, mode 600)"'
 cat > "$WORK/manifest.json" <<EOF
 {
   "created_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "contents": ["database.dump (pg_dump custom format)", "uploads.tar.gz", "env (docker/.env, mode 600)"],
+  "contents": [$CONTENTS],
   "postgres_db": "$POSTGRES_DB",
   "app_version": "see /health"
 }
@@ -156,7 +173,7 @@ fi
 # same run as the dump. A failed upload is a failed execution.
 REMOTE="${BACKUP_REMOTE:-}"
 if [[ -n "$REMOTE" && "$UPLOADED" == "$ARCHIVE" ]]; then
-  echo "refusing to upload an unencrypted archive that contains docker/.env — set BACKUP_AGE_RECIPIENT (keep the private key off-host)." >&2
+  echo "refusing to upload an unencrypted archive that contains .env — set BACKUP_AGE_RECIPIENT (keep the private key off-host)." >&2
   status_finish "failed" "upload" "unencrypted-secret"
   exit 1
 fi
@@ -164,7 +181,7 @@ if [[ -z "$REMOTE" ]]; then
   echo "==> No BACKUP_REMOTE set: archive is local-only (label this install non-DR)"
 else
   NAME="$(basename "$UPLOADED")"
-  echo "==> Uploading to $REMOTE"
+  echo "==> Uploading to $(redact_destination "$REMOTE")"
   case "$REMOTE" in
     s3://*)
       if command -v aws >/dev/null 2>&1; then
@@ -185,17 +202,17 @@ else
       rclone copy "$UPLOADED" "$REMOTE"
       ;;
     *)
-      echo "Unsupported BACKUP_REMOTE scheme: $REMOTE (use s3://, azblob URL, az://, azure:// or rclone remote:path)" >&2
+      echo "Unsupported BACKUP_REMOTE scheme: $(redact_destination "$REMOTE") (use s3://, azblob URL, az://, azure:// or rclone remote:path)" >&2
       status_finish "failed" "upload" "bad-remote"
       exit 1
       ;;
   esac
 fi
 
-status_finish "ok" "$UPLOADED"
+status_finish "ok" "$(redact_destination "$UPLOADED")"
 echo "==> Done: $UPLOADED"
 if [[ -n "$REMOTE" ]]; then
-  echo "    Off-host: $REMOTE/$NAME"
+  echo "    Off-host: $(redact_destination "$REMOTE")/$NAME"
 else
   echo "    Retention is manual: keep at least the last N archives off-machine."
 fi

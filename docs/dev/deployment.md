@@ -21,7 +21,7 @@ cookies, and off-host-capable backups with a run ledger.
 Prerequisites: a Linux host (Ubuntu 22.04/24.04 reference) with **Docker +
 Docker Compose v2**, ≥ 4 GB RAM, ~5 GB free disk, a non-root user in the
 `docker` group. The installer never runs as root, never installs packages,
-never overwrites an existing `docker/.env`.
+never overwrites an existing `.env`.
 
 One-liner (the bootstrap resolves the latest release, verifies the bundle
 SHA-256, extracts and hands off to the audited in-bundle installer):
@@ -55,7 +55,7 @@ bash scripts/install.sh
 ```
 
 What `scripts/install.sh` does (see [docker/README.md](../../docker/README.md)
-for the full flag table): generates `docker/.env` from the example with
+for the full flag table): generates `.env` from the example with
 fresh secrets (`umask 077`, never printed, never overwritten on a re-run) →
 pins `CAREER_IMAGE` from the release manifest (the bootstrap forwards
 `--image app=<digest>`; priority: `--image [KEY=]REF` > `--image-tag` >
@@ -97,10 +97,10 @@ curl -fsSL https://neuronection.com/install/career.sh | bash -s -- --upgrade
 
 Either path takes a backup first (`scripts/backup.sh`; skip with
 `--no-backup`), stops if the backup fails, downloads and verifies the new
-bundle, extracts it over the install directory (`docker/.env` is not in the
+bundle, extracts it over the install directory (`.env` is not in the
 bundle, so secrets and settings survive), places the new `manifest.json`, and
 runs the new release's `scripts/update.sh`: pin move, migrations, `/health`
-wait. The previous pin is kept as a comment in `docker/.env` for rollback, and
+wait. The previous pin is kept as a comment in `.env` for rollback, and
 no data volume is removed. With no terminal the bootstrap never prompts — it
 prints the `--upgrade` command and re-runs the current installer instead.
 
@@ -112,17 +112,17 @@ Manual equivalent, if you prefer to stage the release yourself:
 1. Read the release notes; take a backup (`scripts/backup.sh` — off-host
    destination via `BACKUP_REMOTE`).
 2. Download the new release's bundle + `manifest.json` + `SHA256SUMS`.
-3. Extract over the install directory — `docker/.env` is not in the
+3. Extract over the install directory — `.env` is not in the
    bundle, so secrets and settings survive; copy the new `manifest.json` in.
 4. `bash scripts/update.sh` — bumps `CAREER_IMAGE` to the new manifest
    digest, pulls, `up -d`, waits for `/health`. The previous pin is kept
-   (a comment in `docker/.env` + the printed rollback command) and no
+   (a comment in `.env` + the printed rollback command) and no
    destructive data operation ever runs.
 
 Rollback: `bash scripts/update.sh --image <previous pin>` (recorded in
-`docker/.env`), and restore the pre-upgrade dump with
+`.env`), and restore the pre-upgrade dump with
 `scripts/restore.sh <archive>` (add `--with-env` to place the archived env
-beside `docker/.env`) if the release migrated the schema — pre-1.0 there is
+beside `.env`) if the release migrated the schema — pre-1.0 there is
 no downgrade path, so keep the previous bundle and a backup before every
 update.
 
@@ -135,14 +135,18 @@ choice) reachable, or ports 80/443 for the optional proxy.
 git clone https://github.com/neuronection/career-assistant.git
 cd career-assistant
 
-cp docker/.env.production.example docker/.env
-# Edit docker/.env — set the three CAREER_*_KEY secrets and both DB passwords
+cp docker/.env.production.example .env
+# Edit .env — set the three CAREER_*_KEY secrets and both DB passwords
 # (CAREER_DB_OWNER_PASSWORD, CAREER_DB_PASSWORD)
 # and the two split DB secrets (long random values; generate each key
 # separately)
 
 docker compose -f docker/docker-compose.prod.yml up -d --build
 ```
+
+An install made before the root `.env` move keeps its live env at
+`docker/.env`; the next `--upgrade` migrates it to `.env` and keeps the old
+tree's copy for `--rollback`.
 
 The app is on `http://<host>:8100`. Schema changes run in the **one-shot
 `migrate` service** (it provisions the database as the owner role and
@@ -210,7 +214,7 @@ marker and boot with a loud warning at serve time.
    no `AI_*` env vars.
 4. Onboard your profile and start exploring.
 
-### Configuration reference (docker/.env)
+### Configuration reference (.env)
 
 | Variable | Required | Default | Notes |
 |---|---|---|---|
@@ -254,7 +258,7 @@ answer on port 80), copy `docker/docker-compose.override.example.yml` to
 (the scripts merge the override automatically). Do not edit the bundled
 `docker-compose.standalone.yml` — an upgrade replaces it. Then make
 the cookies derive the public scheme: set `CAREER_PUBLIC_URL=https://…` (or
-`CAREER_TLS=1`) in `docker/.env` — session cookies flip to `Secure` without
+`CAREER_TLS=1`) in `.env` — session cookies flip to `Secure` without
 a hard-coded value. nginx streams SSE without buffering and enforces a 64 MB
 body cap (keep it ≥ `CAREER_MAX_UPLOAD_MB`).
 
@@ -291,7 +295,7 @@ and in `./scripts/run-dev.sh --web`.
 
 Upgrading a pre-split install: pull the new compose files (they add the
 `migrate` service), add `CAREER_DB_OWNER_PASSWORD` / `CAREER_DB_PASSWORD`
-to `docker/.env` (rotate the owner password as part of this — the
+to `.env` (rotate the owner password as part of this — the
 one-release migration path in the credential policy), and `up -d`. The first migrate
 run provisions the app role; nothing else changes for users. The serving
 container is refused to boot when the split marker is set without the
@@ -303,7 +307,7 @@ boots — no manual step for an existing install; see
 [docker/README.md](../../docker/README.md) → "Renaming …" for the guards
 and the manual recipes.
 
-Set the three `CAREER_*_KEY` secrets in `docker/.env` **before** the first
+Set the three `CAREER_*_KEY` secrets in `.env` **before** the first
 start (see the configuration reference). The v0.17 baseline never derives
 key material from `JWT_SECRET`; a pre-baseline install is not upgradeable —
 the entrypoint preflight refuses the old volume (see Upgrades above), so
@@ -321,7 +325,7 @@ uploads, one run row in the `backup_runs` ledger (backup policy), optional
 # Local archive + ledger row (label the install non-DR if you stop here)
 ./scripts/backup.sh
 
-# T1/off-host: destination + encryption in docker/.env (or the environment)
+# T1/off-host: destination + encryption in .env (or the environment)
 #   BACKUP_REMOTE=s3://my-bucket/career/backups     # aws s3 cp, or rclone
 #   BACKUP_REMOTE=rclone:myremote:career/backups    # any rclone target
 #   BACKUP_REMOTE=https://acct.blob.core.windows.net/container/path  # azcopy
@@ -329,7 +333,7 @@ uploads, one run row in the `backup_runs` ledger (backup policy), optional
 BACKUP_REMOTE=s3://my-bucket/career/backups ./scripts/backup.sh
 ```
 
-The pre-upgrade snapshot taken by the one-liner includes `docker/.env` (mode 600),
+The pre-upgrade snapshot taken by the one-liner includes `.env` (mode 600),
 so a restore keeps the data keys and the DB password. It is local and unencrypted
 by default; set `BACKUP_AGE_RECIPIENT` (keep the age private key off-host) to
 encrypt it. A configured `BACKUP_REMOTE` requires encryption.

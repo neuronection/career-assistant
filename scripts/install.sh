@@ -4,7 +4,7 @@
 #
 # Runs INSIDE the extracted source-free release bundle (the directory holding
 # docker/ and scripts/) and takes a fresh host to a running standalone stack:
-#   pre-flight (Docker/Compose v2, no root) → docker/.env (generate missing
+#   pre-flight (Docker/Compose v2, no root) → .env (generate missing
 #   secrets, keep an existing file) → pin the image from the release
 #   manifest / flags → port pre-flight → pull → up -d → wait for /health →
 #   summary with URL, first-admin note, backup/update/rollback hints.
@@ -16,7 +16,7 @@
 #   bash scripts/install.sh --bind 127.0.0.1           # publish on loopback only (behind your own reverse proxy)
 #   bash scripts/install.sh --image app=ghcr.io/…@sha256:…   # pin-passing form (what the bootstrap forwards)
 #   bash scripts/install.sh --image-tag 0.17.1         # pin a published release tag
-#   bash scripts/install.sh --env-only                 # write docker/.env only
+#   bash scripts/install.sh --env-only                 # write .env only
 #   bash scripts/install.sh --integrations-dir /srv/career/integrations
 #                                                       # mount a read-only folder for extension bundles (operator feeder)
 #   bash scripts/install.sh --no-integrations          # keep the feeder off (skip the prompt)
@@ -30,15 +30,15 @@
 #
 # Image pin priority (the contract's hand-off order): --image [KEY=]REF >
 # --image-tag TAG > $CAREER_IMAGE (environment) > manifest.json next to this
-# bundle > the pin already in docker/.env. KEY=REF names one image slot from
+# bundle > the pin already in .env. KEY=REF names one image slot from
 # installer.json's imageKeys (career: app); a bare REF overrides the primary
 # image. This is a source-free bundle: without a pin there is nothing to
 # build, so the installer refuses. In a full source checkout
 # scripts/run-docker.sh is the build path.
 #
-# Idempotent: a re-run keeps docker/.env (secrets are never overwritten and
-# never printed), refreshes images and re-runs `up -d`. Data volumes are
-# never touched except by the explicit --reset.
+# Idempotent: a re-run keeps .env (secrets are never overwritten and never
+# printed), refreshes images and re-runs `up -d`. Data volumes are never
+# touched except by the explicit --reset.
 #
 # Exit codes (the installer contract): 0 ok · 1 usage/prerequisite ·
 # 2 image pull (download) · 3 compose config/start or health-wait ·
@@ -64,7 +64,7 @@ source "$SCRIPT_DIR/lib-docker.sh"
 # port → verify → pull → start → wait → state → summary). Source it after
 # lib-docker and before any lock is taken, then supply the product config and
 # hooks below. Never edit the vendored core.
-ENV_FILE="${ENV_FILE:-docker/.env}"
+ENV_FILE="${ENV_FILE:-.env}"
 # shellcheck disable=SC2034  # read by the sourced install core
 ENV_TEMPLATE="docker/.env.production.example"
 COMPOSE_FILE="${COMPOSE_FILE:-docker/docker-compose.standalone.yml}"
@@ -151,7 +151,7 @@ configure_integrations() { # PATH | off
         # The compose args were built when the lib was sourced; drop the
         # override we just removed so this run does not pass a missing -f.
         # shellcheck disable=SC2034  # consumed by lib-docker.sh run_compose
-        COMPOSE_ENV_ARGS=(--env-file docker/.env -f "${COMPOSE_FILE}")
+        COMPOSE_ENV_ARGS=(--env-file "$ENV_FILE" -f "${COMPOSE_FILE}")
         if [ -f docker/docker-compose.override.yml ]; then COMPOSE_ENV_ARGS+=(-f docker/docker-compose.override.yml); fi
         return 0
     fi
@@ -191,7 +191,7 @@ YAML
     # Add the just-written override to this run's compose args (the lib built
     # the array before the file existed).
     # shellcheck disable=SC2034  # consumed by lib-docker.sh run_compose
-    COMPOSE_ENV_ARGS=(--env-file docker/.env -f "${COMPOSE_FILE}" -f "${INTEGRATIONS_OVERRIDE}")
+    COMPOSE_ENV_ARGS=(--env-file "$ENV_FILE" -f "${COMPOSE_FILE}" -f "${INTEGRATIONS_OVERRIDE}")
     if [ -f docker/docker-compose.override.yml ]; then COMPOSE_ENV_ARGS+=(-f docker/docker-compose.override.yml); fi
     echo -e "${GREEN}Extension bundles will be importable from ${path} (read-only at ${INTEGRATIONS_MOUNT}).${NC}"
     echo "  Next: Settings → Tools → Connectors → Extension sources → Install from folder."

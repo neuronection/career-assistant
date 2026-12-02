@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Restore a Career Assistant instance backup produced by scripts/backup.sh.
 # Usage: scripts/restore.sh <archive.tar.gz> [--with-env]
-#        --with-env  write the archived env beside docker/.env (never over it)
+#        --with-env  write the archived env beside the live .env (never over it)
 # WARNING: replaces the current database contents and uploads volume.
 set -euo pipefail
 
@@ -36,18 +36,18 @@ if [[ ! -f "$ARCHIVE" ]]; then
 fi
 take_install_lock "$ROOT"
 
-if [[ -f "$ROOT/docker/.env" ]]; then
+if [[ -f "$ROOT/$ENV_FILE" ]]; then
   set -a
   # shellcheck disable=SC1091
-  source "$ROOT/docker/.env"
+  source "$ROOT/$ENV_FILE"
   set +a
 fi
 POSTGRES_DB="${POSTGRES_DB:-neuronection_career}"
 POSTGRES_USER="${POSTGRES_USER:-neuronection_career_owner}"
-POSTGRES_PASSWORD="${CAREER_DB_OWNER_PASSWORD:-${POSTGRES_PASSWORD:?Set CAREER_DB_OWNER_PASSWORD (env or docker/.env)}}"
+POSTGRES_PASSWORD="${CAREER_DB_OWNER_PASSWORD:-${POSTGRES_PASSWORD:?Set CAREER_DB_OWNER_PASSWORD (env or .env)}}"
 COMPOSE_FILE="${CAREER_COMPOSE_FILE:-docker/docker-compose.prod.yml}"
 [[ "$COMPOSE_FILE" = /* ]] || COMPOSE_FILE="$ROOT/$COMPOSE_FILE"
-COMPOSE=(docker compose --env-file "$ROOT/docker/.env" -f "$COMPOSE_FILE")
+COMPOSE=(docker compose --env-file "$ROOT/$ENV_FILE" -f "$COMPOSE_FILE")
 if [[ "$COMPOSE_FILE" == *standalone* && -f "$ROOT/docker/docker-compose.override.yml" ]]; then
   COMPOSE+=(-f "$ROOT/docker/docker-compose.override.yml")
 fi
@@ -71,8 +71,8 @@ esac
 tar xzf "$ARCHIVE" -C "$WORK"
 
 if [[ "$WITH_ENV" -eq 1 ]]; then
-  # Writes docker/.env.restored with mode 600; never overwrites the live env.
-  place_archived_env "$WORK/env" "$ROOT" "docker/.env" || exit 1
+  # Writes <live-env>.restored with mode 600; never overwrites the live env.
+  place_archived_env "$WORK/env" "$ROOT" "$ENV_FILE" || exit 1
 fi
 
 echo "==> Restoring database (drops existing rows)"

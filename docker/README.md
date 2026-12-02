@@ -76,7 +76,7 @@ bootstrap role `neuronection_career_owner` and the companion test database
 ## Self-hosting (standalone flavor)
 
 ```bash
-cp docker/.env.production.example docker/.env    # then edit secrets
+cp docker/.env.production.example .env    # then edit secrets
 docker compose -f docker/docker-compose.standalone.yml up -d --build
 ```
 
@@ -156,7 +156,7 @@ bash scripts/install.sh                                   # .env + pin + ports +
 ```
 
 `scripts/install.sh` implements the family installer contract: refuses
-root, never overwrites an existing `docker/.env`,
+root, never overwrites an existing `.env`,
 generates missing secrets (`umask 077`, values never printed), pins
 `CAREER_IMAGE` from `manifest.json` (priority: `--image` > `--image-tag` >
 `$CAREER_IMAGE` > manifest > existing `.env`), sets `HTTP_PORT`, pre-flights
@@ -167,13 +167,13 @@ images and re-runs `up -d`.
 
 | Flag | Meaning |
 |---|---|
-| `--http-port PORT` | publish nginx on PORT (persisted as `HTTP_PORT` in `docker/.env`) |
+| `--http-port PORT` | publish nginx on PORT (persisted as `HTTP_PORT` in `.env`) |
 | `--image-tag TAG` | pin images to a published release tag (`X.Y.Z` or `vX.Y.Z`) |
 | `--image [KEY=]REF` | pin an explicit image ref (`--image app=ghcr.io/…@sha256:…`) — the KEY=REF form is what the bootstrap forwards; a bare REF overrides the primary image |
-| `--env-only` | write `docker/.env` only, start nothing |
+| `--env-only` | write `.env` only, start nothing |
 | `--no-pull` | reuse local images (offline hosts) |
 | `--no-wait` | skip the `/health` wait |
-| `--auto-ports` | move busy ports to free ones in `docker/.env` |
+| `--auto-ports` | move busy ports to free ones in `.env` |
 | `--no-ports` | skip the port pre-flight |
 | `--reset [--yes]` | delete the stack's data volumes (listed first), then reinstall |
 | `--allow-root` | CI/disposable containers only (refused by default) |
@@ -183,7 +183,7 @@ Exit codes: `0` ok · `1` usage/prerequisite · `2` image verify/pull ·
 `3` compose start or health-wait · `4` port conflict.
 
 **Updates** — download the new release's bundle, extract it over the same
-directory (`docker/.env` is not in the bundle, so your secrets survive),
+directory (`.env` is not in the bundle, so your secrets survive),
 copy the new `manifest.json` in, then:
 
 ```bash
@@ -191,7 +191,7 @@ bash scripts/update.sh     # bump the pin from the new manifest, pull, up -d, wa
 ```
 
 The previous `CAREER_IMAGE` pin is kept (a `# previous CAREER_IMAGE` comment
-in `docker/.env` + the printed rollback command). No destructive data
+in `.env` + the printed rollback command). No destructive data
 operations: take a backup first (`scripts/backup.sh`), and roll back with the
 previous pin + the pre-upgrade dump if `/health` fails — pre-1.0 schema
 migrations have no downgrade path. The source-checkout equivalent remains
@@ -247,8 +247,8 @@ complete no-op on fresh installs and on re-runs):
 Manual equivalent (standalone/prod flavor):
 
 ```bash
-docker compose --env-file docker/.env -f docker/docker-compose.standalone.yml up -d db
-C="docker compose --env-file docker/.env -f docker/docker-compose.standalone.yml exec -T db psql -d postgres -v ON_ERROR_STOP=1"
+docker compose --env-file .env -f docker/docker-compose.standalone.yml up -d db
+C="docker compose --env-file .env -f docker/docker-compose.standalone.yml exec -T db psql -d postgres -v ON_ERROR_STOP=1"
 $C -U career -c 'ALTER DATABASE "career" RENAME TO "neuronection_career";'
 $C -U career -c 'DROP ROLE IF EXISTS ca_db_migrator;'
 $C -U career -c 'CREATE ROLE ca_db_migrator LOGIN SUPERUSER;'
@@ -257,7 +257,7 @@ $C -U neuronection_career_owner -c 'DROP ROLE ca_db_migrator;'
 ```
 
 Demo flavor (`neuro_career_demo` → `neuronection_career_demo`), with
-`POSTGRES_PASSWORD` set (docker/.env or the shell):
+`POSTGRES_PASSWORD` set (.env or the shell):
 
 ```bash
 docker compose -f docker/docker-compose.demo.yml up -d db
