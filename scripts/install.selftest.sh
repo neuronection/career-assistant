@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034  # API/harness globals are read by the sourced selftest harness
 
 # Career Assistant — installer self-test (the family installer contract wall)
 #
@@ -23,6 +24,7 @@
 # Exit: 0 all cases pass, 1 at least one failed.
 
 set -u
+
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CORE="$(cd "$HERE/.." && pwd)"
@@ -203,7 +205,7 @@ done < <(product_help_specs)
 say "${HARNESS_YELLOW}install.sh: refuses root${HARNESS_NC}"
 TEST_PATH="$HARNESS_WORK/bin-root"
 harness_run "$SB" install.sh --env-only
-TEST_PATH=""
+unset TEST_PATH
 assert_eq "root exits 1" "$RUN_STATUS" "1"
 assert_contains "root refusal names the fix" "$CASE_OUT" "Refusing to run as root"
 assert_not_contains "root refusal starts nothing" "$RUN_CALLS" "up -d"
@@ -271,7 +273,7 @@ printf '#!/usr/bin/env bash\nexit 0\n' > "$HARNESS_WORK/bin-selinux/selinuxenabl
 chmod +x "$HARNESS_WORK/bin-selinux/selinuxenabled"
 TEST_PATH="$HARNESS_WORK/bin-selinux"
 harness_run "$SB4" install.sh --integrations-dir "$HARNESS_WORK/selinux-host"
-TEST_PATH=""
+unset TEST_PATH
 assert_contains "SELinux adds :z" "$(cat "$SB4/docker/docker-compose.integrations.yml" 2>/dev/null)" ':ro:z'
 
 say "${HARNESS_YELLOW}installer.json: canonical contract config${HARNESS_NC}"
