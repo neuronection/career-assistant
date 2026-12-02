@@ -44,240 +44,123 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=/dev/null
 source "$SCRIPT_DIR/lib-docker.sh"
 
-
-# ── flags ───────────────────────────────────────────────────────────────────
-NO_PULL=0 NO_WAIT=0
-IMAGE_TAG_ARG="" ALLOW_ROOT="${ALLOW_ROOT:-}"
-case "${ALLOW_ROOT:-}" in 1|true|TRUE|yes|YES) ALLOW_ROOT=1 ;; *) ALLOW_ROOT="" ;; esac
-IMAGE_ARGS=()   # --image values ([KEY=]REF), resolved after the config load
-while [ "$#" -gt 0 ]; do
-    case "$1" in
-        -h|--help) print_help ;;
-        --no-pull) NO_PULL=1 ;;
-        --no-wait) NO_WAIT=1 ;;
-        --allow-root) ALLOW_ROOT=1 ;;
-        --image)
-            [ "$#" -ge 2 ] || die "--image needs a value ([KEY=]REF)"
-            IMAGE_ARGS+=("$2"); shift ;;
-        --image-tag)
-            [ "$#" -ge 2 ] || die "--image-tag needs a value"
-            IMAGE_TAG_ARG="$2"; shift ;;
-        *)
-            echo -e "${RED}Unknown parameter: $1 (try --help)${NC}" >&2
-            exit 1
-            ;;
-    esac
-    shift
-done
-
-# ── pre-flight ────────────────────────────────────────────────────────────────
-if [ "$(id -u)" = "0" ] && [ -z "$ALLOW_ROOT" ]; then
-    echo -e "${RED}Refusing to run as root (the installer contract: no root, no sudo).${NC}" >&2
-    echo "  Re-run as your normal account; CI/disposable containers only: --allow-root" >&2
-    exit 1
-fi
-
-[ -f docker/docker-compose.standalone.yml ] \
-    || die "run this from the extracted bundle root (the directory holding docker/ and scripts/)"
-take_install_lock "$(cd "$SCRIPT_DIR/.." && pwd)"
-
-check_docker
-[ "$DOCKER_COMPOSE_CMD" = "docker compose" ] \
-    || die "Docker Compose v2 ('docker compose') is required; legacy docker-compose v1 cannot run the standalone stack."
-[ -f "$ENV_FILE" ] \
-    || die "${ENV_FILE} not found — this is not an existing install. Run scripts/install.sh first."
-
-# Product config (installer.json ships with the bundle; installer/1) —
-# only schema fields are read.
-HEALTH_PATH="$(json_field installer.json healthPath)"; [ -n "$HEALTH_PATH" ] || HEALTH_PATH="/health"
+# ── shared update core (plan 231) ────────────────────────────────────────────
+# lib-docker.sh sources lib-family.sh and owns ENV_FILE/COMPOSE_ENV_ARGS; the
+# generated scripts/lib-update.sh owns the phase order (flags → config → pin →
+# port → verify → pull → backfill → start → wait → persist → state → summary).
+# Source it after lib-docker and before any lock is taken, then supply the
+# product config and hooks below. Never edit the vendored core.
+ENV_FILE="${ENV_FILE:-docker/.env}"
+ENV_TEMPLATE=""  # resolved by update_config_extra (release example for backfill)
+COMPOSE_FILE="${COMPOSE_FILE:-docker/docker-compose.standalone.yml}"
+PROJECT_FALLBACK="${PROJECT_FALLBACK:-career-assistant}"
+PRODUCT_KEY="$(json_field installer.json product)"
+[ -n "$PRODUCT_KEY" ] || PRODUCT_KEY="career"
+PRODUCT_TITLE="$(json_field installer.json title)"
+[ -n "$PRODUCT_TITLE" ] || PRODUCT_TITLE="Career Assistant"
+# Globals below are read by the sourced core, not by this file.
+# shellcheck disable=SC2034
+INSTALLER_JSON="installer.json"
+# shellcheck disable=SC2034
+MANIFEST_JSON="manifest.json"
+IMAGE_ENV="$(json_field installer.json imageEnv)"
+[ -n "$IMAGE_ENV" ] || IMAGE_ENV="CAREER_IMAGE"
+# shellcheck disable=SC2034
+IMAGE_KEYS=""
+HEALTH_PATH="$(json_field installer.json healthPath)"
+[ -n "$HEALTH_PATH" ] || HEALTH_PATH="/health"
 # readyPath null = not shipped at this release — print no Ready line, never probe.
 READY_PATH="$(json_field installer.json readyPath)"
-IMAGE_ENV="$(json_field installer.json imageEnv)"; [ -n "$IMAGE_ENV" ] || IMAGE_ENV="CAREER_IMAGE"
-IMAGE_KEYS="$(json_keys installer.json imageKeys)"
-if [ -z "$IMAGE_KEYS" ]; then
-    echo -e "${YELLOW}Could not read imageKeys from installer.json — accepting 'app' only.${NC}"
-    IMAGE_KEYS="app"
-fi
+DOCS_URL="$(json_field installer.json docsUrl)"
+[ -n "$DOCS_URL" ] || DOCS_URL="https://neuronection.com/docs/career"
+# shellcheck disable=SC2034
+SETUP_MODE="$(json_field installer.json setupMode)"
+PREVIOUS_TREE="${PREVIOUS_TREE:-}"
+# shellcheck disable=SC2034
+UPDATE_SCRIPT="scripts/update.sh"
+# shellcheck source=/dev/null
+source "$SCRIPT_DIR/lib-update.sh"
 
-HTTP_PORT="$(env_value HTTP_PORT 80)"
-HEALTH_URL="http://127.0.0.1:${HTTP_PORT}${HEALTH_PATH}"
+# ── product hooks (the shared core fails closed when one is missing) ─────────
+# update.sh accepts no product-only flags.
+update_flag_extra() { return 1; }
 
-# ── the new pin (--image [KEY=]REF > --image-tag > $CAREER_IMAGE > the new
-# bundle's manifest.json > keep the current pin) ─────────────────────────────
-manifest_primary_pin() {
-    local K REF
-    for K in $IMAGE_KEYS; do
-        REF="$(json_field manifest.json "images.$K")"
-        [ -n "$REF" ] && { printf '%s' "$REF"; return 0; }
-    done
-    printf ''
-}
-
-image_repo_hint() { # repository part of a ref — derived, never hardcoded
-    case "$1" in
-        *@sha256:*) printf '%s' "${1%%@*}" ;;
-        *:*)       printf '%s' "${1%%:*}" ;;
-        *)         printf '%s' "$1" ;;
-    esac
-}
-
-env_image_ref() { printf '%s' "${!1:-}"; }
-
-MANIFEST_IMAGE="$(manifest_primary_pin)"
-MANIFEST_VERSION="$(json_field manifest.json version)"
-NEW_PIN=""
-OPERATOR_TYPED=0
-for ARG in ${IMAGE_ARGS[@]+"${IMAGE_ARGS[@]}"}; do
-    KEY=""
-    REF="$ARG"
-    # Image refs never contain '=': a value that does is the bootstrap's
-    # KEY=REF pin-passing form (the hand-off form the one-liner uses).
-    case "$ARG" in
-        *=*) KEY="${ARG%%=*}"; REF="${ARG#*=}" ;;
-    esac
-    if [ -n "$KEY" ]; then
-        case " $IMAGE_KEYS " in
-            *" $KEY "*) ;;
-            *) die "unknown image key '$KEY' in --image '$ARG' — this product's imageKeys: ${IMAGE_KEYS}" ;;
-        esac
-    fi
-    NEW_PIN="$REF"
-    OPERATOR_TYPED=1
-done
-if [ -z "$NEW_PIN" ] && [ -n "$IMAGE_TAG_ARG" ]; then
-    TAG="${IMAGE_TAG_ARG#v}"
-    case "$TAG" in
-        [0-9]*.[0-9]*.[0-9]*) ;;
-        *) die "--image-tag must look like X.Y.Z or vX.Y.Z (got: $IMAGE_TAG_ARG)" ;;
-    esac
-    REPO_SRC="$MANIFEST_IMAGE"
-    [ -z "$REPO_SRC" ] && REPO_SRC="$(env_value "$IMAGE_ENV" '')"
-    [ -n "$REPO_SRC" ] \
-        || die "--image-tag needs manifest.json (or the existing pin) to resolve the image repository — pass --image ${IMAGE_KEYS%% *}=<full ref> instead."
-    NEW_PIN="$(image_repo_hint "$REPO_SRC"):${TAG}"
-    OPERATOR_TYPED=1
-fi
-if [ -z "$NEW_PIN" ] && [ -n "$(env_image_ref "$IMAGE_ENV")" ]; then
-    NEW_PIN="$(env_image_ref "$IMAGE_ENV")"
-    OPERATOR_TYPED=1
-fi
-[ -z "$NEW_PIN" ] && [ -n "$MANIFEST_IMAGE" ] && NEW_PIN="$MANIFEST_IMAGE"
-[ -n "$NEW_PIN" ] || echo -e "${GREEN}No new pin found — refreshing the current release.${NC}"
-
-# Operator-typed mutable pins are refused here; manifest-sourced pins are
-# checked against the rendered compose model below (exit 3).
-if [ "$OPERATOR_TYPED" -eq 1 ]; then
-    case "${NEW_PIN:-}" in
-        *:latest|*:main)
-            die "Refusing the mutable pin '${NEW_PIN}' — latest/main float with the develop branch and can break the migrate step. The installer contract pins releases only; pass a release tag or a digest."
-            ;;
-    esac
-fi
-
-IMAGE_PIN="$(env_value "$IMAGE_ENV" '')"
-OLD_PIN="$IMAGE_PIN"
-PIN_WILL_MOVE=0
-if [ -n "$NEW_PIN" ] && [ "$NEW_PIN" != "$IMAGE_PIN" ]; then
-    # Export the intended pin for the checks/pull; persist it only after the
-    # stack is replaced and healthy (a failed run leaves docker/.env intact).
-    PIN_WILL_MOVE=1
-    IMAGE_PIN="$NEW_PIN"
-    export "$IMAGE_ENV=$NEW_PIN"
-    echo -e "${GREEN}Image pin will move: ${OLD_PIN:-<none>} → ${NEW_PIN}${NC}"
-    echo -e "${YELLOW}Rollback on failure: bash scripts/update.sh --image ${OLD_PIN:-<previous pin>}${NC}"
-elif [ -n "$IMAGE_PIN" ]; then
-    echo -e "${GREEN}Keeping the current image pin: ${IMAGE_PIN}${NC}"
-fi
-
-# ── port pre-flight (the running stack's own ports pass; a foreign holder of
-# the port means something else grabbed it — stop before touching images) ────
-check_published_ports
-
-# ── image verification ───────────────────────────────────────────────────────
-# Rendered compose model vs the pin; mutable refs never reach up -d.
-# Exit 3 (fixtures manifest-image-compose-assert / mutable-compose-ref-refused).
-if [ -n "$IMAGE_PIN" ] && command -v python3 &>/dev/null; then
-    RENDERED="$(run_compose config --format json 2>/dev/null | python3 -c '
-import json, sys
-try:
-    model = json.load(sys.stdin)
-except Exception:
-    sys.exit(1)
-for name in ("app", "migrate"):
-    svc = (model.get("services") or {}).get(name) or {}
-    print(svc.get("image") or "")
-' 2>/dev/null || true)"
-    if [ -n "$RENDERED" ]; then
-        while IFS= read -r IMG; do
-            [ -n "$IMG" ] || continue
-            case "$IMG" in
-                *:latest|*:main)
-                    echo -e "${RED}Mutable image ref refused: compose resolved '${IMG}' — latest/main never reach rendered Compose (the installer contract pins releases only).${NC}" >&2
-                    exit 3
-                    ;;
-            esac
-            if [ "$IMG" != "$IMAGE_PIN" ]; then
-                echo -e "${RED}Image verification failed: compose resolved '${IMG}' but the release pin (manifest.json / ${IMAGE_ENV}) is '${IMAGE_PIN}'.${NC}" >&2
-                exit 3
-            fi
-        done <<< "$RENDERED"
-        echo -e "${GREEN}Image pin verified: ${IMAGE_PIN}${NC}"
-    fi
-fi
-
-# ── pull ─────────────────────────────────────────────────────────────────────
-if [ "$NO_PULL" -eq 0 ]; then
-    echo -e "${GREEN}Pulling the pinned images...${NC}"
-    if ! run_compose pull; then
-        echo -e "${RED}Image pull failed (offline host? registry auth?).${NC}" >&2
-        echo "  The previous containers keep running. Re-run with --no-pull to reuse" >&2
-        echo "  local images, or fix the network/credentials." >&2
-        exit 2
-    fi
-fi
-
-# Non-secret keys introduced by this release are added only after the image
-# pull; the installed tree's example tells new from existing keys.
-if [ -n "${PREVIOUS_TREE:-}" ]; then
+# Resolve the release example used for the post-pull backfill, then require an
+# existing install before the core reads its pin.
+update_config_extra() {
+    local ex
     for ex in docker/.env.production.example .env.production.example docker/.env.example; do
-        [ -f "$ex" ] && { backfill_env "$ex" "$PREVIOUS_TREE/$ex" "$ENV_FILE"; break; }
+        if [ -f "$ex" ]; then
+            # shellcheck disable=SC2034  # consumed by update_backfill_env in the core
+            ENV_TEMPLATE="$ex"
+            break
+        fi
     done
-fi
+    [ -f "$ENV_FILE" ] \
+        || die "${ENV_FILE} not found — this is not an existing install. Run scripts/install.sh first."
+    return 0
+}
 
-# One-time ADR-0022 DB/role rename (career_* → neuronection_*), before the
-# stack boots against the new names. No-op on fresh installs and re-runs.
-migrate_legacy_db_names
+pin_env_var() { printf '%s' "$IMAGE_ENV"; }
+pin_export() { export "$IMAGE_ENV=$IMAGE_PIN"; }
 
-echo -e "${GREEN}Recreating the standalone stack...${NC}"
-if ! run_compose up -d; then
-    echo -e "${RED}docker compose up -d failed (exit above).${NC}" >&2
-    report_compose_failure
-    echo -e "${YELLOW}Rollback: bash scripts/update.sh --image ${OLD_PIN:-<previous pin>}${NC}" >&2
-    exit 3
-fi
-
-if [ "$NO_WAIT" -eq 0 ]; then
-    if ! wait_for_backend_healthy; then
-        echo -e "${YELLOW}Rollback: bash scripts/update.sh --image ${OLD_PIN:-<previous pin>}${NC}" >&2
-        exit 3
-    fi
-fi
-
-if [ "$PIN_WILL_MOVE" -eq 1 ]; then
-    if [ -n "$OLD_PIN" ]; then
+# Pin-last: the core calls this only after the stack is healthy.
+persist_pins() {
+    if [ -n "${OLD_PIN:-}" ]; then
         printf '# previous %s (kept by scripts/update.sh %s): %s\n' \
             "$IMAGE_ENV" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$OLD_PIN" >> "$ENV_FILE"
     fi
     set_env_value "$IMAGE_ENV" "$NEW_PIN"
-    echo -e "${GREEN}Image pin saved: ${OLD_PIN:-<none>} → ${NEW_PIN}${NC}"
-fi
+}
 
-write_install_state "$(pwd)" "${HTTP_PORT}" "${MANIFEST_VERSION:-}"
+# The rendered compose model must agree with the pin for both app services.
+assert_services() { printf 'app migrate'; }
+pull_images() { run_compose pull; }
 
-echo
-echo -e "${GREEN}Update complete.${NC}"
-echo "  URL:      http://$(hostname 2>/dev/null || echo localhost):${HTTP_PORT}"
-echo "  Health:   ${HEALTH_URL}"
-# readyPath null = /ready not shipped at this release — no line, no probe.
-[ -n "$READY_PATH" ] && echo "  Ready:    http://127.0.0.1:${HTTP_PORT}${READY_PATH}"
-echo "  Rollback: the previous pin is kept in ${ENV_FILE}; data via scripts/restore.sh"
+# One-time ADR-0022 DB/role rename (career_* → neuronection_*), before the
+# stack boots against the new names. No-op on fresh installs and re-runs.
+pre_start() { migrate_legacy_db_names; }
+
+start_stack() { run_compose up -d; }
+post_start() { :; }
+wait_backend() { wait_for_backend_healthy; }
+
+# readyPath is null at this release (no /ready), so the core skips this; keep a
+# real probe for the release that ships one.
+wait_ready() {
+    local interval="${READY_WAIT_INTERVAL:-2}" attempts="${READY_WAIT_ATTEMPTS:-60}"
+    local url="http://127.0.0.1:${HTTP_PORT}${READY_PATH}"
+    local _
+    for _ in $(seq 1 "$attempts"); do
+        curl -fsS "$url" >/dev/null 2>&1 && return 0
+        sleep "$interval"
+    done
+    echo -e "${RED}The ready endpoint did not answer within $((attempts * interval))s: ${url}${NC}" >&2
+    return 1
+}
+
+report_failure() {
+    case "${1:-}" in
+        start) report_compose_failure ;;
+    esac
+    echo -e "${YELLOW}Rollback: bash scripts/update.sh --image ${OLD_PIN:-<previous pin>}${NC}" >&2
+}
+
+summary_lines() { :; }
+
+# ── update (the shared core owns the phase order) ────────────────────────────
+update_parse_flags "$@"
+update_preflight
+update_load_config
+update_resolve_pin
+update_apply_pin_plan
+update_port_preflight
+update_verify_images
+update_pull
+update_backfill_env
+update_pre_start
+update_start
+update_wait_ready
+update_persist_pins
+update_write_state
+update_summary

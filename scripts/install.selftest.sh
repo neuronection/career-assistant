@@ -174,7 +174,7 @@ BUSY_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0
 new_sandbox() { # name pin published-port
     local DIR="$WORK/$1"
     mkdir -p "$DIR/docker" "$DIR/scripts" "$DIR/fixtures"
-    cp "$CORE/scripts/install.sh" "$CORE/scripts/update.sh" "$CORE/scripts/lib-docker.sh" "$CORE/scripts/lib-family.sh" "$DIR/scripts/"
+    cp "$CORE/scripts/install.sh" "$CORE/scripts/update.sh" "$CORE/scripts/lib-docker.sh" "$CORE/scripts/lib-family.sh" "$CORE/scripts/lib-update.sh" "$DIR/scripts/"
     cp "$CORE/installer.json" "$DIR/installer.json"
     cat > "$DIR/docker/docker-compose.standalone.yml" <<YAML
 services:
@@ -612,7 +612,8 @@ assert_eq "update with new manifest exits 0" "$RUN_STATUS" "0"
 assert_contains "pin moved to the manifest digest" "$(grep '^CAREER_IMAGE=' "$SB/docker/.env")" "CAREER_IMAGE=$PIN_DIGEST"
 assert_contains "previous pin kept as a comment" "$(grep '# previous CAREER_IMAGE' "$SB/docker/.env")" "$OLD_PIN"
 assert_contains "pin move is reported" "$CASE_OUT" "Image pin will move"
-assert_contains "rollback command printed" "$CASE_OUT" "update.sh --image $OLD_PIN"
+assert_contains "rollback command printed" "$CASE_OUT" "Rollback on failure:"
+assert_contains "rollback command names the previous pin" "$CASE_OUT" "--image $OLD_PIN"
 assert_contains "update pulls" "$RUN_CALLS" " pull"
 assert_contains "update recreates the stack" "$RUN_CALLS" "up -d"
 assert_not_contains "update removes no volumes" "$RUN_CALLS" "volume rm"
@@ -631,6 +632,47 @@ run_docker_script "$SB" update.sh
 assert_eq "update without docker/.env exits 1" "$RUN_STATUS" "1"
 assert_contains "points at install.sh" "$CASE_OUT" "Run scripts/install.sh first"
 
+# Pin-last: a failed /health wait exits 3 and leaves docker/.env (and the
+# previous pin) untouched, so a re-run offers the same upgrade.
+SB="$(new_sandbox update-pin-last "$PIN_DIGEST" "$FREE_PORT")"
+seed_env "$SB" "$OLD_PIN" "$FREE_PORT"
+BEFORE_ENV_SHA="$(sha256sum "$SB/docker/.env" | awk '{print $1}')"
+CURL_MODE=fail
+run_docker_script "$SB" update.sh
+CURL_MODE=ok
+assert_eq "failed health wait exits 3" "$RUN_STATUS" "3"
+assert_eq "failed update leaves docker/.env unchanged (pin-last)" "$(sha256sum "$SB/docker/.env" | awk '{print $1}')" "$BEFORE_ENV_SHA"
+assert_contains "failed update keeps the previous pin" "$(grep '^CAREER_IMAGE=' "$SB/docker/.env")" "CAREER_IMAGE=$OLD_PIN"
+assert_not_contains "failed update did not write the new pin" "$(grep '^CAREER_IMAGE=' "$SB/docker/.env")" "CAREER_IMAGE=$PIN_DIGEST"
+
+# ── shared update core (plan 231) ────────────────────────────────────────────
+say "${YELLOW}update.sh: shared core source order, calls and fail-closed hooks${NC}"
+DOCKER_SRC_LINE="$(grep -nE '^[[:space:]]*(\.|source)[[:space:]]+.*lib-docker\.sh' "$CORE/scripts/update.sh" | head -1 | cut -d: -f1)"
+UPDATE_SRC_LINE="$(grep -nE '^[[:space:]]*(\.|source)[[:space:]]+.*lib-update\.sh' "$CORE/scripts/update.sh" | head -1 | cut -d: -f1)"
+if [ -n "$DOCKER_SRC_LINE" ] && [ -n "$UPDATE_SRC_LINE" ] && [ "$DOCKER_SRC_LINE" -lt "$UPDATE_SRC_LINE" ]; then
+    ok "update.sh sources lib-docker.sh before lib-update.sh"
+else
+    bad "update.sh sources lib-docker.sh before lib-update.sh"
+fi
+CORE_CALLS="update_parse_flags update_preflight update_load_config update_resolve_pin update_apply_pin_plan update_port_preflight update_verify_images update_pull update_backfill_env update_pre_start update_start update_wait_ready update_persist_pins update_write_state update_summary"
+ORDER_OK=1
+LAST_LINE=0
+for fn in $CORE_CALLS; do
+    LINE="$(grep -nE "^${fn}([[:space:]]|$)" "$CORE/scripts/update.sh" | head -1 | cut -d: -f1)"
+    if [ -z "$LINE" ] || [ "$LINE" -le "$LAST_LINE" ]; then ORDER_OK=0; break; fi
+    LAST_LINE="$LINE"
+done
+assert_eq "update.sh calls the 15 shared core functions in order" "$ORDER_OK" "1"
+# A missing hook must fail closed (exit 1) before any docker/env work. The
+# sabotaged copy undefines one hook right before the core parses flags.
+SB="$(new_sandbox update-hooks "$PIN_DIGEST" "$FREE_PORT")"
+sed 's/^update_parse_flags "\$@"$/unset -f assert_services\nupdate_parse_flags "$@"/' \
+    "$CORE/scripts/update.sh" > "$SB/scripts/update-broken.sh"
+CASE_OUT="$(cd "$SB" && bash -c 'source scripts/update-broken.sh --help' 2>&1)"
+RUN_STATUS=$?
+assert_eq "update.sh fails closed when a required hook is missing" "$RUN_STATUS" "1"
+assert_contains "the missing hook is named" "$CASE_OUT" "missing required product hook(s): assert_services"
+
 # ── bundle builder (manifest v2 + bundle shape) ──────────────────────────────
 say "${YELLOW}build-deploy-bundle.sh: source-free bundle, manifest v2${NC}"
 BB="$WORK/bundle-repo"
@@ -639,7 +681,7 @@ for f in docker-compose.prod.yml docker-compose.standalone.yml docker-compose.cl
     nginx.conf nginx-TLS.conf entrypoint.sh backup-sidecar.sh README.md .env.production.example; do
     cp "$CORE/docker/$f" "$BB/docker/$f"
 done
-for f in install.sh update.sh backup.sh restore.sh uninstall.sh lib-docker.sh lib-family.sh build-deploy-bundle.sh; do
+for f in install.sh update.sh backup.sh restore.sh uninstall.sh lib-docker.sh lib-family.sh lib-update.sh build-deploy-bundle.sh; do
     cp "$CORE/scripts/$f" "$BB/scripts/$f"
 done
 cp "$CORE/installer.json" "$BB/installer.json"
@@ -660,6 +702,7 @@ assert_contains "manifest carries the version pair" "$(cat "$BB/dist/manifest.js
 TARLIST="$(tar -tzf "$BB/dist/career-compose-v9.9.9.tar.gz")"
 assert_contains "bundle ships scripts/install.sh" "$TARLIST" "scripts/install.sh"
 assert_contains "bundle ships scripts/lib-family.sh" "$TARLIST" "scripts/lib-family.sh"
+assert_contains "bundle ships scripts/lib-update.sh" "$TARLIST" "scripts/lib-update.sh"
 assert_contains "bundle ships scripts/update.sh" "$TARLIST" "scripts/update.sh"
 assert_contains "bundle ships installer.json" "$TARLIST" "installer.json"
 assert_contains "bundle ships backup helpers" "$TARLIST" "scripts/backup.sh"
