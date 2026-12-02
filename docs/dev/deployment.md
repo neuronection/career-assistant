@@ -277,6 +277,13 @@ touches data volumes, and it keeps the previous image pin for rollback.
 Or manually: `git pull`, back up first (see Backups), then
 `docker compose -f docker/docker-compose.prod.yml up -d --build`.
 
+> **Recreate nginx after an app image change.** `proxy_pass http://app:…` is
+> resolved when nginx starts, so a rebuilt app can leave nginx on the old
+> container IP (502). With the standalone stack, run
+> `docker compose -f docker/docker-compose.standalone.yml up -d --force-recreate nginx`
+> after the app is up — or use `scripts/update.sh` / `scripts/install.sh`,
+> which do it automatically. (The prod flavor ships no bundled nginx.)
+
 Schema migrations apply through the one-shot `migrate` service on every
 `up`: it provisions as the owner role (app role, `vector` extension,
 checkpoint schema, vector spaces), runs `alembic upgrade head`, re-grants
