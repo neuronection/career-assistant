@@ -102,7 +102,7 @@ them. This is a staging mechanism, never a live source:
 - **Policy, default off:** `CAREER_EXTENSION_ALLOW_FEEDER_IMPORTS=1` plus an
   allowlist of container paths in `CAREER_EXTENSION_MOUNTED_ROOTS` (JSON list,
   e.g. `["/integrations"]`). The values must ride the compose
-  `environment:` map — a `docker/.env` line alone never reaches the app (the
+  `environment:` map — a root `.env` line alone never reaches the app (the
   compose files pass an explicit key map, and `extra="ignore"` would swallow
   it silently). A non-JSON roots value (e.g. `/integrations`) is a boot
   crash-loop, not a default.
