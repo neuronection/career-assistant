@@ -4,6 +4,8 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
+## [v0.21.0-rc.1] - 2026-12-02
+
 ### Internal
 
 - **The reference banks are published as the `neuronection-reference-banks`
