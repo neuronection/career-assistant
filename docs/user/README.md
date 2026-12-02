@@ -18,6 +18,7 @@ the tour below. For the exhaustive list of everything the app does, see the
 | Guide | What you will learn |
 |---|---|
 | [Getting started](getting-started.md) | Install (desktop, Docker or bare metal), connect an AI provider, first steps |
+| [Operations](operations.md) | Self-host install, update, rollback, backup and restore commands |
 | [Onboarding and your profile](onboarding-and-profile.md) | The wizard and start paths, every profile section, importing an existing CV |
 | [Feature catalog](features.md) | Everything, as built — the reference tour |
 | [Explore the job catalog](explore-the-catalog.md) | Job family tree, typed relation graph, rich job detail, AI-generated jobs |

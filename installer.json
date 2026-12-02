@@ -2,9 +2,7 @@
   "product": "career",
   "title": "Career Assistant",
   "repo": "neuronection/career-assistant",
-  "repoDir": "career-assistant",
   "targetPath": "scripts/bootstrap.sh",
-  "phase": "P1",
   "bundlePrefix": "career-compose",
   "bootstrapAsset": "career-bootstrap",
   "envPrefix": "CAREER",
@@ -12,6 +10,10 @@
   "imageKeys": [
     "app"
   ],
+  "envFile": ".env",
+  "dbService": "db",
+  "backupLedger": "postgres",
+  "restoreMode": "in-place",
   "defaultDirName": "career-assistant",
   "defaultPort": 8092,
   "healthPath": "/health",
@@ -20,7 +22,7 @@
   "minRamGb": 4,
   "docsUrl": "https://neuronection.com/docs/career",
   "installUrl": "https://neuronection.com/install/career.sh",
-  "contractVersion": "1",
+  "contractVersion": "2",
   "installFlags": [
     "no-pull",
     "no-wait",
@@ -36,5 +38,6 @@
     "integrations-dir",
     "no-integrations"
   ],
-  "cookiePrefix": "career_"
+  "cookiePrefix": "career_",
+  "sensitiveBackups": false
 }

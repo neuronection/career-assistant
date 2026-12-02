@@ -14,10 +14,11 @@ beyond running it once.
 
 - A recent archive from `scripts/backup.sh`
   (`backups/career-assistant-YYYYMMDD-HHMMSS.tar.gz` — DB dump + uploads +
-  manifest), ideally one uploaded off-host (`BACKUP_REMOTE`), restored from
+  installer.json + env + manifest), ideally one uploaded off-host
+  (`BACKUP_REMOTE`), restored from
   the object store first: a restore drill that only reads the local disk
   does not test the off-host leg.
-- The deployment secrets (`docker/.env`): `POSTGRES_PASSWORD`
+- The deployment secrets (`.env`): `POSTGRES_PASSWORD`
   (owner/bootstrap), `CAREER_DB_OWNER_PASSWORD`, `CAREER_DB_PASSWORD`.
 - A **known record** to verify: one real row the operator can name (e.g.
   the admin user's email in `users`, or a specific `job_postings` row).

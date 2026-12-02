@@ -4,7 +4,7 @@
 #
 # Runs INSIDE the extracted source-free release bundle (the directory holding
 # docker/ and scripts/) and takes a fresh host to a running standalone stack:
-#   pre-flight (Docker/Compose v2, no root) → docker/.env (generate missing
+#   pre-flight (Docker/Compose v2, no root) → .env (generate missing
 #   secrets, keep an existing file) → pin the image from the release
 #   manifest / flags → port pre-flight → pull → up -d → wait for /health →
 #   summary with URL, first-admin note, backup/update/rollback hints.
@@ -16,7 +16,7 @@
 #   bash scripts/install.sh --bind 127.0.0.1           # publish on loopback only (behind your own reverse proxy)
 #   bash scripts/install.sh --image app=ghcr.io/…@sha256:…   # pin-passing form (what the bootstrap forwards)
 #   bash scripts/install.sh --image-tag 0.17.1         # pin a published release tag
-#   bash scripts/install.sh --env-only                 # write docker/.env only
+#   bash scripts/install.sh --env-only                 # write .env only
 #   bash scripts/install.sh --integrations-dir /srv/career/integrations
 #                                                       # mount a read-only folder for extension bundles (operator feeder)
 #   bash scripts/install.sh --no-integrations          # keep the feeder off (skip the prompt)
@@ -30,15 +30,15 @@
 #
 # Image pin priority (the contract's hand-off order): --image [KEY=]REF >
 # --image-tag TAG > $CAREER_IMAGE (environment) > manifest.json next to this
-# bundle > the pin already in docker/.env. KEY=REF names one image slot from
+# bundle > the pin already in .env. KEY=REF names one image slot from
 # installer.json's imageKeys (career: app); a bare REF overrides the primary
 # image. This is a source-free bundle: without a pin there is nothing to
 # build, so the installer refuses. In a full source checkout
 # scripts/run-docker.sh is the build path.
 #
-# Idempotent: a re-run keeps docker/.env (secrets are never overwritten and
-# never printed), refreshes images and re-runs `up -d`. Data volumes are
-# never touched except by the explicit --reset.
+# Idempotent: a re-run keeps .env (secrets are never overwritten and never
+# printed), refreshes images and re-runs `up -d`. Data volumes are never
+# touched except by the explicit --reset.
 #
 # Exit codes (the installer contract): 0 ok · 1 usage/prerequisite ·
 # 2 image pull (download) · 3 compose config/start or health-wait ·
@@ -57,257 +57,49 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=/dev/null
 source "$SCRIPT_DIR/lib-docker.sh"
 
-# ── flags ───────────────────────────────────────────────────────────────────
-ENV_ONLY=0 NO_PULL=0 NO_WAIT=0 AUTO_PORTS=0 NO_PORTS=0 RESET=0 RESET_YES=0
-NO_INTEGRATIONS=0 ASK=0 INTEGRATIONS_DIR_ARG=""
-IMAGE_TAG_ARG="" HTTP_PORT_ARG="" PUBLIC_URL_ARG="" BIND_ARG="" ALLOW_ROOT="${ALLOW_ROOT:-}"
-IMAGE_ARGS=()   # --image values ([KEY=]REF), resolved after the config load
-while [ "$#" -gt 0 ]; do
-    case "$1" in
-        -h|--help) print_help ;;
-        --env-only) ENV_ONLY=1 ;;
-        --no-pull) NO_PULL=1 ;;
-        --no-wait) NO_WAIT=1 ;;
-        --auto-ports) AUTO_PORTS=1 ;;
-        --no-ports) NO_PORTS=1 ;;
-        --reset) RESET=1 ;;
-        --yes) RESET_YES=1 ;;
-        --allow-root) ALLOW_ROOT=1 ;;
-        --no-integrations) NO_INTEGRATIONS=1 ;;
-        --ask) ASK=1 ;;
-        --integrations-dir)
-            [ "$#" -ge 2 ] || die "--integrations-dir needs a folder path"
-            INTEGRATIONS_DIR_ARG="$2"; shift ;;
-        --image)
-            [ "$#" -ge 2 ] || die "--image needs a value ([KEY=]REF)"
-            IMAGE_ARGS+=("$2"); shift ;;
-        --image-tag)
-            [ "$#" -ge 2 ] || die "--image-tag needs a value"
-            IMAGE_TAG_ARG="$2"; shift ;;
-        --public-url)
-            [ "$#" -ge 2 ] || die "--public-url needs a value"
-            PUBLIC_URL_ARG="$2"; shift ;;
-        --bind)
-            [ "$#" -ge 2 ] || die "--bind needs an IP address"
-            BIND_ARG="$2"; shift ;;
-        --http-port)
-            [ "$#" -ge 2 ] || die "--http-port needs a value"
-            case "$2" in ''|*[!0-9]*) die "--http-port needs a numeric PORT (got: $2)" ;; esac
-            HTTP_PORT_ARG="$2"; shift ;;
-        *)
-            echo -e "${RED}Unknown parameter: $1 (try --help)${NC}" >&2
-            exit 1
-            ;;
-    esac
-    shift
-done
-
-# ── pre-flight ──────────────────────────────────────────────────────────────
-# No root, no sudo (the installer contract): the stack runs entirely
-# through Docker as an unprivileged user. --allow-root exists for CI and
-# disposable smoke containers only.
-if [ "$(id -u)" = "0" ] && [ -z "$ALLOW_ROOT" ]; then
-    echo -e "${RED}Refusing to run as root (the installer contract: no root, no sudo).${NC}" >&2
-    echo "  Re-run as your normal account (add it to the docker group if needed:" >&2
-    echo "  sudo usermod -aG docker <user>, then log in again)." >&2
-    echo "  CI/disposable containers only: --allow-root" >&2
-    exit 1
-fi
-[ -n "$ALLOW_ROOT" ] && echo -e "${YELLOW}--allow-root: continuing as root (CI/disposable use only).${NC}"
-
-if [ "${BASH_VERSINFO[0]:-0}" -lt 4 ]; then
-    echo "bash >= 4 is required (found ${BASH_VERSION:-unknown})." >&2
-    exit 1
-fi
-
-[ -f docker/docker-compose.standalone.yml ] \
-    || die "run this from the extracted bundle root (the directory holding docker/ and scripts/)"
-
-check_docker
-# The standalone stack relies on compose-spec features (service_completed_
-# successfully) — the v1 fallback lib-docker.sh tolerates elsewhere is not
-# enough here.
-[ "$DOCKER_COMPOSE_CMD" = "docker compose" ] \
-    || die "Docker Compose v2 ('docker compose') is required; legacy docker-compose v1 cannot run the standalone stack."
-
-INSTALL_DIR="$(pwd)"
-
-# ── product config (installer.json ships with the bundle) ───────────────────
-# Only installer.json's schema fields are read; everything
-# product-specific is derived, never hardcoded twice.
-HEALTH_PATH="$(json_field installer.json healthPath)"; [ -n "$HEALTH_PATH" ] || HEALTH_PATH="/health"
-# readyPath null = not shipped at this release (career adds /ready with its
-# plan 64 T1 conformance): print no Ready line and never probe it.
+# ── shared install core (plan 231) ───────────────────────────────────────────
+# lib-docker.sh sources lib-family.sh and owns ENV_FILE/COMPOSE_ENV_ARGS; the
+# generated scripts/lib-install.sh owns the phase order (flags → preflight →
+# config → host hints → pin → network → env → persist → env-only → reset →
+# port → verify → pull → start → wait → state → summary). Source it after
+# lib-docker and before any lock is taken, then supply the product config and
+# hooks below. Never edit the vendored core.
+ENV_FILE="${ENV_FILE:-.env}"
+# shellcheck disable=SC2034  # read by the sourced install core
+ENV_TEMPLATE="docker/.env.production.example"
+COMPOSE_FILE="${COMPOSE_FILE:-docker/docker-compose.standalone.yml}"
+PROJECT_FALLBACK="${PROJECT_FALLBACK:-career-assistant}"
+PRODUCT_KEY="$(json_field installer.json product)"
+[ -n "$PRODUCT_KEY" ] || PRODUCT_KEY="career"
+PRODUCT_TITLE="$(json_field installer.json title)"
+[ -n "$PRODUCT_TITLE" ] || PRODUCT_TITLE="Career Assistant"
+# Globals below are read by the sourced core, not by this file.
+# shellcheck disable=SC2034
+INSTALLER_JSON="installer.json"
+# shellcheck disable=SC2034
+MANIFEST_JSON="manifest.json"
+IMAGE_ENV="$(json_field installer.json imageEnv)"
+[ -n "$IMAGE_ENV" ] || IMAGE_ENV="CAREER_IMAGE"
+# shellcheck disable=SC2034
+IMAGE_KEYS=""
+HEALTH_PATH="$(json_field installer.json healthPath)"
+[ -n "$HEALTH_PATH" ] || HEALTH_PATH="/health"
 READY_PATH="$(json_field installer.json readyPath)"
-DOCS_URL="$(json_field installer.json docsUrl)"; [ -n "$DOCS_URL" ] || DOCS_URL="https://neuronection.com/docs/career"
-IMAGE_ENV="$(json_field installer.json imageEnv)"; [ -n "$IMAGE_ENV" ] || IMAGE_ENV="CAREER_IMAGE"
-IMAGE_KEYS="$(json_keys installer.json imageKeys)"
-if [ -z "$IMAGE_KEYS" ]; then
-    echo -e "${YELLOW}Could not read imageKeys from installer.json — accepting 'app' only.${NC}"
-    IMAGE_KEYS="app"
-fi
-DEFAULT_PORT="$(json_field installer.json defaultPort)"
-case "$DEFAULT_PORT" in ''|*[!0-9]*) DEFAULT_PORT=8092 ;; esac
-MIN_RAM_GB="$(json_field installer.json minRamGb)"
-case "$MIN_RAM_GB" in ''|*[!0-9]*) MIN_RAM_GB=4 ;; esac
-# The setup hint derives from setupMode (the schema's closed vocabulary).
+DOCS_URL="$(json_field installer.json docsUrl)"
+[ -n "$DOCS_URL" ] || DOCS_URL="https://neuronection.com/docs/career"
+# shellcheck disable=SC2034
 SETUP_MODE="$(json_field installer.json setupMode)"
-case "$SETUP_MODE" in
-    "first user = admin") SETUP_HINT="Open the URL and register — the first user becomes the admin." ;;
-    "setup token")        SETUP_HINT="Open the setup URL printed once by the installer." ;;
-    *)                    SETUP_HINT="Open the URL and complete the first-run setup." ;;
-esac
-MANIFEST_VERSION="$(json_field manifest.json version)"
+# Product flags parsed by install_flag_product (read by post_env).
+NO_INTEGRATIONS=0
+ASK=0
+INTEGRATIONS_DIR_ARG=""
+# shellcheck source=/dev/null
+source "$SCRIPT_DIR/lib-install.sh"
 
-# RAM/disk hints — never a hard fail (containers may not expose meminfo).
-if [ -r /proc/meminfo ]; then
-    MEM_MB="$(awk '/^MemTotal:/ {print int($2/1024); exit}' /proc/meminfo 2>/dev/null || true)"
-    if [ -n "$MEM_MB" ] && [ "$MEM_MB" -lt "$((MIN_RAM_GB * 1024))" ]; then
-        echo -e "${YELLOW}RAM hint: ${MIN_RAM_GB} GB is the family minimum; this host reports ${MEM_MB} MB.${NC}"
-    fi
-fi
-if command -v df >/dev/null 2>&1; then
-    AVAIL_MB="$(df -Pm . 2>/dev/null | awk 'NR==2 {print $4}' || true)"
-    if [ -n "$AVAIL_MB" ] && [ "$AVAIL_MB" -gt 0 ] && [ "$AVAIL_MB" -lt 5120 ]; then
-        echo -e "${YELLOW}Disk hint: ${AVAIL_MB} MB free — image pulls and uploads need headroom.${NC}"
-    fi
-fi
+# ── product helpers ──────────────────────────────────────────────────────────
 
-# ── image pin (pinned releases only — never latest) ─────────────────────────
-# The manifest's image slots for this product (installer.json imageKeys —
-# career declares exactly "app").
-manifest_primary_pin() {
-    local K REF
-    for K in $IMAGE_KEYS; do
-        REF="$(json_field manifest.json "images.$K")"
-        [ -n "$REF" ] && { printf '%s' "$REF"; return 0; }
-    done
-    printf ''
-}
-
-# The repository part of an image ref (strip @sha256:… or :tag) — derived
-# from the manifest/existing pin, never a second hardcoded constant.
-image_repo_hint() {
-    case "$1" in
-        *@sha256:*) printf '%s' "${1%%@*}" ;;
-        *:*)       printf '%s' "${1%%:*}" ;;
-        *)         printf '%s' "$1" ;;
-    esac
-}
-
-# $<IMAGE_ENV> from the shell (the contract's <P>_IMAGE override), set -u safe.
-env_image_ref() {
-    printf '%s' "${!1:-}"
-}
-
-MANIFEST_IMAGE="$(manifest_primary_pin)"
-IMAGE_PIN=""
-OPERATOR_TYPED=0
-# 1. --image [KEY=]REF — the bootstrap forwards one per manifest image, a
-#    bare REF last (user override wins). KEY must be one of imageKeys.
-for ARG in ${IMAGE_ARGS[@]+"${IMAGE_ARGS[@]}"}; do
-    KEY=""
-    REF="$ARG"
-    # Image refs never contain '=': a value that does is the bootstrap's
-    # KEY=REF pin-passing form (the hand-off form the one-liner uses).
-    case "$ARG" in
-        *=*) KEY="${ARG%%=*}"; REF="${ARG#*=}" ;;
-    esac
-    if [ -n "$KEY" ]; then
-        case " $IMAGE_KEYS " in
-            *" $KEY "*) ;;
-            *) die "unknown image key '$KEY' in --image '$ARG' — this product's imageKeys: ${IMAGE_KEYS}" ;;
-        esac
-    fi
-    IMAGE_PIN="$REF"
-    OPERATOR_TYPED=1
-done
-# 2. --image-tag X.Y.Z → <repo>:X.Y.Z, the repo derived from the manifest
-#    (or the existing pin) — installer.json carries no repo constant.
-if [ -z "$IMAGE_PIN" ] && [ -n "$IMAGE_TAG_ARG" ]; then
-    TAG="${IMAGE_TAG_ARG#v}"
-    case "$TAG" in
-        [0-9]*.[0-9]*.[0-9]*) ;;
-        *) die "--image-tag must look like X.Y.Z or vX.Y.Z (got: $IMAGE_TAG_ARG)" ;;
-    esac
-    REPO_SRC="$MANIFEST_IMAGE"
-    [ -z "$REPO_SRC" ] && REPO_SRC="$(env_value "$IMAGE_ENV" '')"
-    [ -n "$REPO_SRC" ] \
-        || die "--image-tag needs manifest.json (or an existing pin) to resolve the image repository — pass --image ${IMAGE_KEYS%% *}=<full ref> instead."
-    IMAGE_PIN="$(image_repo_hint "$REPO_SRC"):${TAG}"
-    OPERATOR_TYPED=1
-fi
-# 3. the contract's env override ($CAREER_IMAGE per envPrefix/imageEnv).
-if [ -z "$IMAGE_PIN" ] && [ -n "$(env_image_ref "$IMAGE_ENV")" ]; then
-    IMAGE_PIN="$(env_image_ref "$IMAGE_ENV")"
-    OPERATOR_TYPED=1
-fi
-# 4. the release manifest next to this bundle.
-[ -z "$IMAGE_PIN" ] && [ -n "$MANIFEST_IMAGE" ] && IMAGE_PIN="$MANIFEST_IMAGE"
-# 5. the pin already in docker/.env (re-run).
-[ -z "$IMAGE_PIN" ] && IMAGE_PIN="$(env_value "$IMAGE_ENV" '')"
-
-if [ -n "$IMAGE_PIN" ]; then
-    # Operator-typed mutable refs are refused here, before anything is
-    # written; manifest/env-file-sourced pins hit the same wall later,
-    # against the RENDERED compose model (exit 3 — a compose-config
-    # failure, before anything is pulled or started).
-    if [ "$OPERATOR_TYPED" -eq 1 ]; then
-        case "$IMAGE_PIN" in
-            *:latest|*:main)
-                die "Refusing the mutable pin '${IMAGE_PIN}' — latest/main float with the develop branch and can break the migrate step. The installer contract pins releases only; pass a release tag or a digest."
-                ;;
-        esac
-    fi
-else
-    if [ "$ENV_ONLY" -eq 1 ]; then
-        echo -e "${YELLOW}Warning: no image pin found — docker/.env will be written without one.${NC}"
-        echo "  Set it before starting: --image ${IMAGE_KEYS%% *}=<ref>, --image-tag X.Y.Z, or"
-        echo "  ${IMAGE_ENV}=<ref>, or place the release manifest.json next to this bundle and re-run."
-    else
-        echo -e "${RED}No image pin. This is a source-free bundle — there is nothing to build.${NC}" >&2
-        echo "  Pick one:" >&2
-        echo "    * recommended: place manifest.json (from the same GitHub release) next to" >&2
-        echo "      this bundle — the installer pins the exact image digest from it;" >&2
-        echo "    * or re-run with --image-tag X.Y.Z (a published release tag);" >&2
-        echo "    * or set ${IMAGE_ENV}=<registry image or digest ref> and re-run." >&2
-        echo "  In a full source checkout, scripts/run-docker.sh is the build path." >&2
-        exit 1
-    fi
-fi
-
-# Release-skew guard: a hand-passed --image-tag must agree with the bundle's
-# own manifest (the tree and the images must describe the same contract).
-if [ -n "$IMAGE_TAG_ARG" ] && [ -n "$MANIFEST_VERSION" ]; then
-    MV="${MANIFEST_VERSION#v}"
-    if [ "$MV" != "${IMAGE_TAG_ARG#v}" ]; then
-        die "--image-tag ${IMAGE_TAG_ARG} does not match this bundle's manifest (version ${MV}). Pin the matching release, or drop --image-tag and let the manifest pin it."
-    fi
-fi
-
-# ── host port ────────────────────────────────────────────────────────────────
-HTTP_PORT="${HTTP_PORT_ARG:-${CAREER_HTTP_PORT:-$(env_value HTTP_PORT '')}}"
-[ -n "$HTTP_PORT" ] || HTTP_PORT="$DEFAULT_PORT"
-case "$HTTP_PORT" in ''|*[!0-9]*) die "HTTP_PORT must be numeric (got: $HTTP_PORT)" ;; esac
-HEALTH_URL="http://127.0.0.1:${HTTP_PORT}${HEALTH_PATH}"
-
-# ── bind address (optional; default 0.0.0.0, loopback behind your proxy) ───
-HTTP_BIND="${BIND_ARG:-${CAREER_HTTP_BIND:-$(env_value HTTP_BIND '')}}"
-[ -n "$HTTP_BIND" ] || HTTP_BIND="0.0.0.0"
-[ "$HTTP_BIND" = "localhost" ] && HTTP_BIND="127.0.0.1"   # compose needs an IP literal
-case "$HTTP_BIND" in
-    *[!0-9.]*) die "--bind must be an IP address like 127.0.0.1 (got: $HTTP_BIND)" ;;
-esac
-IFS='.' read -r B1 B2 B3 B4 <<BIND_EOF
-$HTTP_BIND
-BIND_EOF
-for B in "$B1" "$B2" "$B3" "$B4"; do
-    case "$B" in ''|*[!0-9]*) die "--bind must be an IPv4 address like 127.0.0.1 (got: $HTTP_BIND)" ;; esac
-    [ "$B" -le 255 ] || die "--bind octet out of range in ${HTTP_BIND}"
-done
-
-# ── docker/.env (never overwrite an existing one) ────────────────────────────
-gen_secret() { # [BYTES] → urlsafe random token (32 bytes default)
+# [BYTES] → urlsafe random token (32 bytes default).
+gen_secret() {
     local BYTES="${1:-32}"
     if command -v python3 &>/dev/null; then
         python3 -c 'import secrets, sys; print(secrets.token_urlsafe(int(sys.argv[1])))' "$BYTES"
@@ -359,7 +151,8 @@ configure_integrations() { # PATH | off
         # The compose args were built when the lib was sourced; drop the
         # override we just removed so this run does not pass a missing -f.
         # shellcheck disable=SC2034  # consumed by lib-docker.sh run_compose
-        COMPOSE_ENV_ARGS=(--env-file docker/.env -f "${COMPOSE_FILE}")
+        COMPOSE_ENV_ARGS=(--env-file "$ENV_FILE" -f "${COMPOSE_FILE}")
+        if [ -f docker/docker-compose.override.yml ]; then COMPOSE_ENV_ARGS+=(-f docker/docker-compose.override.yml); fi
         return 0
     fi
     case "$choice" in
@@ -398,20 +191,49 @@ YAML
     # Add the just-written override to this run's compose args (the lib built
     # the array before the file existed).
     # shellcheck disable=SC2034  # consumed by lib-docker.sh run_compose
-    COMPOSE_ENV_ARGS=(--env-file docker/.env -f "${COMPOSE_FILE}" -f "${INTEGRATIONS_OVERRIDE}")
+    COMPOSE_ENV_ARGS=(--env-file "$ENV_FILE" -f "${COMPOSE_FILE}" -f "${INTEGRATIONS_OVERRIDE}")
+    if [ -f docker/docker-compose.override.yml ]; then COMPOSE_ENV_ARGS+=(-f docker/docker-compose.override.yml); fi
     echo -e "${GREEN}Extension bundles will be importable from ${path} (read-only at ${INTEGRATIONS_MOUNT}).${NC}"
     echo "  Next: Settings → Tools → Connectors → Extension sources → Install from folder."
 }
 
-ENV_WAS_FRESH=0
-if [ -f "$ENV_FILE" ]; then
-    echo -e "${GREEN}${ENV_FILE} already exists — leaving it untouched (secrets, pin and port are kept).${NC}"
-else
-    [ -f docker/.env.production.example ] \
-        || die "docker/.env.production.example is missing — this is not a complete bundle."
-    echo -e "${GREEN}No ${ENV_FILE} found — creating one from the example and generating fresh secrets.${NC}"
-    ( umask 077; cp docker/.env.production.example "$ENV_FILE" )
-    chmod 600 "$ENV_FILE"
+# ── product hooks (the shared core fails closed when one is missing) ─────────
+
+# Product-only flags: the operator feeder (ADR-0071). Set INSTALL_FLAG_SHIFT to
+# the number of arguments consumed (the core advances by it).
+# shellcheck disable=SC2034  # INSTALL_FLAG_SHIFT is read by the sourced core
+install_flag_product() {
+    case "$1" in
+        --no-integrations) NO_INTEGRATIONS=1; INSTALL_FLAG_SHIFT=1 ;;
+        --ask)             ASK=1; INSTALL_FLAG_SHIFT=1 ;;
+        --integrations-dir)
+            [ -n "${2:-}" ] || die "--integrations-dir needs a folder path"
+            INTEGRATIONS_DIR_ARG="$2"; INSTALL_FLAG_SHIFT=2 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Name the optional network overrides and re-apply career's config fallbacks
+# before the core validates HEALTH_PATH/IMAGE_ENV.
+config_extra() {
+    # shellcheck disable=SC2034  # read by the sourced install core
+    HTTP_PORT_ENV="CAREER_HTTP_PORT"
+    # shellcheck disable=SC2034
+    HTTP_BIND_ENV="CAREER_HTTP_BIND"
+    # shellcheck disable=SC2034
+    PUBLIC_URL_ENV="CAREER_PUBLIC_URL"
+    [ -n "${HEALTH_PATH:-}" ] || HEALTH_PATH="/health"
+    [ -n "${IMAGE_ENV:-}" ] || IMAGE_ENV="CAREER_IMAGE"
+    [ -n "${DOCS_URL:-}" ] || DOCS_URL="https://neuronection.com/docs/career"
+    return 0
+}
+
+preflight_extra() { :; }
+
+# The career key family: three independent per-instance secrets plus the
+# distinct owner/app DB passwords (ADR-0064 credential split).
+generate_secrets() {
+    local OWNER_PW APP_PW
     set_env_value CAREER_SESSION_KEY "$(gen_secret 32)"
     set_env_value CAREER_REFRESH_KEY "$(gen_secret 32)"
     set_env_value CAREER_DATA_KEY "$(gen_fernet_key)"
@@ -422,105 +244,87 @@ else
     set_env_value CAREER_DB_OWNER_PASSWORD "$OWNER_PW"
     set_env_value CAREER_DB_PASSWORD "$APP_PW"
     echo -e "${GREEN}Generated fresh per-instance secrets (values not printed).${NC}"
-    ENV_WAS_FRESH=1
-fi
+}
 
-# Persist the resolved pin and port only when they change (a re-run of the
-# same release must be a byte-for-byte no-op on docker/.env).
-if [ -n "$IMAGE_PIN" ] && [ "$IMAGE_PIN" != "$(env_value "$IMAGE_ENV" '')" ]; then
-    set_env_value "$IMAGE_ENV" "$IMAGE_PIN"
-    echo -e "${GREEN}Pinned ${IMAGE_ENV}=${IMAGE_PIN} (saved in ${ENV_FILE}).${NC}"
-fi
-# Update-path guard: an install made before the 8092 default must not
-# silently move ports on a re-run. If the env file predates persisted
-# ports (no HTTP_PORT in it) and nothing was passed explicitly, keep the
-# historical 80 and say so loudly.
-if [ "$ENV_WAS_FRESH" -eq 0 ] && [ -z "$HTTP_PORT_ARG" ] && [ -z "${CAREER_HTTP_PORT:-}" ] \
-   && [ -z "$(env_value HTTP_PORT '')" ] && [ "$HTTP_PORT" != "80" ]; then
-    echo -e "${YELLOW}This install predates persisted ports: keeping HTTP_PORT=80 (the old default) — set --http-port 8092 to move it.${NC}"
-    HTTP_PORT=80
-fi
-if [ "$HTTP_PORT" != "$(env_value HTTP_PORT '')" ]; then
-    set_env_value HTTP_PORT "$HTTP_PORT"
-    echo -e "${GREEN}Set HTTP_PORT=${HTTP_PORT} (saved in ${ENV_FILE}).${NC}"
-fi
-# Persist the bind only when explicitly chosen (flag or env): a re-run
-# with no input must stay a byte-for-byte no-op on docker/.env.
-if [ -n "$BIND_ARG" ] || [ -n "${CAREER_HTTP_BIND:-}" ]; then
-    if [ "$HTTP_BIND" != "$(env_value HTTP_BIND '')" ]; then
-        set_env_value HTTP_BIND "$HTTP_BIND"
-        echo -e "${GREEN}Set HTTP_BIND=${HTTP_BIND} (saved in ${ENV_FILE}).${NC}"
-    fi
-fi
-# Explicit public URL: persist CAREER_PUBLIC_URL (drives Secure cookies,
-# CORS and OAuth redirects; http:// keeps LAN logins working).
-if [ -n "$PUBLIC_URL_ARG" ]; then
-    case "$PUBLIC_URL_ARG" in
-        *://*) PUBLIC_URL_ARG="${PUBLIC_URL_ARG%/}" ;;
-        *)      PUBLIC_URL_ARG="http://${PUBLIC_URL_ARG%/}" ;;
-    esac
-    if [ "$PUBLIC_URL_ARG" != "$(env_value CAREER_PUBLIC_URL '')" ]; then
-        set_env_value CAREER_PUBLIC_URL "$PUBLIC_URL_ARG"
-        echo -e "${GREEN}Set CAREER_PUBLIC_URL=${PUBLIC_URL_ARG} (saved in ${ENV_FILE}).${NC}"
-    fi
-fi
-# Operator feeder (ADR-0071): a flag always wins; a first install may ask once
-# (default No); a re-run keeps its recorded choice. --yes suppresses the
-# prompt, --ask forces it (the selftest seam).
-if [ "$NO_INTEGRATIONS" -eq 0 ] && [ -z "$INTEGRATIONS_DIR_ARG" ] \
-   && [ ! -f "$INTEGRATIONS_OVERRIDE" ] && [ "$ENV_WAS_FRESH" = "1" ]; then
-    if [ "$ASK" -eq 1 ] || { [ -t 0 ] && [ "$RESET_YES" -eq 0 ] && [ "$ENV_ONLY" -eq 0 ]; }; then
-        INTEGRATIONS_DEFAULT="${INSTALL_DIR}/integrations"
-        echo
-        echo -e "${GREEN}Extension bundles can be imported from a folder mounted into the container.${NC}"
-        echo "  It is mounted read-only; you vouch for the bundles you put there."
-        if read -r -p "Mount a folder for extension bundles? [y/N] " REPLY; then
-            case "$REPLY" in
-                [yY]|[yY][eE][sS])
-                    read -r -p "Host folder [${INTEGRATIONS_DEFAULT}]: " INTEGRATIONS_REPLY || INTEGRATIONS_REPLY=""
-                    configure_integrations "${INTEGRATIONS_REPLY:-$INTEGRATIONS_DEFAULT}"
-                    ;;
-                *) configure_integrations off ;;
-            esac
-        else
-            configure_integrations off  # EOF counts as No
+# Operator feeder: a flag always wins; a first install may ask once (default
+# No); a re-run keeps its recorded choice. --yes suppresses the prompt, --ask
+# forces it (the selftest seam).
+post_env() {
+    if [ "$NO_INTEGRATIONS" -eq 0 ] && [ -z "$INTEGRATIONS_DIR_ARG" ] \
+       && [ ! -f "$INTEGRATIONS_OVERRIDE" ] && [ "$ENV_WAS_FRESH" = "1" ]; then
+        if [ "$ASK" -eq 1 ] || { [ -t 0 ] && [ "$RESET_YES" -eq 0 ] && [ "$ENV_ONLY" -eq 0 ]; }; then
+            INTEGRATIONS_DEFAULT="${INSTALL_DIR}/integrations"
+            echo
+            echo -e "${GREEN}Extension bundles can be imported from a folder mounted into the container.${NC}"
+            echo "  It is mounted read-only; you vouch for the bundles you put there."
+            if read -r -p "Mount a folder for extension bundles? [y/N] " REPLY; then
+                case "$REPLY" in
+                    [yY]|[yY][eE][sS])
+                        read -r -p "Host folder [${INTEGRATIONS_DEFAULT}]: " INTEGRATIONS_REPLY || INTEGRATIONS_REPLY=""
+                        configure_integrations "${INTEGRATIONS_REPLY:-$INTEGRATIONS_DEFAULT}"
+                        ;;
+                    *) configure_integrations off ;;
+                esac
+            else
+                configure_integrations off  # EOF counts as No
+            fi
         fi
     fi
-fi
-if [ -n "$INTEGRATIONS_DIR_ARG" ]; then
-    configure_integrations "$INTEGRATIONS_DIR_ARG"
-elif [ "$NO_INTEGRATIONS" -eq 1 ]; then
-    configure_integrations off
-fi
-
-# The port may have moved in the pre-flight below; keep the health URL honest.
-HEALTH_URL="http://127.0.0.1:$(env_value HTTP_PORT "$HTTP_PORT")${HEALTH_PATH}"
-HTTP_PORT="$(env_value HTTP_PORT "$HTTP_PORT")"
-
-# A fresh .env cannot log into a database volume left by a previous install
-# (postgres only applies POSTGRES_PASSWORD on first init) — say so before
-# the migrate job fails with a confusing auth error. Warning only: the
-# deliberate reset path is --reset.
-if [ "$ENV_WAS_FRESH" = "1" ]; then
-    PG_VOL="$(resolve_compose_project)_db_data"
-    if docker volume inspect "$PG_VOL" >/dev/null 2>&1; then
-        echo -e "${YELLOW}Warning: a previous install's database volume exists (${PG_VOL}).${NC}"
-        echo "  The freshly generated credentials will not match it. Either restore your" >&2
-        echo "  previous ${ENV_FILE}, or wipe it deliberately: bash scripts/install.sh --reset --yes" >&2
+    if [ -n "$INTEGRATIONS_DIR_ARG" ]; then
+        configure_integrations "$INTEGRATIONS_DIR_ARG"
+    elif [ "$NO_INTEGRATIONS" -eq 1 ]; then
+        configure_integrations off
     fi
-fi
+}
 
-# ── --env-only: stop after the environment is ready ─────────────────────────
-if [ "$ENV_ONLY" -eq 1 ]; then
-    echo
-    echo -e "${GREEN}Done — ${ENV_FILE} is ready. Start the stack with:${NC}"
-    echo "  bash scripts/install.sh"
-    echo "  (then: ${HEALTH_URL})"
-    exit 0
-fi
+pin_env_var() { printf '%s' "$IMAGE_ENV"; }
+pin_export() { export "$IMAGE_ENV=$IMAGE_PIN"; }
+persist_pins() { set_env_value "$IMAGE_ENV" "$IMAGE_PIN"; }
 
-# ── --reset: deliberate, destructive, confirmed ─────────────────────────────
-if [ "$RESET" -eq 1 ]; then
+# The rendered compose model must agree with the pin for both app services.
+assert_services() { printf 'app migrate'; }
+pull_images() { run_compose pull; }
+
+# One-time ADR-0022 DB/role rename (career_* → neuronection_*), before the
+# stack boots against the new names. No-op on fresh installs and re-runs.
+pre_start() { migrate_legacy_db_names; }
+
+start_stack() { run_compose up -d; }
+
+# nginx resolves `app` once at startup. A recreated app gets a new container
+# IP and the old nginx keeps the stale one (502 on /health). Recreate nginx
+# after the stack is up when the compose model ships one; a model without
+# nginx skips this and never fails the install.
+post_start() {
+    if run_compose config --services 2>/dev/null | grep -qx nginx; then
+        if ! run_compose up -d --force-recreate nginx >/dev/null; then
+            echo -e "${RED}could not recreate nginx after the app restart.${NC}" >&2
+            report_failure start
+            exit 3
+        fi
+    fi
+}
+wait_backend() { wait_for_backend_healthy; }
+
+# readyPath is null at this release (no /ready), so the core skips this; keep a
+# real probe for the release that ships one.
+wait_ready() {
+    local interval="${READY_WAIT_INTERVAL:-2}" attempts="${READY_WAIT_ATTEMPTS:-60}"
+    local url="http://127.0.0.1:${HTTP_PORT}${READY_PATH}"
+    local _
+    for _ in $(seq 1 "$attempts"); do
+        curl -fsS "$url" >/dev/null 2>&1 && return 0
+        sleep "$interval"
+    done
+    echo -e "${RED}The ready endpoint did not answer within $((attempts * interval))s: ${url}${NC}" >&2
+    return 1
+}
+
+report_failure() { report_compose_failure; }
+
+# --reset: deliberate, destructive, confirmed. Owns the career volume names.
+reset_stack() {
+    local PROJECT DB_VOL UPLOADS_VOL VOL REPLY
     PROJECT="$(resolve_compose_project)"
     DB_VOL="${PROJECT}_db_data"
     UPLOADS_VOL="${PROJECT}_uploads_data"
@@ -546,127 +350,38 @@ if [ "$RESET" -eq 1 ]; then
         fi
     done
     echo -e "${GREEN}Data reset complete — the stack will start from empty storage.${NC}"
-fi
-
-# ── port pre-flight (D10: before anything is pulled or started) ─────────────
-if [ "$NO_PORTS" -eq 0 ]; then
-    if [ "$AUTO_PORTS" -eq 1 ]; then
-        check_published_ports --auto
-    else
-        check_published_ports
-    fi
-    # --auto-ports may have moved the port in docker/.env.
-    HEALTH_URL="http://127.0.0.1:$(env_value HTTP_PORT "$HTTP_PORT")${HEALTH_PATH}"
-    HTTP_PORT="$(env_value HTTP_PORT "$HTTP_PORT")"
-fi
-
-# ── image verification (the installer asserts the resolved image) ───────────
-# The rendered compose model is the single wall for manifest/env-file-sourced
-# pins: rendered image(s) must match the release pin and must never be a
-# mutable ref. Exit 3 (compose config failure); operator-typed mutable refs
-# were already refused at pin resolution, so this catches manifest drift,
-# stale .env pins and tampered manifests.
-assert_rendered_image() {
-    command -v python3 &>/dev/null || {
-        echo -e "${YELLOW}Skipping the image assert (python3 unavailable).${NC}"
-        return 0
-    }
-    [ -n "$IMAGE_PIN" ] || return 0
-    local RENDERED IMG
-    RENDERED="$(run_compose config --format json 2>/dev/null | python3 -c '
-import json, sys
-try:
-    model = json.load(sys.stdin)
-except Exception:
-    sys.exit(1)
-for name in ("app", "migrate"):
-    svc = (model.get("services") or {}).get(name) or {}
-    print(svc.get("image") or "")
-' 2>/dev/null || true)"
-    [ -n "$RENDERED" ] || { echo -e "${YELLOW}Skipping the image assert (compose model not renderable).${NC}"; return 0; }
-    while IFS= read -r IMG; do
-        [ -n "$IMG" ] || continue
-        case "$IMG" in
-            *:latest|*:main)
-                echo -e "${RED}Mutable image ref refused: compose resolved '${IMG}' — latest/main never reach rendered Compose (the installer contract pins releases only).${NC}" >&2
-                echo "  Fix the ${IMAGE_ENV} pin in ${ENV_FILE} (or manifest.json) to a release digest/tag and re-run." >&2
-                exit 3
-                ;;
-        esac
-        if [ "$IMG" != "$IMAGE_PIN" ]; then
-            echo -e "${RED}Image verification failed: compose resolved '${IMG}' but the release pin (manifest.json / ${IMAGE_ENV}) is '${IMAGE_PIN}'.${NC}" >&2
-            echo "  ${ENV_FILE} and docker/docker-compose.standalone.yml disagree about the image." >&2
-            exit 3
-        fi
-    done <<< "$RENDERED"
-    echo -e "${GREEN}Image pin verified: ${IMAGE_PIN}${NC}"
 }
-assert_rendered_image
 
-# ── pull ─────────────────────────────────────────────────────────────────────
-if [ "$NO_PULL" -eq 0 ]; then
-    echo -e "${GREEN}Pulling the pinned images...${NC}"
-    if ! run_compose pull; then
-        echo -e "${RED}Image pull failed (offline host? registry auth?).${NC}" >&2
-        echo "  Re-run with --no-pull to reuse local images, or fix the network/credentials." >&2
-        exit 2
+# The bundle/next-step text (the core prints the header, image, URL and docs).
+summary_lines() {
+    if [ -f "$INTEGRATIONS_OVERRIDE" ]; then
+        echo "  Bundles:  mounted folder at ${INTEGRATIONS_MOUNT} (Settings → Tools → Install from folder)"
+    else
+        echo "  Bundles:  off (enable later: bash scripts/install.sh --integrations-dir /path)"
     fi
-elif ! docker image inspect "$IMAGE_PIN" >/dev/null 2>&1; then
-    echo -e "${YELLOW}--no-pull: ${IMAGE_PIN} is not present locally — 'up' cannot fall back to building (a bundle has no source). Drop --no-pull to pull it first.${NC}"
-fi
+    echo
+    echo -e "${YELLOW}Next steps:${NC}"
+    echo "  * Backups: bash scripts/backup.sh (set BACKUP_REMOTE in ${ENV_FILE} for off-host copies — T1)"
+    echo "  * Updates: curl -fsSL https://neuronection.com/install/career.sh | bash -s -- --dir ${INSTALL_DIR}"
+    echo "             (asks before upgrading; --upgrade for automation; low-level: scripts/update.sh)"
+    echo "  * Rollback: the previous pin is kept by update.sh; data restores via scripts/restore.sh"
+}
 
-# ── start ────────────────────────────────────────────────────────────────────
-# One-time ADR-0022 DB/role rename (career_* → neuronection_*), before the
-# stack boots against the new names. No-op on fresh installs.
-migrate_legacy_db_names
-
-echo -e "${GREEN}Starting the standalone stack...${NC}"
-if ! run_compose up -d; then
-    echo -e "${RED}docker compose up -d failed (exit above).${NC}" >&2
-    report_compose_failure
-    exit 3
-fi
-
-# ── health wait ──────────────────────────────────────────────────────────────
-if [ "$NO_WAIT" -eq 0 ]; then
-    wait_for_backend_healthy || exit 3
-fi
-
-# ── summary (URL, setup, backup, update, rollback) ───────────────────────────
-SHORT_PIN="${IMAGE_PIN}"
-if [ -n "$IMAGE_PIN" ]; then
-    case "$IMAGE_PIN" in
-        *@sha256:*) SHORT_PIN="${IMAGE_PIN%%@*}@${IMAGE_PIN##*@sha256:}" ;;
-    esac
-fi
-HOST_HINT="$(hostname 2>/dev/null || echo localhost)"
-
-echo
-echo -e "${GREEN}======================================================${NC}"
-echo -e "${GREEN}   Career Assistant is running!${NC}"
-echo -e "${GREEN}======================================================${NC}"
-echo "  Install:  ${INSTALL_DIR}"
-[ -n "$MANIFEST_VERSION" ] && echo "  Version:  ${MANIFEST_VERSION}"
-echo "  Image:    ${SHORT_PIN:-unpinned}"
-PUBLIC_URL="$(env_value CAREER_PUBLIC_URL '')"
-if [ -n "$PUBLIC_URL" ]; then
-    echo "  URL:      ${PUBLIC_URL}   (CAREER_PUBLIC_URL — the address cookies/CORS accept)"
-else
-    echo "  URL:      http://${HOST_HINT}:${HTTP_PORT}   (or http://<your-host>:${HTTP_PORT})"
-fi
-echo "  Bind:     ${HTTP_BIND}:${HTTP_PORT} → container :80"
-echo "  Health:   ${HEALTH_URL}"
-if [ -f "$INTEGRATIONS_OVERRIDE" ]; then
-    echo "  Bundles:  mounted folder at ${INTEGRATIONS_MOUNT} (Settings → Tools → Install from folder)"
-else
-    echo "  Bundles:  off (enable later: bash scripts/install.sh --integrations-dir /path)"
-fi
-# readyPath null = /ready not shipped at this release — no line, no probe.
-[ -n "$READY_PATH" ] && echo "  Ready:    http://127.0.0.1:${HTTP_PORT}${READY_PATH}"
-echo "  Setup:    ${SETUP_HINT}"
-echo "  Docs:     ${DOCS_URL}"
-echo
-echo -e "${YELLOW}Next steps:${NC}"
-echo "  * Backups: bash scripts/backup.sh (set BACKUP_REMOTE in ${ENV_FILE} for off-host copies — T1)"
-echo "  * Updates: extract the new release bundle over ${INSTALL_DIR}, then bash scripts/update.sh"
-echo "  * Rollback: the previous pin is kept by update.sh; data restores via scripts/restore.sh"
+# ── install (the shared core owns the phase order) ───────────────────────────
+install_parse_flags "$@"
+install_preflight
+install_load_config
+install_host_hints
+install_resolve_pin
+install_resolve_network
+install_ensure_env
+install_persist_runtime
+install_env_only_exit
+install_reset
+install_port_preflight
+install_verify_images
+install_pull
+install_start
+install_wait_ready
+install_write_state
+install_summary

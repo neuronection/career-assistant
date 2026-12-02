@@ -8,7 +8,7 @@
 # The overlay turns the base stack's "empty defaults keep local" pass-through
 # into hard interpolation guards: a cloud deployment cannot start with an
 # unset profile or backend. Provider values (CAREER_S3_*,
-# CAREER_AZURE_STORAGE_*) stay in docker/.env; the app's boot validator
+# CAREER_AZURE_STORAGE_*) stay in .env; the app's boot validator
 # rejects a missing bucket/container, credential pair, non-TLS endpoint or
 # SSE=none before serving traffic.
 #

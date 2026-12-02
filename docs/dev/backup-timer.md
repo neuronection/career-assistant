@@ -11,9 +11,12 @@ Description=Career Assistant off-host backup
 [Service]
 Type=oneshot
 WorkingDirectory=/srv/career-assistant
-EnvironmentFile=/srv/career-assistant/docker/.env
+EnvironmentFile=/srv/career-assistant/.env
 ExecStart=/srv/career-assistant/scripts/backup.sh
 ```
+
+An older install may keep its live env at `docker/.env` until the next
+`--upgrade`; point the unit at `.env` after that migration.
 
 ```ini
 # /etc/systemd/system/career-backup.timer

@@ -18,6 +18,19 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Added
 
+- **Restore places the archived env, and upgrades share one lock.** `restore.sh --with-env` writes `docker/.env.restored` (mode 600, key-level diff, never over the live file) and decrypts `.age` archives. One `<install>.installer.lock` now serialises install/update/backup/restore. Releases attach to a draft and publish only after the N-1 smoke; `latest` never moves backwards.
+
+- **Upgrades swap a staged tree and keep a rollback.** The bundle extracts into
+  `<install>.new`, carries over `.env`, the compose override, certificates and
+  backups, swaps only after verification, and keeps the previous tree at
+  `<install>.old` (`--rollback`). Install state and new snapshots use XDG paths
+  (`~/.local/state/...` and `~/.local/share/...`).
+
+- **Upgrades persist the image pin only after the new stack is healthy.** A failed pull,
+  compose start or health check leaves `docker/.env` on the previous pin and prints the
+  rollback. TLS/customisation now goes in `docker/docker-compose.override.yml` (copy the
+  shipped `docker-compose.override.example.yml`), which upgrades never replace.
+
 - **Updating a self-hosted instance is the same command.** Re-running the
   install one-liner now shows the installed and latest releases, offers the
   upgrade (default No), backs up first, and keeps the previous image pin for
@@ -25,6 +38,12 @@ All notable changes to **Career Assistant** are documented here.
   prints the command instead of prompting, and re-running an up-to-date
   install still just repairs it. The sidebar update badge now explains how to
   update and offers the command to copy.
+
+- **The pre-upgrade snapshot includes the environment file.** `docker/.env`
+  (mode 600) is archived with the database and uploads, so a rollback keeps the
+  data keys and the DB password. It is local and unencrypted by default; set
+  `BACKUP_AGE_RECIPIENT` to encrypt it, and note that an off-host destination
+  requires encryption.
 
 - **One language switcher in the header and settings, plus first-visit
   detection.** The header and Account → Appearance now use the shared family

@@ -158,8 +158,8 @@ dc_start_dev_db() {
   fi
   dc_step "starting dev DB (postgres :$DB_PORT, redis :6380)"
   # --env-file: compose interpolates ${POSTGRES_*} from the *project*
-  # directory's .env — i.e. docker/.env, the production stack's env file
-  # (docs/deploy.md) — and would initialize a fresh dev volume with the
+  # directory's .env — root .env is the live env (legacy docker/.env is the
+  # migration fallback) — and would initialize a fresh dev volume with the
   # prod password while run-dev.sh connects with the root .env's. Pin the
   # interpolation to the dev env file; shell exports (worktree.sh) still
   # win over it.

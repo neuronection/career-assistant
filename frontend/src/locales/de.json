@@ -23,7 +23,7 @@
     "availableSuffix": "verfügbar",
     "title": "Update verfügbar",
     "howToUpdate": "So aktualisieren",
-    "runOnServer": "Führen Sie dies auf dem Server aus, auf dem Career Assistant läuft – vor dem Upgrade wird gefragt und zuerst ein Backup erstellt.",
+    "runOnServer": "Wenn Sie mit dem Ein-Zeilen-Installer installiert haben, führen Sie dies auf dem Server aus, auf dem Career Assistant läuft – vor dem Upgrade wird gefragt und zuerst ein Backup erstellt.",
     "copyCommand": "Update-Befehl kopieren",
     "copied": "Kopiert"
   },

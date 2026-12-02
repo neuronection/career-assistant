@@ -3687,7 +3687,7 @@
     "availableSuffix": "disponible",
     "title": "Mise à jour disponible",
     "howToUpdate": "Comment mettre à jour",
-    "runOnServer": "Exécutez cette commande sur le serveur qui héberge Career Assistant : elle demande avant de mettre à jour et sauvegarde d'abord.",
+    "runOnServer": "Si vous avez installé avec la commande en une ligne, exécutez-la sur le serveur qui héberge Career Assistant : elle demande avant de mettre à jour et sauvegarde d'abord.",
     "copyCommand": "Copier la commande de mise à jour",
     "copied": "Copié"
   },

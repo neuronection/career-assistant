@@ -13,7 +13,12 @@ RED='\033[0;31m'
 NC='\033[0m'
 
 COMPOSE_FILE="docker/docker-compose.standalone.yml"
-COMPOSE_ENV_ARGS=(--env-file docker/.env -f "${COMPOSE_FILE}")
+COMPOSE_ENV_ARGS=(--env-file .env -f "${COMPOSE_FILE}")
+# TLS/customisation seam: a local override is merged when present; the bundle
+# never ships it, so upgrades cannot overwrite it.
+OVERRIDE_FILE="docker/docker-compose.override.yml"
+[ -f "$OVERRIDE_FILE" ] || OVERRIDE_FILE="docker/docker-compose.override.yaml"
+if [ -f "$OVERRIDE_FILE" ]; then COMPOSE_ENV_ARGS+=(-f "$OVERRIDE_FILE"); fi
 # Operator feeder (ADR-0071): the installer writes this override; every
 # compose caller that sources this lib must pass it or the mount disappears.
 if [ -f docker/docker-compose.integrations.yml ]; then
@@ -21,153 +26,37 @@ if [ -f docker/docker-compose.integrations.yml ]; then
 fi
 HEALTH_URL="http://127.0.0.1:${HTTP_PORT:-80}/health"
 
-die() {
-    echo -e "${RED}Error: $1${NC}" >&2
-    exit 1
-}
-
 check_cwd() {
     if [ ! -d "backend" ] || [ ! -d "frontend" ]; then
         die "Please run this script from the Career Assistant root directory"
     fi
 }
 
-check_docker() {
-    if ! command -v docker &> /dev/null; then
-        die "Docker is not installed. Please install Docker first."
-    fi
-    if ! docker info &> /dev/null; then
-        die "Docker daemon is not running. Please start Docker first."
-    fi
-    DOCKER_COMPOSE_CMD="docker compose"
-    if ! docker compose version &> /dev/null; then
-        if command -v docker-compose &> /dev/null; then
-            DOCKER_COMPOSE_CMD="docker-compose"
-        else
-            die "Docker Compose is not installed (neither 'docker compose' nor 'docker-compose' is available)."
-        fi
-    fi
-}
-
 require_env() {
-    if [ ! -f "docker/.env" ]; then
-        die "docker/.env not found. Run: cp docker/.env.production.example docker/.env && edit secrets"
+    # Root .env is canonical; docker/.env is the legacy migration location
+    # kept for developer scripts on a pre-migration tree.
+    if [ -f ".env" ] || [ -f "docker/.env" ]; then
+        return 0
     fi
+    die "no .env found. Run: cp docker/.env.production.example .env && edit secrets"
 }
 
-# ── docker/.env helpers (shared installer/updater helpers) ───────────────────
-# Used by the bundle installer/updater (scripts/install.sh, update.sh); the
-# developer scripts keep using require_env above. Written to survive
-# `set -euo pipefail` in the sourcing script.
+# ── env-file helpers (shared installer/updater helpers) ──────────────────────
+# Root .env is the family convention (contract v2); docker/.env is the legacy
+# migration-only location. Used by the bundle installer/updater
+# (scripts/install.sh, update.sh); the developer scripts keep using require_env
+# above. Written to survive `set -euo pipefail` in the sourcing script.
 
-ENV_FILE="docker/.env"
+ENV_FILE=".env"
+LEGACY_ENV_FILE="docker/.env"
+PROJECT_FALLBACK="career-assistant"
 
-# Read one KEY from docker/.env (last occurrence wins, compose's own rule).
-# Usage: env_value KEY [default]
-env_value() {
-    local VALUE
-    VALUE="$(grep -E "^$1=" "$ENV_FILE" 2>/dev/null | tail -n1 | cut -d= -f2- || true)"
-    printf '%s' "${VALUE:-$2}"
-}
-
-# Persist KEY=VALUE in docker/.env without disturbing anything else. Replaces
-# every uncommented occurrence (a duplicate cannot shadow the new value),
-# appends when absent, writes through a temp file so a failure cannot
-# truncate docker/.env. The caller is responsible for never clobbering a
-# KEY the operator set by hand — the installer only writes pins/ports and
-# freshly generated secrets.
-# Usage: set_env_value KEY VALUE
-set_env_value() {
-    local KEY="$1" VALUE="$2" TMP
-    [ -f "$ENV_FILE" ] || die "set_env_value: $ENV_FILE not found in $(pwd)"
-    TMP="$(mktemp)"
-    awk -v k="$KEY" -v v="$VALUE" '
-        index($0, k "=") == 1 { print k "=" v; next }
-        { print }
-    ' "$ENV_FILE" > "$TMP" || { rm -f "$TMP"; die "Could not update ${KEY} in ${ENV_FILE}"; }
-    if ! grep -qE "^${KEY}=" "$TMP"; then
-        printf '%s=%s\n' "$KEY" "$VALUE" >> "$TMP"
-    fi
-    cat "$TMP" > "$ENV_FILE"
-    rm -f "$TMP"
-}
-
-# One scalar field from a JSON file, dotted-path form ("images.app").
-# Strings and numbers (the schema's healthPath/setupMode/defaultPort…);
-# booleans and null read as empty. python3 when available, sed fallback for
-# flat fields, empty when the file or key is missing — callers carry their
-# own defaults. Used for the release manifest (./manifest.json) and the
-# product config (./installer.json) that ship with the source-free bundle.
-# Usage: json_field FILE KEY[.KEY…]
-json_field() {
-    local FILE="$1" KEYPATH="$2" OUT=""
-    [ -f "$FILE" ] || { printf ''; return 0; }
-    if command -v python3 &>/dev/null; then
-        OUT="$(python3 -c '
-import json, sys
-try:
-    node = json.load(open(sys.argv[1]))
-except Exception:
-    sys.exit(0)
-for part in sys.argv[2].split("."):
-    node = node.get(part) if isinstance(node, dict) else None
-    if node is None:
-        sys.exit(0)
-if isinstance(node, (str, int, float)) and not isinstance(node, bool):
-    print(node)
-' "$FILE" "$KEYPATH" 2>/dev/null || true)"
-    fi
-    if [ -z "$OUT" ]; then
-        OUT="$(sed -n "s/.*\"${KEYPATH##*.}\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$FILE" 2>/dev/null | head -n1)"
-    fi
-    if [ -z "$OUT" ]; then
-        # numeric scalar fallback (defaultPort, minRamGb…)
-        OUT="$(sed -n "s/.*\"${KEYPATH##*.}\"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p" "$FILE" 2>/dev/null | head -n1)"
-    fi
-    printf '%s' "$OUT"
-}
-
-# A flat JSON array of strings as space-separated words (installer.json's
-# imageKeys — the closed vocabulary of manifest image slots). Empty when the
-# file or key is missing; callers warn and fall back.
-# Usage: json_keys FILE KEY
-json_keys() {
-    local FILE="$1" KEY="$2" OUT=""
-    [ -f "$FILE" ] || { printf ''; return 0; }
-    if command -v python3 &>/dev/null; then
-        OUT="$(python3 -c '
-import json, sys
-try:
-    node = json.load(open(sys.argv[1])).get(sys.argv[2])
-except Exception:
-    sys.exit(0)
-if isinstance(node, list):
-    print(" ".join(str(v) for v in node))
-' "$FILE" "$KEY" 2>/dev/null || true)"
-    fi
-    if [ -z "$OUT" ]; then
-        OUT="$(sed -n "s/.*\"$KEY\"[[:space:]]*:[[:space:]]*\[\([^]]*\)\].*/\1/p" "$FILE" 2>/dev/null \
-            | tr -d '"' | tr ',' ' ')"
-    fi
-    printf '%s' "$OUT"
-}
-
-# The compose project name (the pinned top-level `name:` — fallback
-# "career-assistant") — used to reason about named volumes and port owners.
-resolve_compose_project() {
-    local PROJECT
-    PROJECT="$(run_compose config --format json 2>/dev/null \
-        | python3 -c 'import sys,json; print(json.load(sys.stdin).get("name",""))' 2>/dev/null || true)"
-    [ -z "$PROJECT" ] && PROJECT="career-assistant"
-    printf '%s' "$PROJECT"
-}
-
-# run_compose ARGS... — run docker compose with the standalone stack args.
-run_compose() {
-    # DOCKER_COMPOSE_CMD intentionally word-splits: "docker compose" or "docker-compose".
-    # shellcheck disable=SC2086
-    $DOCKER_COMPOSE_CMD "${COMPOSE_ENV_ARGS[@]}" "$@"
-}
+# Shared installer primitives (plan 231). Callers source lib-docker.sh — which
+# sources this file — before take_install_lock/env_value; lib-family defines
+# those and the rest of the documented runtime helpers.
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/lib-family.sh"
+resolve_env_file "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # Wait until the app reports healthy via the nginx entrypoint. The poll
 # interval and attempt count are overridable (HEALTH_WAIT_INTERVAL /
@@ -210,98 +99,12 @@ report_compose_failure() {
 # A bind conflict otherwise surfaces mid-startup as a raw daemon error,
 # after the pull, with no hint which knob to turn. The port set is read
 # from the RENDERED compose model — the only source that knows about bind
-# addresses and services added later — so this runs after docker/.env
+# addresses and services added later — so this runs after .env
 # exists (compose interpolates it).
-
-# Ports the stack would publish, as "<service>\t<port>" lines. Empty when
-# the model cannot be rendered (no python3, compose v1, broken
-# interpolation) — callers treat empty as "skip".
-rendered_ports() {
-    run_compose config --format json 2>/dev/null | python3 -c '
-import json, sys
-try:
-    model = json.load(sys.stdin)
-except Exception:
-    sys.exit(0)
-for name, svc in (model.get("services") or {}).items():
-    for spec in svc.get("ports") or []:
-        published = spec.get("published")
-        if not published:
-            continue
-        # compose may render "<ip>:<port>" (bind address) or "<port>";
-        # a range "a-b" publishes every port in it.
-        for port in str(published).split(":")[-1].split("-"):
-            if port:
-                print("%s\t%s" % (name, port))
-' 2>/dev/null || true
-}
-
-# True when something accepts IPv4 connections on this host port. Loopback
-# is where the standalone stack binds and also covers 0.0.0.0.
-port_in_use() {
-    python3 - "$1" <<'PY'
-import socket, sys
-sock = socket.socket()
-sock.settimeout(0.3)
-try:
-    sock.connect(("127.0.0.1", int(sys.argv[1])))
-except OSError:
-    sys.exit(1)
-finally:
-    sock.close()
-sys.exit(0)
-PY
-}
-
-# True when every container publishing this port belongs to OUR compose
-# project — the normal re-run case, which must not read as a conflict.
-port_owner_is_project() {
-    local PROJECTS
-    PROJECTS="$(docker ps --filter "publish=$1" \
-        --format '{{.Label "com.docker.compose.project"}}' 2>/dev/null \
-        | sed '/^$/d' | sort -u || true)"
-    [ -n "$PROJECTS" ] && [ "$PROJECTS" = "$2" ]
-}
-
-# The docker/.env variable a published port comes from. Matched by VALUE —
-# the variable's current .env value, else its compose default — because the
-# rendered port is the overridden one ("${HTTP_PORT:-80}" publishes 8092
-# when docker/.env says 8092). Empty for literals ("80:80"), which can only
-# be changed in the compose file itself.
-port_env_var() {
-    local PORT="$1" VAR VALUE DEFAULT
-    # shellcheck disable=SC2013  # word-split list of compose env names is intended
-    for VAR in $(grep -oE '\$\{[A-Z][A-Z0-9_]*(:-[0-9]+)?\}' "$COMPOSE_FILE" 2>/dev/null \
-        | sed -E 's/^\$\{([A-Z][A-Z0-9_]*).*/\1/' | sort -u); do
-        VALUE="$(env_value "$VAR" "")"
-        if [ -n "$VALUE" ] && [ "$VALUE" = "$PORT" ]; then
-            printf '%s' "$VAR"
-            return 0
-        fi
-        if [ -z "$VALUE" ]; then
-            DEFAULT="$(sed -n "s/.*\${${VAR}:-\([0-9][0-9]*\)}.*/\1/p" "$COMPOSE_FILE" | head -n1)"
-            if [ "$DEFAULT" = "$PORT" ]; then
-                printf '%s' "$VAR"
-                return 0
-            fi
-        fi
-    done
-    return 1
-}
-
-next_free_port() {
-    local PORT="$1" TRIES=0
-    while [ "$TRIES" -lt 50 ] && [ "$PORT" -lt 65535 ]; do
-        PORT=$((PORT + 1))
-        port_in_use "$PORT" || { printf '%s' "$PORT"; return 0; }
-        TRIES=$((TRIES + 1))
-    done
-    return 1
-}
 
 # Fail fast, before anything is pulled or started, when a published host
 # port is already taken by something that is not this stack. --auto moves
-# a busy port to the next free one and writes it to docker/.env instead.
+# a busy port to the next free one and writes it to .env instead.
 # Exit code 4 = port conflict (the installer contract).
 # Usage: check_published_ports [--auto]
 check_published_ports() {

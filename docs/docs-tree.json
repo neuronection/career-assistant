@@ -320,6 +320,19 @@
               "description": "Subscribe to your deadlines, interviews and review days from any calendar or feed reader. Signed tokens, shown once, rotate or revoke any time."
             }
           ]
+        },
+        {
+          "id": "user-operations",
+          "title": "Operations",
+          "icon": "Wrench",
+          "items": [
+            {
+              "id": "operations-page",
+              "file": "user/operations.md",
+              "title": "Install, update and restore",
+              "description": "The product-specific install, update, rollback, backup and restore commands for a self-hosted instance, with the canonical cross-VM runbook."
+            }
+          ]
         }
       ]
     },

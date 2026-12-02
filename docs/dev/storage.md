@@ -518,7 +518,7 @@ docker compose -f docker/docker-compose.prod.yml \
                -f docker/docker-compose.cloud.yml up -d
 ```
 
-Provider values live in `docker/.env`. The overlay resets the app's volumes:
+Provider values live in root `.env`. The overlay resets the app's volumes:
 the container is stateless for document bytes, including CV page images and
 export archives. The `backup` sidecar is database-only in every shape.
 

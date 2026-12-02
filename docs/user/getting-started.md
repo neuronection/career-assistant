@@ -64,12 +64,16 @@ the window keeps the app running in the tray after a first-run opt-in prompt
 git clone https://github.com/neuronection/career-assistant.git
 cd career-assistant
 
-cp docker/.env.production.example docker/.env
-# Edit docker/.env — set the three CAREER_*_KEY secrets and
+cp docker/.env.production.example .env
+# Edit .env — set the three CAREER_*_KEY secrets and
 # POSTGRES_PASSWORD (long random values, each key generated separately)
 
 docker compose -f docker/docker-compose.prod.yml up -d --build
 ```
+
+An older install may still keep its live env at `docker/.env`; the next
+`--upgrade` migrates it to the root `.env` (the old tree keeps its own copy
+for `--rollback`).
 
 The app is on `http://<host>:8100`. Migrations run automatically on every
 start. For a single-host stack with bundled nginx (TLS-ready) use

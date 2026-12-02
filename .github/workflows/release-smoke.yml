@@ -11,9 +11,9 @@ name: Release install smoke
 # SHA256SUMS, run the versioned bootstrap with --dry-run and assert it
 # names the tag and the manifest image pin while writing NOTHING.
 # full-install job: the real flow on the runner's Docker — the bundle's
-# docker/.env lands at 0600, /health answers on the published port, the
+# .env lands at 0600, /health answers on the published port, the
 # rendered stack carries the manifest pin (never :latest/:main), and a
-# re-run of scripts/install.sh keeps docker/.env byte-identical. The stack
+# re-run of scripts/install.sh keeps .env byte-identical. The stack
 # is always torn down (docker compose down -v).
 #
 # Honest failures only: a draft release (invisible to this read-only
@@ -184,7 +184,7 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/release-assets"
           # CI stdin is not a tty, so the bootstrap hands off without the
-          # tty reattach; the bundle installer then generates docker/.env
+          # tty reattach; the bundle installer then generates .env
           # from the example, pulls the pinned images, runs the one-shot
           # migrate via `up -d` and waits for /health itself.
           out="$(bash "career-bootstrap-${TAG}.sh" --ref "$TAG" --dir "$RUNNER_TEMP/career")"
@@ -193,18 +193,18 @@ jobs:
           grep -q "Career Assistant is running!" <<<"$out"
 
           cd "$RUNNER_TEMP/career"
-          # The contract's env file for career is docker/.env, mode 0600,
+          # The contract's env file for career is .env, mode 0600,
           # with the manifest digest pinned in CAREER_IMAGE.
-          [ -f docker/.env ] || { echo "::error::no docker/.env after the install"; exit 1; }
-          [ "$(stat -c %a docker/.env)" = "600" ] \
-            || { echo "::error::docker/.env is $(stat -c %a docker/.env), expected 0600"; exit 1; }
-          grep -qE '^CAREER_IMAGE=.+@sha256:[0-9a-f]{64}$' docker/.env
+          [ -f .env ] || { echo "::error::no .env after the install"; exit 1; }
+          [ "$(stat -c %a .env)" = "600" ] \
+            || { echo "::error::.env is $(stat -c %a .env), expected 0600"; exit 1; }
+          grep -qE '^CAREER_IMAGE=.+@sha256:[0-9a-f]{64}$' .env
 
       - name: /health answers on the published port; the pin is not :latest
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/career"
-          HTTP_PORT="$(grep -E '^HTTP_PORT=' docker/.env | tail -n1 | cut -d= -f2- || true)"
+          HTTP_PORT="$(grep -E '^HTTP_PORT=' .env | tail -n1 | cut -d= -f2- || true)"
           [ -n "$HTTP_PORT" ] || HTTP_PORT=80
           ok=""
           for i in $(seq 1 30); do
@@ -216,7 +216,7 @@ jobs:
           done
           if [ -z "$ok" ]; then
             echo "::error::the app never answered /health on port ${HTTP_PORT}"
-            docker compose --env-file docker/.env -f docker/docker-compose.standalone.yml ps || true
+            docker compose --env-file .env -f docker/docker-compose.standalone.yml ps || true
             exit 1
           fi
           echo "health OK: http://127.0.0.1:${HTTP_PORT}/health"
@@ -224,7 +224,7 @@ jobs:
           # The rendered stack must carry the manifest's pin, never a float.
           PIN="$(python3 -c 'import json; print(json.load(open("manifest.json"))["images"]["app"])')"
           echo "manifest pin: $PIN"
-          docker compose --env-file docker/.env -f docker/docker-compose.standalone.yml config \
+          docker compose --env-file .env -f docker/docker-compose.standalone.yml config \
             | grep -E '^[[:space:]]+image:' | sort -u | tee "$RUNNER_TEMP/smoke-images.txt"
           grep -qF -- "image: ${PIN}" "$RUNNER_TEMP/smoke-images.txt" \
             || { echo "::error::the rendered stack does not carry the manifest pin"; exit 1; }
@@ -237,25 +237,25 @@ jobs:
             exit 1
           fi
 
-      - name: Re-run install.sh — docker/.env stays byte-identical
+      - name: Re-run install.sh — .env stays byte-identical
         env:
           HEALTH_WAIT_ATTEMPTS: "150"
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/career"
-          BEFORE="$(sha256sum docker/.env | awk '{print $1}')"
+          BEFORE="$(sha256sum .env | awk '{print $1}')"
           out="$(bash scripts/install.sh)"
           printf '%s\n' "$out"
           grep -q "leaving it untouched" <<<"$out"
-          AFTER="$(sha256sum docker/.env | awk '{print $1}')"
+          AFTER="$(sha256sum .env | awk '{print $1}')"
           [ "$BEFORE" = "$AFTER" ] \
-            || { echo "::error::a re-run rewrote docker/.env — re-runs must be no-ops on the env file"; exit 1; }
-          echo "re-run kept docker/.env byte-identical and refreshed the stack"
+            || { echo "::error::a re-run rewrote .env — re-runs must be no-ops on the env file"; exit 1; }
+          echo "re-run kept .env byte-identical and refreshed the stack"
 
       - name: Tear the smoke stack down
         if: always()
         run: |
           cd "$RUNNER_TEMP/career" 2>/dev/null || exit 0
-          docker compose --env-file docker/.env -f docker/docker-compose.standalone.yml down -v \
+          docker compose --env-file .env -f docker/docker-compose.standalone.yml down -v \
             >/dev/null 2>&1 || true
           echo "smoke stack down, volumes removed"

@@ -1,4 +1,6 @@
 #!/bin/bash
+# LEGACY (2026-12-02): source-checkout deploy path. The supported self-host
+# path is the release bundle + scripts/install.sh; kept for source users.
 
 # Career Assistant — Docker deploy script (standalone self-hosted stack).
 #
@@ -10,8 +12,9 @@
 #   ./scripts/run-docker.sh              # build + up + wait for healthy
 #   ./scripts/run-docker.sh -h|--help    # print this help and exit
 #
-# Run from the Career Assistant project root. Requires docker/.env
-# (cp docker/.env.production.example docker/.env and edit secrets).
+# Run from the Career Assistant project root. Requires root .env
+# (cp docker/.env.production.example .env and edit secrets; a pre-migration
+# install may still use the legacy docker/.env until the next --upgrade).
 
 print_help() {
   sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'

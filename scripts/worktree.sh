@@ -128,8 +128,8 @@ wt_start_db() {
     source .env.wt.local
     set +a
     # --env-file: pin ${POSTGRES_*} interpolation to the worktree's .env —
-    # without it compose reads docker/.env (the production stack's env
-    # file) and initializes the volume with the wrong password.
+    # without it compose reads root .env (legacy docker/.env is the migration
+    # fallback) and initializes the volume with the wrong password.
     docker compose --env-file .env -f docker/docker-compose.dev-db.yml up -d
   ) || wt_die "worktree dev DB failed to start"
   local i

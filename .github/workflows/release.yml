@@ -4,9 +4,18 @@ on:
   push:
     tags: ["v*"]
 
+# One release pipeline at a time, family-wide: two tag runs must never race
+# the latest alias (or each other's draft release). A queued run waits.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+# Read-only by default; every write is job-scoped so a job that only builds
+# an image or attaches a draft cannot publish the release. Asset jobs get
+# contents: write, the image job packages: write, and the reusable gate
+# caller gets exactly the publish grant it needs.
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 jobs:
   ci-gate:
@@ -52,13 +61,15 @@ jobs:
   linux:
     name: Linux packages (deb + AppImage)
     needs: ci-gate
+    permissions:
+      contents: write
     # 22.04, not ubuntu-latest: the bundled libpython3.12 must load on
     # machines still on glibc 2.35 (Ubuntu 22.04 / Debian 12) — pinned
     # by the same reason study-assistant pins its packaging job 22.04
     # (the 2.38+ requirement shows up only on end-user machines).
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
 
       - name: Verify tag matches app version
@@ -94,11 +105,11 @@ jobs:
             libnss3 libnspr4 libasound2 libgbm1 libxkbcommon0 \
             "$PIXBUF_BIN" "$GI2_DEV"
 
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 26
           cache: npm
@@ -157,7 +168,7 @@ jobs:
           echo "desktop launch survived 30s"
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: linux-packages
           path: |
@@ -173,24 +184,27 @@ jobs:
       # Never latest from here — the latest-alias race (plan 69 §8, audit
       # §4a-3): whichever asset job lands first must not mark the release
       # latest, or `releases/latest/download/career-bootstrap.sh` can 404
-      # while sibling jobs are still uploading. The final publish-release
-      # job flips the alias once every asset job has succeeded.
+      # while sibling jobs are still uploading. The reusable installer gate
+      # caller flips the alias once every asset job has succeeded.
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: |
             packaging/*.deb
             packaging/*.AppImage
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
+          draft: true
           make_latest: false
 
   windows:
     name: Windows executable (PyInstaller onefile)
     needs: ci-gate
+    permissions:
+      contents: write
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
 
       - name: Verify tag matches app version
@@ -204,11 +218,11 @@ jobs:
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 26
 
@@ -265,7 +279,7 @@ jobs:
         shell: pwsh
         run: Copy-Item "backend/dist/CareerAssistant.exe" "packaging/CareerAssistant-$env:VERSION-windows-x64.exe"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: windows-executable
           path: packaging/CareerAssistant-*-windows-x64.exe
@@ -277,42 +291,46 @@ jobs:
         shell: pwsh
         run: Copy-Item "CareerAssistant-*-windows-x64.exe" "CareerAssistant-windows-x64.exe"
 
-      # Never latest from here (latest-alias race) — publish-release flips
-      # the alias only after every asset job has succeeded.
+      # Never latest from here (latest-alias race) — the reusable installer
+      # gate caller flips the alias only after every asset job has succeeded.
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: |
             packaging/CareerAssistant-*-windows-x64.exe
             packaging/CareerAssistant-windows-x64.exe
           prerelease: ${{ contains(github.ref_name, '-') }}
+          draft: true
           make_latest: false
 
   docker:
     name: Docker image (GHCR)
     needs: ci-gate
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     # Expose the pushed image digest for the deploy-bundle job (and the
     # release manifest): steps.build.outputs.digest = sha256:…
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/metadata-action@v6
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         id: meta
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         id: build
         with:
           context: .
@@ -331,8 +349,9 @@ jobs:
     # asset job lands first creates the release, so none of them may take
     # the `latest` alias (the one-liner's
     # releases/latest/download/career-bootstrap.sh must never resolve to a
-    # release whose sibling assets are still uploading). publish-release
-    # flips the alias after linux + windows + this job have all succeeded.
+    # release whose sibling assets are still uploading). The reusable
+    # installer gate caller flips the alias after linux + windows + this job
+    # have all succeeded.
     name: Deploy bundle (compose)
     needs: [ci-gate, docker]
     runs-on: ubuntu-latest
@@ -340,7 +359,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Verify generated artifacts
+        run: sha256sum -c scripts/generated.sha256
       - name: Build deployment bundle
         run: |
           repo="$(printf '%s' "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')"
@@ -368,7 +389,7 @@ jobs:
       - name: Verify bundle checksums
         working-directory: dist
         run: sha256sum -c SHA256SUMS
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: |
             dist/career-compose-*.tar.gz
@@ -377,53 +398,23 @@ jobs:
             dist/career-bootstrap-v*.sh
             dist/career-bootstrap.sh
           prerelease: ${{ contains(github.ref_name, '-') }}
+          draft: true
           make_latest: false
 
-  publish-release:
-    # Latest-alias gate (plan 69 §8 / audit §4a-3): the linux, windows and
-    # deploy-bundle jobs all create/update the release with make_latest:false,
-    # so `releases/latest/download/career-bootstrap.sh` cannot resolve to a
-    # release whose assets are still uploading. Only when EVERY asset job
-    # has succeeded does this job move the `latest` alias to this release —
-    # the last thing the release workflow does.
-    name: Publish release (latest alias)
+  # Smoke (N-1 -> N) and the draft -> publish transition are delegated to the
+  # generated reusable gate. This caller must directly need the bundle job and
+  # transitively reach every asset job and the same-SHA ci-gate; the gate owns
+  # no asset step of its own.
+  installer-release:
     needs: [linux, windows, deploy-bundle]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
     permissions:
       contents: write
-    steps:
-      - name: Mark the release latest (stable tags only, after all assets exist)
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          # Defense in depth: needs: proves the asset jobs are green, but a
-          # green job can still have attached nothing (the bootstrap staging
-          # step is a deliberate no-op while scripts/bootstrap.sh is not
-          # generated). Refuse to point the one-liner at a release that is
-          # missing any contract asset.
-          missing=""
-          have="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
-          for want in "career-compose-${TAG}.tar.gz" manifest.json SHA256SUMS \
-                      "career-bootstrap-${TAG}.sh" career-bootstrap.sh; do
-            grep -qx "$want" <<<"$have" || missing="${missing:+$missing }$want"
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::release $TAG is missing assets: $missing — refusing to take the latest alias (the one-liner would 404)."
-            exit 1
-          fi
-          # The release is published (never a draft — the asset jobs create
-          # it with softprops' default draft:false), so no --draft=false is
-          # needed here; add it only if release creation ever turns drafty.
-          # Prerelease tags (dashes — the same expression as prerelease:)
-          # keep the alias on the last stable release, exactly as before
-          # this job existed.
-          if [[ "$TAG" == *-* ]]; then
-            echo "prerelease $TAG — leaving the latest alias on the last stable release."
-            exit 0
-          fi
-          gh release edit "$TAG" --latest
-          echo "release $TAG now holds the latest alias — every asset is attached."
+      packages: read
+    uses: ./.github/workflows/installer-release.yml
+    with:
+      product: career
+      bundle_prefix: career-compose
+      port: 18092
+      tag: ${{ github.ref_name }}
+      is_prerelease: ${{ contains(github.ref_name, '-') }}
+      bootstrap_asset: career-bootstrap.sh
