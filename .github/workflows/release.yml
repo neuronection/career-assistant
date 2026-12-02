@@ -10,9 +10,12 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+# Read-only by default; every write is job-scoped so a job that only builds
+# an image or attaches a draft cannot publish the release. Asset jobs get
+# contents: write, the image job packages: write, and the reusable gate
+# caller gets exactly the publish grant it needs.
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 jobs:
   ci-gate:
@@ -58,6 +61,8 @@ jobs:
   linux:
     name: Linux packages (deb + AppImage)
     needs: ci-gate
+    permissions:
+      contents: write
     # 22.04, not ubuntu-latest: the bundled libpython3.12 must load on
     # machines still on glibc 2.35 (Ubuntu 22.04 / Debian 12) — pinned
     # by the same reason study-assistant pins its packaging job 22.04
@@ -179,8 +184,8 @@ jobs:
       # Never latest from here — the latest-alias race (plan 69 §8, audit
       # §4a-3): whichever asset job lands first must not mark the release
       # latest, or `releases/latest/download/career-bootstrap.sh` can 404
-      # while sibling jobs are still uploading. The final publish-release
-      # job flips the alias once every asset job has succeeded.
+      # while sibling jobs are still uploading. The reusable installer gate
+      # caller flips the alias once every asset job has succeeded.
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -195,6 +200,8 @@ jobs:
   windows:
     name: Windows executable (PyInstaller onefile)
     needs: ci-gate
+    permissions:
+      contents: write
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -284,8 +291,8 @@ jobs:
         shell: pwsh
         run: Copy-Item "CareerAssistant-*-windows-x64.exe" "CareerAssistant-windows-x64.exe"
 
-      # Never latest from here (latest-alias race) — publish-release flips
-      # the alias only after every asset job has succeeded.
+      # Never latest from here (latest-alias race) — the reusable installer
+      # gate caller flips the alias only after every asset job has succeeded.
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
@@ -300,6 +307,9 @@ jobs:
   docker:
     name: Docker image (GHCR)
     needs: ci-gate
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     # Expose the pushed image digest for the deploy-bundle job (and the
     # release manifest): steps.build.outputs.digest = sha256:…
@@ -339,8 +349,9 @@ jobs:
     # asset job lands first creates the release, so none of them may take
     # the `latest` alias (the one-liner's
     # releases/latest/download/career-bootstrap.sh must never resolve to a
-    # release whose sibling assets are still uploading). publish-release
-    # flips the alias after linux + windows + this job have all succeeded.
+    # release whose sibling assets are still uploading). The reusable
+    # installer gate caller flips the alias after linux + windows + this job
+    # have all succeeded.
     name: Deploy bundle (compose)
     needs: [ci-gate, docker]
     runs-on: ubuntu-latest
@@ -388,101 +399,20 @@ jobs:
           draft: true
           make_latest: false
 
-  upgrade-smoke:
-    name: Upgrade smoke (N-1 -> N)
-    needs: [ci-gate, docker, deploy-bundle]
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+  # Smoke (N-1 -> N) and the draft -> publish transition are delegated to the
+  # generated reusable gate. This caller must directly need the bundle job and
+  # transitively reach every asset job and the same-SHA ci-gate; the gate owns
+  # no asset step of its own.
+  installer-release:
+    needs: [linux, windows, deploy-bundle]
     permissions:
-      # Draft releases are only visible to writers; the smoke downloads the
-      # draft bundle uploaded by deploy-bundle.
       contents: write
       packages: read
-    steps:
-      - uses: actions/checkout@v4
-      - name: Previous stable tag
-        id: prev
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          tag="$(timeout 2m gh release list --exclude-drafts --exclude-pre-releases --limit 50 --json tagName --jq '.[].tagName' | sort -Vr | grep -vx "$GITHUB_REF_NAME" | head -1)"
-          if [ -z "$tag" ]; then
-            echo "no previous stable release — first release; skipping the N-1 gate"
-            echo "tag=" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-      - name: Download this release's bundle
-        if: steps.prev.outputs.tag != ''
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/new"
-          timeout 10m gh release download "$GITHUB_REF_NAME" --pattern 'career-compose-*.tar.gz' --pattern manifest.json --pattern SHA256SUMS --dir "$RUNNER_TEMP/new"
-      - name: Install N-1 and upgrade
-        if: steps.prev.outputs.tag != ''
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          bundle="$(ls "$RUNNER_TEMP"/new/career-compose-*.tar.gz)"
-          timeout 40m bash scripts/upgrade-smoke.sh --previous-tag "${{ steps.prev.outputs.tag }}" --new-bundle "$bundle" --port 18092
-
-  publish-release:
-    # Draft-first publish gate (plan 69 §8 / audit §4a-3): the linux,
-    # windows and deploy-bundle jobs create the release as a DRAFT, so no
-    # consumer — explicit --ref/tag or releases/latest — can reach assets
-    # that have not passed the N-1 upgrade smoke. Only when EVERY asset job
-    # is green does this job publish it and, for a stable non-backport tag,
-    # move the latest alias.
-    name: Publish release (latest alias)
-    needs: [linux, windows, deploy-bundle, upgrade-smoke]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - name: Mark the release latest (stable tags only, after all assets exist)
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          # Defense in depth: needs: proves the asset jobs are green, but a
-          # green job can still have attached nothing (the bootstrap staging
-          # step is a deliberate no-op while scripts/bootstrap.sh is not
-          # generated). Refuse to point the one-liner at a release that is
-          # missing any contract asset.
-          missing=""
-          have="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
-          for want in "career-compose-${TAG}.tar.gz" manifest.json SHA256SUMS \
-                      "career-bootstrap-${TAG}.sh" career-bootstrap.sh; do
-            grep -qx "$want" <<<"$have" || missing="${missing:+$missing }$want"
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::release $TAG is missing assets: $missing — refusing to take the latest alias (the one-liner would 404)."
-            exit 1
-          fi
-          # The asset jobs created the release as a DRAFT, so this is the
-          # first and only moment it becomes public. Prerelease tags (dashes
-          # — the same expression as prerelease:) are published without the
-          # latest alias, exactly as before this job existed.
-          if [[ "$TAG" == *-* ]]; then
-            gh release edit "$TAG" --draft=false --latest=false
-            echo "prerelease $TAG published — the latest alias stays on the last stable release."
-            exit 0
-          fi
-          # A backport/older tag must publish but never move the alias
-          # backwards: compare it with the newest stable release.
-          prev="$(gh release list --exclude-drafts --exclude-pre-releases --limit 50 \
-                    --json tagName --jq '.[].tagName' | grep -vx "$TAG" | sort -Vr | head -1 || true)"
-          if [[ -n "$prev" ]]; then
-            newest="$(printf '%s\n%s\n' "${prev#v}" "${TAG#v}" | sort -V | tail -1)"
-            if [[ "$newest" != "${TAG#v}" ]]; then
-              gh release edit "$TAG" --draft=false --latest=false
-              echo "::warning::$TAG is older than the current latest ($prev) — published without moving the alias."
-              exit 0
-            fi
-          fi
-          gh release edit "$TAG" --draft=false --latest
-          echo "release $TAG now holds the latest alias — every asset is attached."
+    uses: ./.github/workflows/installer-release.yml
+    with:
+      product: career
+      bundle_prefix: career-compose
+      port: 18092
+      tag: ${{ github.ref_name }}
+      is_prerelease: ${{ contains(github.ref_name, '-') }}
+      bootstrap_asset: career-bootstrap.sh
