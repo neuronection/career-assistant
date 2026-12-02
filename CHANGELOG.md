@@ -4,7 +4,7 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
-## [v0.21.0-rc.1] - 2026-12-02
+## [v0.21.0] - 2026-12-03
 
 ### Internal
 
