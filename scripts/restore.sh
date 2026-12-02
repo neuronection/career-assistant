@@ -68,7 +68,7 @@ case "$ARCHIVE" in
     ;;
 esac
 
-tar xzf "$ARCHIVE" -C "$WORK"
+safe_tar_extract "$ARCHIVE" "$WORK"
 
 if [[ "$WITH_ENV" -eq 1 ]]; then
   # Writes <live-env>.restored with mode 600; never overwrites the live env.
