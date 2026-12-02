@@ -138,7 +138,7 @@ product_bundle_prefix() { printf '%s' "career-compose"; }
 # builder, not a member).
 product_bundle_members() {
     printf '%s\n' install.sh update.sh backup.sh restore.sh uninstall.sh \
-        lib-docker.sh lib-family.sh lib-update.sh
+        lib-docker.sh lib-family.sh lib-update.sh lib-install.sh
 }
 
 # Thin adapters so the inline cases keep their original call shape; the
@@ -324,7 +324,7 @@ rm "$SB/manifest.json"
 harness_run "$SB" install.sh
 assert_eq "no pin exits 1" "$RUN_STATUS" "1"
 assert_contains "no pin explains the bundle has no source" "$CASE_OUT" "No image pin"
-assert_contains "no pin names the manifest fix" "$CASE_OUT" "manifest.json"
+assert_contains "no pin names the manifest fix" "$CASE_OUT" "release manifest"
 if [ -f "$SB/docker/.env" ]; then
     bad "no-pin failure writes no .env"
 else
@@ -416,7 +416,7 @@ PY
 harness_run "$SB" install.sh --http-port "$FREE_PORT"
 assert_eq "rendered-image mismatch exits 3 (fixtures: manifest-image-compose-assert)" "$RUN_STATUS" "3"
 assert_contains "mismatch names both refs" "$CASE_OUT" "Image verification failed"
-assert_contains "mismatch cites the manifest" "$CASE_OUT" "manifest.json"
+assert_contains "mismatch cites the manifest" "$CASE_OUT" "release manifest"
 assert_not_contains "mismatch aborts before pulling" "$RUN_CALLS" " pull"
 assert_not_contains "mismatch aborts before starting" "$RUN_CALLS" " up -d"
 
@@ -528,6 +528,44 @@ RUN_STATUS=$?
 assert_eq "update.sh fails closed when a required hook is missing" "$RUN_STATUS" "1"
 assert_contains "the missing hook is named" "$CASE_OUT" "missing required product hook(s): assert_services"
 
+# ── shared install core (plan 231) ───────────────────────────────────────────
+say "${HARNESS_YELLOW}install.sh: shared core source order, calls and fail-closed hooks${HARNESS_NC}"
+IDOCKER_SRC_LINE="$(grep -nE '^[[:space:]]*(\.|source)[[:space:]]+.*lib-docker\.sh' "$CORE/scripts/install.sh" | head -1 | cut -d: -f1)"
+IINSTALL_SRC_LINE="$(grep -nE '^[[:space:]]*(\.|source)[[:space:]]+.*lib-install\.sh' "$CORE/scripts/install.sh" | head -1 | cut -d: -f1)"
+if [ -n "$IDOCKER_SRC_LINE" ] && [ -n "$IINSTALL_SRC_LINE" ] && [ "$IDOCKER_SRC_LINE" -lt "$IINSTALL_SRC_LINE" ]; then
+    ok "install.sh sources lib-docker.sh before lib-install.sh"
+else
+    bad "install.sh sources lib-docker.sh before lib-install.sh"
+fi
+INSTALL_CORE_CALLS="install_parse_flags install_preflight install_load_config install_host_hints install_resolve_pin install_resolve_network install_ensure_env install_persist_runtime install_env_only_exit install_reset install_port_preflight install_verify_images install_pull install_start install_wait_ready install_write_state install_summary"
+ORDER_OK=1
+LAST_LINE=0
+for fn in $INSTALL_CORE_CALLS; do
+    LINE="$(grep -nE "^${fn}([[:space:]]|$)" "$CORE/scripts/install.sh" | head -1 | cut -d: -f1)"
+    if [ -z "$LINE" ] || [ "$LINE" -le "$LAST_LINE" ]; then ORDER_OK=0; break; fi
+    LAST_LINE="$LINE"
+done
+assert_eq "install.sh calls the 17 shared core functions in order" "$ORDER_OK" "1"
+# The core owns the lock now; a literal take_install_lock (if any) must still
+# come after the source.
+ILOCK_LINE="$(grep -nE 'take_install_lock' "$CORE/scripts/install.sh" | head -1 | cut -d: -f1)"
+if [ -n "$IINSTALL_SRC_LINE" ] && { [ -z "$ILOCK_LINE" ] || [ "$IINSTALL_SRC_LINE" -lt "$ILOCK_LINE" ]; }; then
+    ok "install.sh sources lib-install.sh before take_install_lock"
+else
+    bad "install.sh sources lib-install.sh before take_install_lock"
+fi
+# A missing hook must fail closed (exit 1) before any docker/env work. The
+# sabotaged copy undefines one hook right before the core parses flags; the
+# sandbox needs the vendored core next to it.
+SB="$(new_sandbox install-hooks "$PIN_DIGEST" "$FREE_PORT")"
+cp "$CORE/scripts/lib-install.sh" "$SB/scripts/lib-install.sh"
+sed 's/^install_parse_flags "\$@"$/unset -f assert_services\ninstall_parse_flags "$@"/' \
+    "$CORE/scripts/install.sh" > "$SB/scripts/install-broken.sh"
+CASE_OUT="$(cd "$SB" && bash -c 'source scripts/install-broken.sh --help' 2>&1)"
+RUN_STATUS=$?
+assert_eq "install.sh fails closed when a required hook is missing" "$RUN_STATUS" "1"
+assert_contains "the missing hook is named" "$CASE_OUT" "missing required product hook(s): assert_services"
+
 # ── bundle builder (manifest v2 + bundle shape) ──────────────────────────────
 say "${HARNESS_YELLOW}build-deploy-bundle.sh: source-free bundle, manifest v2${HARNESS_NC}"
 BB="$HARNESS_WORK/bundle-repo"
@@ -560,6 +598,7 @@ TARLIST="$(tar -tzf "$BUNDLE_FILE")"
 assert_contains "bundle ships scripts/install.sh" "$TARLIST" "scripts/install.sh"
 assert_contains "bundle ships scripts/lib-family.sh" "$TARLIST" "scripts/lib-family.sh"
 assert_contains "bundle ships scripts/lib-update.sh" "$TARLIST" "scripts/lib-update.sh"
+assert_contains "bundle ships scripts/lib-install.sh" "$TARLIST" "scripts/lib-install.sh"
 assert_contains "bundle ships scripts/update.sh" "$TARLIST" "scripts/update.sh"
 assert_contains "bundle ships installer.json" "$TARLIST" "installer.json"
 assert_contains "bundle ships backup helpers" "$TARLIST" "scripts/backup.sh"
@@ -584,6 +623,9 @@ else
     bad "the bundle ships the canonical installer.json"
     product_installer_assert "$EXTRACT/installer.json" 2>&1 | sed 's/^/       | /' | head -5
 fi
+# Contract v2 runtime facts must survive into the release bundle.
+BUNDLE_FACTS="$(python3 -c "import json; c=json.load(open('$EXTRACT/installer.json')); print(c['envFile'], c['dbService'], c['backupLedger'], c['restoreMode'])")"
+assert_eq "bundle installer.json carries the career v2 facts" "$BUNDLE_FACTS" "docker/.env db postgres in-place"
 VERIFIED="$(cd "$BB/dist" && sha256sum -c SHA256SUMS 2>&1)"
 assert_contains "release SHA256SUMS verifies" "$VERIFIED" "OK"
 
