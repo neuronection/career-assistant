@@ -48,6 +48,7 @@
 - [What is Career Assistant?](#what-is-career-assistant)
 - [What's different](#whats-different)
 - [Features](#features)
+- [Languages](#languages)
 - [Structured by design](#structured-by-design)
 - [Quick start](#quick-start)
   - [Install from the latest release](#install-from-the-latest-release)
@@ -145,6 +146,21 @@ shipped (`on`).
 - **An assistant that helps — carefully** — a chat grounded in your catalog and postings via tool-calling, profile edits proposed as review cards with before/after previews and one-click revert, interview prep, and contextual "Ask AI" buttons throughout.
 - **A scheduler that works while you don't** — one periodic engine for scheduled searches, digests, source syncs and refit sweeps; on the desktop, the tray keeps it running in the background with native notifications.
 - **Private and auditable** — self-hosted, encrypted AI keys at rest, and every AI call (task, model, tokens, latency) recorded in an audit trail. Production boot guards refuse weak secrets and `DEBUG=true`.
+
+<!-- NEURONECTION:LANGUAGES:START -->
+## Languages
+
+The interface ships in 6 languages; choose one in the header language menu or Settings → Account.
+
+| Language | Native name | Locale |
+| --- | --- | --- |
+| English | English | `en` |
+| Greek | Ελληνικά | `el` |
+| Spanish | español | `es` |
+| German | Deutsch | `de` |
+| French | français | `fr` |
+| Chinese (Simplified) | 简体中文 | `zh-Hans` |
+<!-- NEURONECTION:LANGUAGES:END -->
 
 ## Structured by design
 
