@@ -4,6 +4,12 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Seed-pack manifests may declare a role.** `catalog`, `supplement` or
+  `overlay`; absent means `catalog`, matching the family manifest contract
+  (plan 80 P1.6).
+
 ## [v0.21.1] - 2026-12-03
 
 ### Fixed
