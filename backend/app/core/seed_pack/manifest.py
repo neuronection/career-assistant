@@ -238,6 +238,7 @@ class PackManifest(BaseModel):
     schema_version: str
     version: str = Field(pattern=_SEMVER)
     license: str = Field(min_length=1, max_length=40)
+    role: str | None = None
     scope: str = "system"
     priority: int = Field(ge=0, le=999)
     min_app_version: str | None = Field(default=None, pattern=_SEMVER)
@@ -257,6 +258,13 @@ class PackManifest(BaseModel):
     def _license(cls, value: str) -> str:
         if value not in LICENSES:
             raise ValueError(f"license {value!r} is not allowed")
+        return value
+
+    @field_validator("role")
+    @classmethod
+    def _role(cls, value: str | None) -> str | None:
+        if value is not None and value not in ("catalog", "supplement", "overlay"):
+            raise ValueError(f"role {value!r} is not allowed")
         return value
 
     @model_validator(mode="after")
