@@ -1384,7 +1384,7 @@
           "ref": {
             "strategy": "release-tag"
           },
-          "subpath": "../../etc/passwd"
+          "subpath": "../../__fixture_outside__/sentinel"
         }
       },
       {
@@ -1765,14 +1765,14 @@
       {
         "name": "url-file-scheme",
         "call": "parse_url",
-        "value": "file:///etc/seeds",
+        "value": "file:///__fixture__/seeds",
         "code": "NET_DENIED",
         "because": "file:// is a refused transport (D13)"
       },
       {
         "name": "url-file-scheme-uppercase",
         "call": "parse_url",
-        "value": "FILE:///etc/seeds",
+        "value": "FILE:///__fixture__/seeds",
         "code": "NET_DENIED",
         "because": "the scheme refusal is case-insensitive (no case-smuggled transport)"
       },
@@ -1965,14 +1965,14 @@
       {
         "name": "subpath-traversal",
         "call": "parse_subpath",
-        "value": "../../etc/passwd",
+        "value": "../../__fixture_outside__/sentinel",
         "code": "SUBPATH_INVALID",
         "because": "'..' segments are refused"
       },
       {
         "name": "subpath-absolute",
         "call": "parse_subpath",
-        "value": "/etc/passwd",
+        "value": "/__fixture__/sentinel",
         "code": "SUBPATH_INVALID",
         "because": "a subpath is relative to the checkout root"
       },
@@ -2014,7 +2014,7 @@
       {
         "name": "archive-traversal",
         "call": "validate_archive_entry",
-        "value": "items/../../etc/passwd.json",
+        "value": "items/../../__fixture_outside__/sentinel.json",
         "code": "ARCHIVE_PATH_TRAVERSAL",
         "because": "a '..' segment is zip-slip"
       },
@@ -2028,14 +2028,14 @@
       {
         "name": "archive-absolute-directory",
         "call": "validate_archive_entry",
-        "value": "/etc/",
+        "value": "/__fixture__/",
         "code": "ARCHIVE_PATH_TRAVERSAL",
         "because": "an absolute directory entry leaves the pack namespace"
       },
       {
         "name": "archive-absolute",
         "call": "validate_archive_entry",
-        "value": "/etc/passwd.json",
+        "value": "/__fixture__/sentinel.json",
         "code": "ARCHIVE_PATH_TRAVERSAL",
         "because": "an absolute entry leaves the pack namespace"
       },
@@ -2171,7 +2171,7 @@
           "id": 9,
           "method": "cap.fs.read",
           "params": {
-            "path": "/etc/passwd"
+            "path": "/__fixture__/sentinel"
           }
         }
       },
@@ -2482,7 +2482,7 @@
         "bundle": {
           "files": {},
           "symlinks": {
-            "code/entry.js": "../../../etc/passwd"
+            "code/entry.js": "../../../__fixture_outside__/sentinel"
           }
         },
         "expect": {
@@ -2553,7 +2553,7 @@
               }
             }
           },
-          "entry": "/etc/passwd"
+          "entry": "/__fixture__/sentinel"
         },
         "bundle": {
           "files": {}
