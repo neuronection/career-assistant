@@ -10,6 +10,14 @@ All notable changes to **Career Assistant** are documented here.
   `overlay`; absent means `catalog`, matching the family manifest contract
   (plan 80 P1.6).
 
+### Changed
+
+- **Pack notices travel inside the imported archive.** The extension source
+  archive now admits `NOTICE*`/`LICENSE*` and `notices/**` entries, so a
+  pack's pinned third-party notices stay with the content. The extension
+  contract's hostile fixtures now use synthetic sentinel paths instead of
+  real system files.
+
 ## [v0.21.1] - 2026-12-03
 
 ### Fixed
