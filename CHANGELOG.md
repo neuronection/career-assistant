@@ -4,6 +4,8 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
+## [v0.22.0-rc.1] - 2026-12-06
+
 ### Added
 
 - **Seed-pack manifests may declare a role.** `catalog`, `supplement` or
