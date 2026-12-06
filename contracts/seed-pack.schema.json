@@ -43,6 +43,15 @@
       ],
       "description": "Content license; surfaced in the approval UI. The app validator (backend/app/core/seed_pack.py LICENSE_ALLOWLIST) is authoritative and emits LICENSE_NOT_ALLOWED; this enum must stay in parity with it (pinned by tests/test_seed_pack_schema.py)."
     },
+    "role": {
+      "type": "string",
+      "enum": [
+        "catalog",
+        "supplement",
+        "overlay"
+      ],
+      "description": "Optional pack role. catalog = the complete identity set (system, priority 0); supplement = an additive system pack (priority 100-199); overlay = tenant-scope (priority 200+). Absent means catalog and is never written into the canonical bytes; terminology is a repository lane, never a role."
+    },
     "scope": {
       "type": "string",
       "enum": [
@@ -55,7 +64,7 @@
       "type": "integer",
       "minimum": 0,
       "maximum": 999,
-      "description": "Apply precedence, ascending: bundled (0) < curated remote (100) < tenant overlay (200+). The 0-999 range is schema-checked; the scope bands (system packs 0-199, tenant packs 200-999) are cross-field and enforced by the app validator (PRIORITY_SCOPE_MISMATCH), which is authoritative for them; equal priority with different content is a typed conflict at apply time."
+      "description": "Apply precedence, ascending: default catalog (0) < supplements and curated remote (100-199) < tenant overlay (200+). The 0-999 range is schema-checked; the scope bands (system packs 0-199, tenant packs 200-999) are cross-field and enforced by the app validator (PRIORITY_SCOPE_MISMATCH), which is authoritative for them; equal priority with different content is a typed conflict at apply time."
     },
     "min_app_version": {
       "type": "string",
@@ -99,6 +108,58 @@
             "type": "string",
             "pattern": "^[0-9a-f]{64}$",
             "description": "Digest of the item file bytes; the source lane pins versions by digest (UNIQUE(source_id, digest) at the source layer)."
+          }
+        }
+      }
+    },
+    "notices": {
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "description": "Licence/attribution files that must travel with the pack (NOTICE, THIRD-PARTY-NOTICES, per-terminology licence). Paths are pack-relative, outside items/, sha256-pinned.",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "sha256"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string",
+            "pattern": "^(?!items/)",
+            "maxLength": 200
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "third_party": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "Third-party terminology carried by the pack's items: system id, its licence, and the notice file that must travel with it.",
+      "items": {
+        "type": "object",
+        "required": [
+          "system",
+          "license",
+          "notice"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "system": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,63}$"
+          },
+          "license": {
+            "type": "string"
+          },
+          "notice": {
+            "type": "string",
+            "maxLength": 200
           }
         }
       }
