@@ -4,12 +4,23 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
+## [v0.22.0-rc.2] - 2026-12-06
+
 ### Changed
 
 - **Release tags are created by CI after the release PR merges.** The new
   `Tag release` workflow tags the squash-merged `main` commit and starts the
   release pipeline, so a tag can no longer point at a pre-merge branch commit
   or stay unpushed.
+
+### Fixed
+
+- **Exact-tag installs install the tag they name.** The
+  `career-bootstrap-v<tag>.sh` asset now carries its release in the script
+  (`REF_DEFAULT`), so `curl … /install/career/v0.22.0-rc.2.sh | bash` installs
+  v0.22.0-rc.2 instead of falling back to the latest stable — a piped script
+  has no filename for the old heuristic to read. The stable alias still
+  resolves the latest stable release.
 
 ## [v0.22.0-rc.1] - 2026-12-06
 
