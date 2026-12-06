@@ -12,8 +12,10 @@ import json
 from pathlib import Path
 
 import jsonschema
+import pytest
+from pydantic import ValidationError as PydanticValidationError
 
-from app.core.seed_pack.manifest import LICENSES, SCHEMA_VERSION
+from app.core.seed_pack.manifest import LICENSES, SCHEMA_VERSION, PackManifest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = ROOT / "contracts" / "seed-pack.schema.json"
@@ -50,3 +52,25 @@ def test_schema_constants_match_the_parser():
         "priority",
         "item_files",
     }
+
+
+def _manifest(**over: object) -> dict:
+    data = {
+        "id": "test-pack",
+        "schema_version": "1.0",
+        "version": "1.0.0",
+        "license": "CC-BY-4.0",
+        "scope": "system",
+        "priority": 0,
+        "item_files": [{"path": "items/ats_presets/acme.json", "sha256": "0" * 64}],
+    }
+    data.update(over)
+    return data
+
+
+def test_optional_role_is_accepted_and_unknown_role_is_refused():
+    assert PackManifest.model_validate(_manifest()).role is None
+    for role in ("catalog", "supplement", "overlay"):
+        assert PackManifest.model_validate(_manifest(role=role)).role == role
+    with pytest.raises(PydanticValidationError):
+        PackManifest.model_validate(_manifest(role="terminology"))

@@ -92,6 +92,36 @@ ordinary scripts (`run-dev.sh`, `run-tests.sh`, `reset-test-db.sh`,
 database. Merges are fast-forward only, so rebase/merge `main` before
 `merge-back`.
 
+## Releases
+
+`main` is protected, so a release never pushes to it. A release is a PR plus a
+tag created by CI **after** the merge:
+
+1. On a `release/vX.Y.Z[-rc.N]` branch, `python3 scripts/version_manager.py
+   set X.Y.Z-rc.N` (or `bump rc`) rewrites the version files and the README
+   badge. Do **not** pass `--git`/`--push`: the tag belongs on the merged
+   commit, not on the branch, and `--push` pushes `main` to every remote.
+2. Commit the bump (with the `## [vX.Y.Z-rc.N]` changelog section), push the
+   **branch** only, open the PR and wait for the required checks; squash-merge.
+3. `git reset --hard origin/main` — a squash merge is not a fast-forward.
+4. `.github/workflows/tag-release.yml` finishes the release: on the merged
+   `main` it reads the version, requires the matching `## [vX.Y.Z-rc.N]`
+   changelog section, creates the annotated tag on the merge commit, and
+   dispatches `release.yml`. It runs on every `main` push, tags only when that
+   push moved the version file named in `version_manager.toml`, and skips a
+   tag that already exists. The workflow is a byte-identical family copy:
+   change the family canonical and re-copy, never this repo's file alone.
+
+Nothing else should create a release tag. Tags are immutable once pushed:
+never move or re-create a published tag — the release artifacts are built from
+it. If a tag was mistakenly created before the merge, leave it; fix forward.
+
+Manual recovery for a tag whose dispatch was lost:
+
+```bash
+gh workflow run release.yml --ref vX.Y.Z-rc.N
+```
+
 ## AI and scheduler in dev
 
 - **Mock AI** is opt-in (`CAREER_MOCK_AI=1`, or `./scripts/run-dev.sh --mock-ai`).

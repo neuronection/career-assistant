@@ -106,8 +106,8 @@ lookups — no frozen build required).
 3. **Windows job** (`windows-latest`): build the one-file exe, smoke-test
    headless web mode, rename and upload.
 
-Use `scripts/version_manager.py` for the bump + tag flow (see the
-family release process).
+Use `scripts/version_manager.py` for the version bump; the release tag is
+created by CI on the merged `main` (see [Releases](development.md#releases)).
 
 ## CI workflows
 
