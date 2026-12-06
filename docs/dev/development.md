@@ -107,8 +107,10 @@ tag created by CI **after** the merge:
 4. `.github/workflows/tag-release.yml` finishes the release: on the merged
    `main` it reads the version, requires the matching `## [vX.Y.Z-rc.N]`
    changelog section, creates the annotated tag on the merge commit, and
-   dispatches `release.yml`. It only runs when `backend/app/__init__.py`
-   changes, and skips a tag that already exists.
+   dispatches `release.yml`. It runs on every `main` push, tags only when that
+   push moved the version file named in `version_manager.toml`, and skips a
+   tag that already exists. The workflow is a byte-identical family copy:
+   change the family canonical and re-copy, never this repo's file alone.
 
 Nothing else should create a release tag. Tags are immutable once pushed:
 never move or re-create a published tag — the release artifacts are built from
