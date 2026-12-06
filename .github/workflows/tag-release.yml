@@ -1,0 +1,68 @@
+name: Tag release
+
+# Tag-after-merge, the only place a release tag is created.
+#
+# The release PR bumps the version on `release/vX.Y.Z[-rc.N]`; that branch is
+# squash-merged to `main`; this workflow then tags the merged commit. Tagging
+# before the merge (or pushing the branch's tag) produces a tag that is not on
+# `main` and a release built from unmerged code.
+#
+# The tag is pushed here with GITHUB_TOKEN, which deliberately does NOT trigger
+# `on: push: tags` (GitHub suppresses recursive runs). Only workflow_dispatch
+# and repository_dispatch escape that rule, so release.yml is dispatched
+# explicitly. Recovery, should a dispatch be lost:
+#
+#     gh workflow run release.yml --ref vX.Y.Z
+on:
+  push:
+    branches: [main]
+    # A release PR always edits the version file; an ordinary merge must not
+    # spin this job (or tag anything).
+    paths:
+      - backend/app/__init__.py
+  # Manual recovery: tags the checked-out version if it is not tagged yet.
+  workflow_dispatch:
+
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    name: Tag the merged version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create and push the annotated tag
+      actions: write # dispatch release.yml at that tag
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Create the tag and dispatch the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="$(python3 -c "import re;print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('backend/app/__init__.py').read()).group(1))")"
+          tag="v${version}"
+
+          # A version edit without its changelog section is not a release.
+          if ! grep -qF "## [${tag}]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [${tag}]' section — refusing to tag ${tag}." >&2
+            exit 1
+          fi
+
+          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null 2>&1; then
+            echo "${tag} already exists — nothing to do."
+            exit 0
+          fi
+
+          git tag -a "${tag}" -m "Release ${version}" "${GITHUB_SHA}"
+          git push origin "refs/tags/${tag}"
+          gh workflow run release.yml --ref "${tag}"
+          echo "Tagged ${tag} on ${GITHUB_SHA} and dispatched the release."
