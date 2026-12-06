@@ -4,6 +4,13 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Release tags are created by CI after the release PR merges.** The new
+  `Tag release` workflow tags the squash-merged `main` commit and starts the
+  release pipeline, so a tag can no longer point at a pre-merge branch commit
+  or stay unpushed.
+
 ## [v0.22.0-rc.1] - 2026-12-06
 
 ### Added
