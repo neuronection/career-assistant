@@ -382,14 +382,12 @@ jobs:
       - name: Stage bootstrap assets (when generated)
         run: |
           if [ -f scripts/bootstrap.sh ]; then
-            # The exact-tag asset carries its tag in its content: a piped run
-            # (`curl ... | bash`) has no filename, so the version cannot come
-            # from the asset name alone.
-            sed "s|^readonly REF_DEFAULT=\"\"\$|readonly REF_DEFAULT=\"${GITHUB_REF_NAME}\"|" \
-              scripts/bootstrap.sh > "dist/career-bootstrap-${GITHUB_REF_NAME}.sh"
-            grep -q "^readonly REF_DEFAULT=\"${GITHUB_REF_NAME}\"$" \
-              "dist/career-bootstrap-${GITHUB_REF_NAME}.sh"
-            cp scripts/bootstrap.sh dist/career-bootstrap.sh
+            # One source, two names: render the tag-pinned script ONCE, then
+            # make the alias a copy of that render (scripts/stage-bootstrap.sh
+            # proves it with cmp). Copying scripts/bootstrap.sh to the alias
+            # would publish an UNPINNED alias beside the pinned asset — the
+            # exact split Study fixed in #66.
+            bash scripts/stage-bootstrap.sh dist
             (
               cd dist
               sha256sum "career-bootstrap-${GITHUB_REF_NAME}.sh" career-bootstrap.sh >> SHA256SUMS
@@ -411,6 +409,42 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           draft: true
           make_latest: false
+      # The upload is one action call for both names, and both come from one
+      # rendered file. Prove it on the release itself: a partial upload, a
+      # concurrent overwrite or a re-run that replaced only one asset leaves
+      # two digests here and fails the job, so the draft never publishes (and
+      # the installer smoke never runs) against a split pair. Mirrors
+      # study-assistant's release.yml post-upload check (#66).
+      - name: Verify the bootstrap pair landed byte-identical
+        if: hashFiles('scripts/bootstrap.sh') != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          versioned="career-bootstrap-${TAG}.sh"
+          alias="career-bootstrap.sh"
+          staged="$(sha256sum "dist/${versioned}" | cut -d' ' -f1)"
+          test "$(sha256sum "dist/${alias}" | cut -d' ' -f1)" = "$staged" \
+            || { echo "::error::the staged alias is not a copy of ${versioned}"; exit 1; }
+          for attempt in 1 2 3 4 5; do
+            assets="$(gh api "repos/${GH_REPO}/releases/tags/${TAG}" \
+              --jq '.assets[] | "\(.name) \(.digest)"')"
+            split=""
+            for name in "$versioned" "$alias"; do
+              digest="$(awk -v n="$name" '$1 == n {print $2}' <<<"$assets")"
+              [ "$digest" = "sha256:${staged}" ] || split="${split}${name}=${digest:-missing} "
+            done
+            if [ -z "$split" ]; then
+              echo "release ${TAG} carries ${versioned} and ${alias} as sha256:${staged}"
+              exit 0
+            fi
+            echo "attempt ${attempt}/5: not yet the staged digest: ${split}"
+            sleep 5
+          done
+          echo "::error::${TAG} does not carry the staged bootstrap pair (want sha256:${staged}): ${split}"
+          exit 1
 
   # Smoke (N-1 -> N) and the draft -> publish transition are delegated to the
   # generated reusable gate. This caller must directly need the bundle job and
