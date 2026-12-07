@@ -1,3 +1,4 @@
+# probe: verify the family-convergence path filter watches .github/** (temporary)
 version: 2
 updates:
   - package-ecosystem: npm
