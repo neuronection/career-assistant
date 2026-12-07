@@ -362,13 +362,11 @@ async def test_cached_channel_falls_back_to_the_full_sweep(monkeypatch):
     assert pdf_service._BROWSER_CHANNEL is None
 
 
-def test_running_footer_reaches_printed_pdf_page_2():
+async def test_running_footer_reaches_printed_pdf_page_2():
     """Margin-box counters land in the printed PDF's own page 2 text
     (the engine is the page-count truth per plan 76). Skips cleanly on
     hosts without any Chromium-class engine — the degradation is honest
     (fixed-footer fallback emits no numbers)."""
-    import asyncio
-
     import pypdfium2 as pdfium
 
     from app.services.cv.cv_pdf_service import (
@@ -384,7 +382,7 @@ def test_running_footer_reaches_printed_pdf_page_2():
         "</style></head><body><div class='pg'>ONE</div><div>TWO</div></body></html>"
     )
     try:
-        pdf_bytes = asyncio.run(html_to_pdf(html))
+        pdf_bytes = await html_to_pdf(html)
     except (PDFEngineUnavailable, RuntimeError):
         pytest.skip("no PDF engine on this host")
     document = pdfium.PdfDocument(pdf_bytes)

@@ -492,8 +492,13 @@ async def test_index_missing_lifecycle(db, kinds, monkeypatch):
     assert note.payload["link"] == "/settings/tools?section=retrieval"
 
 
-async def test_budget_exhausted_lifecycle(db, kinds):
-    now = _now()
+@pytest.mark.parametrize(
+    "now",
+    [None, datetime(2026, 12, 6, 23, 59, 30, tzinfo=UTC)],
+    ids=["wall-clock", "utc-midnight"],
+)
+async def test_budget_exhausted_lifecycle(db, kinds, now):
+    now = now or _now()
     budget = AIBudget(
         name="embed daily",
         task_type="embed",
@@ -521,6 +526,22 @@ async def test_budget_exhausted_lifecycle(db, kinds):
 
     async def retrigger():
         budget.max_tokens = 50
+        # A day-window budget sums only generations inside the *current*
+        # window, so the recurrence must be new spend. Reusing the initial
+        # generation made this test a UTC-midnight time bomb: when the
+        # lifecycle's +60s crossed midnight, the new window held zero usage
+        # and no recurrence could fire.
+        db.add(
+            AIGeneration(
+                task_type="embed",
+                provider="openai",
+                model="text-embedding-3-small",
+                prompt="embed 1 text(s) in the new window",
+                status="ok",
+                tokens_in=100,
+                created_at=now + timedelta(seconds=40),
+            )
+        )
         await db.commit()
 
     note = await _lifecycle(
