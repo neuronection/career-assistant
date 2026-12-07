@@ -52,14 +52,3 @@ jobs:
           echo "$GITLEAKS_SHA256  gitleaks.tgz" | sha256sum -c -
           tar -xzf gitleaks.tgz gitleaks
           ./gitleaks detect --source . --redact -v --config "$config"
-
-  # Compatibility shim for Plan 81's contract migration. The protected branch
-  # still requires `scan`; this job mirrors the real `gitleaks` result so PRs
-  # stay mergeable until protection moves to `gitleaks`. Remove this job in the
-  # follow-up PR after the required context is swapped.
-  scan:
-    name: scan
-    needs: gitleaks
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "scan is the compatibility alias for gitleaks"
