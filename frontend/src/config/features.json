@@ -145,6 +145,12 @@
       "docs": "docs/user/market-guide.md"
     },
     {
+      "key": "/notifications",
+      "state": "on",
+      "since": "2026-12-08",
+      "docs": "docs/user/notifications-and-scheduler.md"
+    },
+    {
       "key": "/profile",
       "state": "on",
       "since": "2026-11-11",
