@@ -6315,6 +6315,10 @@
       "automation": "Automatización",
       "administration": "Administración"
     },
+    "general": {
+      "label": "General",
+      "description": "Idioma de la interfaz y preferencias generales"
+    },
     "account": {
       "label": "Cuenta",
       "description": "Sesiones, contraseña y eliminación de la cuenta"

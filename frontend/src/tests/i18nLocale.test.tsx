@@ -1,20 +1,14 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { Account } from "@/pages/settings/Account";
+import { General } from "@/pages/settings/General";
 import { setAppLocale } from "@/lib/i18n";
 import { formatDay } from "@/lib/time";
+import { useLocaleStore } from "@/stores/localeStore";
 import i18next from "i18next";
 
 const setMyLocale = vi.fn(async (locale: string) => ({ locale, supported: ["en", "de", "el"] }));
-
-vi.mock("@/api/admin", () => ({
-  changeMyPassword: vi.fn(),
-  deleteMyAccount: vi.fn(),
-  listMySessions: vi.fn(async () => []),
-  revokeMySession: vi.fn(),
-}));
 
 vi.mock("@/api/i18n", () => ({
   fetchLocale: vi.fn(async () => ({ locale: "en", supported: ["en", "de", "el"] })),
@@ -23,13 +17,18 @@ vi.mock("@/api/i18n", () => ({
   setInstanceLocale: vi.fn(async (locale: string) => ({ locale, supported: ["en", "de", "el"] })),
 }));
 
+beforeEach(() => {
+  useLocaleStore.setState({ locale: "en", instanceLocale: "en", busy: false, error: null });
+  setMyLocale.mockClear();
+});
+
 afterEach(async () => {
   await setAppLocale("en");
 });
 
-describe("locale switcher", () => {
+describe("locale switcher (Settings → General)", () => {
   test("choosing German persists and updates i18next + html lang", async () => {
-    render(<Account />);
+    render(<General />);
     await userEvent.click(await screen.findByRole("combobox", { name: "English" }));
     await userEvent.click(
       await screen.findByRole("option", { name: "German — Deutsch" })

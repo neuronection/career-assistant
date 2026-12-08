@@ -6,7 +6,6 @@ import {
   Download,
   FileArchive,
   KeyRound,
-  Languages,
   Laptop,
   LogOut,
   Monitor,
@@ -32,25 +31,18 @@ import {
   downloadExport,
 } from "@/api/backgroundJobs";
 import {
-  fetchInstanceLocale,
-  fetchLocale,
-  setInstanceLocale,
-  setMyLocale,
-} from "@/api/i18n";
-import {
   createProfile,
   deleteProfile,
   listProfiles,
   patchProfile,
 } from "@/api/profiles";
-import { SUPPORTED_LOCALES, setAppLocale } from "@/lib/i18n";
 import { formatDateTime } from "@/lib/format";
 import {
   Badge,
   Button,
   ConfirmationModal,
 } from "@/components/ui";
-import { Combobox, Input, localeOptions } from "@neuronection/assistant-ui";
+import { Input } from "@neuronection/assistant-ui";
 import { AccountSessionList } from "@neuronection/assistant-ui/account-session-list";
 import { SettingsPage } from "@/components/settings/SettingsPage";
 import { SettingsSectionCard } from "@/components/settings/SettingsSectionCard";
@@ -59,7 +51,6 @@ import { useAuthStore } from "@/stores/authStore";
 import { useProfilesStore } from "@/stores/profilesStore";
 
 const MIN_PASSWORD_LENGTH = 10;
-const LANGUAGE_OPTIONS = localeOptions([...SUPPORTED_LOCALES]);
 
 function errorText(error: unknown, wrongPassword: string, generic: string): string {
   if (axios.isAxiosError(error)) {
@@ -91,12 +82,10 @@ function deviceIcon(label: string) {
 export function Account() {
   const { t } = useTranslation();
   const dropToLogin = useAuthStore((s) => s.dropToLogin);
-  const isAdmin = useAuthStore((s) => s.user?.is_admin ?? false);
 
   const sections = useMemo(
     () => [
       { id: "s-identity", label: t("account.profilesTitle") },
-      { id: "s-appearance", label: t("account.appearanceTitle") },
       { id: "s-sessions", label: t("account.sessionsTitle") },
       { id: "s-security", label: t("account.securityTitle") },
       { id: "s-data", label: t("account.dataTitle") },
@@ -114,9 +103,6 @@ export function Account() {
     >
       <div className="space-y-4" data-testid="account-page">
       <IdentityCard />
-      <section id="s-appearance" className="mt-4 scroll-mt-4">
-        <AppearanceCard isAdmin={isAdmin} />
-      </section>
       <section id="s-sessions" className="mt-4 scroll-mt-4">
         <SessionsCard dropToLogin={dropToLogin} />
       </section>
@@ -305,105 +291,6 @@ function IdentityCard() {
         }}
         onOpenChange={(open) => (open ? undefined : setPendingDelete(null))}
       />
-    </SettingsSectionCard>
-  );
-}
-
-function AppearanceCard({ isAdmin }: { isAdmin: boolean }) {
-  const { t } = useTranslation();
-  const [locale, setLocaleState] = useState("en");
-  const [instanceLocale, setInstanceLocaleState] = useState("en");
-  const [localeBusy, setLocaleBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
-    fetchLocale()
-      .then((state) => setLocaleState(state.locale))
-      .catch(() => undefined);
-    if (isAdmin) {
-      fetchInstanceLocale()
-        .then((state) => setInstanceLocaleState(state.locale))
-        .catch(() => undefined);
-    }
-  }, [isAdmin]);
-
-  const chooseLocale = async (next: string) => {
-    setLocaleBusy(true);
-    setSaved(false);
-    try {
-      const state = await setMyLocale(next);
-      setLocaleState(state.locale);
-      await setAppLocale(state.locale as (typeof SUPPORTED_LOCALES)[number]);
-      setError(null);
-      setSaved(true);
-    } catch {
-      setError(t("account.localeError"));
-    } finally {
-      setLocaleBusy(false);
-    }
-  };
-
-  const chooseInstanceLocale = async (next: string) => {
-    setLocaleBusy(true);
-    try {
-      const state = await setInstanceLocale(next);
-      setInstanceLocaleState(state.locale);
-      setError(null);
-    } catch {
-      setError(t("account.localeError"));
-    } finally {
-      setLocaleBusy(false);
-    }
-  };
-
-  return (
-    <SettingsSectionCard
-      name="appearance"
-      title={t("account.appearanceTitle")}
-      description={t("account.appearanceDescription")}
-      icon={Languages}
-      saveState={saved ? "saved" : error ? "error" : "idle"}
-      saveError={error ?? undefined}
-    >
-      <div className="max-w-xs" data-testid="account-appearance">
-        <Combobox
-          id="account-language"
-          label={t("account.languageLabel")}
-          hideLabel
-          options={LANGUAGE_OPTIONS}
-          value={locale}
-          onChange={(next) => void chooseLocale(next)}
-          searchLabel={t("account.languageLabel")}
-          searchPlaceholder={t("common.searchPlaceholder")}
-          emptyLabel={t("common.noFilterMatches")}
-          disabled={localeBusy}
-        />
-      </div>
-      {isAdmin ? (
-        <div className="mt-3 space-y-1.5 border-t border-[var(--as-border)] pt-3">
-          <p className="text-xs font-semibold text-[var(--as-fg)]">
-            {t("account.instanceLocaleTitle")}
-          </p>
-          <p className="text-xs text-[var(--as-muted-fg)]">
-            {t("account.instanceLocaleDescription")}
-          </p>
-          <div className="max-w-xs">
-            <Combobox
-              id="instance-language"
-              label={t("account.languageLabel")}
-              hideLabel
-              options={LANGUAGE_OPTIONS}
-              value={instanceLocale}
-              onChange={(next) => void chooseInstanceLocale(next)}
-              searchLabel={t("account.languageLabel")}
-              searchPlaceholder={t("common.searchPlaceholder")}
-              emptyLabel={t("common.noFilterMatches")}
-              disabled={localeBusy}
-            />
-          </div>
-        </div>
-      ) : null}
     </SettingsSectionCard>
   );
 }

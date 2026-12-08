@@ -3,8 +3,10 @@ import { DatastoreQuarantineGate } from "@/components/DatastoreQuarantineDialog"
 import { Layout } from "@/components/Layout";
 import { SessionGate } from "@/components/SessionGate";
 import { SettingsShell } from "@/components/SettingsShell";
+import { SETTINGS_HOME } from "@/config/settingsNav";
 import { About } from "@/pages/About";
 import { Account } from "@/pages/settings/Account";
+import { General } from "@/pages/settings/General";
 import { AIConfig } from "@/pages/settings/AIConfig";
 import { JobRadarSettings } from "@/pages/settings/JobRadar";
 import { Audit } from "@/pages/settings/Audit";
@@ -131,7 +133,8 @@ export function App() {
           <Route path="/cv/templates/:id" element={<CvTemplateEditor />} />
           <Route path="/about" element={<About />} />
           <Route path="/settings" element={<SettingsShell />}>
-            <Route index element={<Navigate to="/settings/account" replace />} />
+            <Route index element={<Navigate to={SETTINGS_HOME} replace />} />
+            <Route path="general" element={<General />} />
             <Route path="account" element={<Account />} />
             <Route path="radar" element={<Navigate to="/radar" replace />} />
             <Route path="ai" element={<AIConfig />} />

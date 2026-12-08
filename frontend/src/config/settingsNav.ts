@@ -8,6 +8,7 @@ import {
   HardDrive,
   ListTree,
   ScrollText,
+  Settings2,
   ShieldCheck,
   Users,
   Wrench,
@@ -30,8 +31,18 @@ export interface SettingsNavItem {
   sectionKey: "personal" | "aiTools" | "automation" | "administration";
 }
 
+/** The settings landing surface (plan 82 H2): `/settings` redirects here. */
+export const SETTINGS_HOME = "/settings/general";
+
 /** Settings sections — add future general settings here. */
 export const settingsNav: SettingsNavItem[] = [
+  {
+    to: SETTINGS_HOME,
+    icon: Settings2,
+    labelKey: "settingsNav.general.label",
+    descriptionKey: "settingsNav.general.description",
+    sectionKey: "personal",
+  },
   {
     to: "/settings/account",
     icon: CircleUser,
