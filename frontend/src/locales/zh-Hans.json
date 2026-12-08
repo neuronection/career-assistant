@@ -6151,6 +6151,10 @@
       "automation": "自动化",
       "administration": "管理"
     },
+    "general": {
+      "label": "常规",
+      "description": "界面语言和应用偏好"
+    },
     "account": {
       "label": "账户",
       "description": "会话、密码和删除账户"

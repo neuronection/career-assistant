@@ -5389,6 +5389,10 @@
       "automation": "Automation",
       "administration": "Administration"
     },
+    "general": {
+      "label": "General",
+      "description": "Interface language and app-wide preferences"
+    },
     "account": {
       "label": "Account",
       "description": "Sessions, password and account deletion"

@@ -7,6 +7,8 @@ catalog title on the job page. The locale is reset to English in a
 `finally` so the shared e2e user never leaks state into other specs.
 """
 
+import re
+
 from conftest import API, BASE_URL, api_headers
 
 
@@ -18,12 +20,15 @@ def _set_locale(page, locale: str) -> None:
 
 
 def test_language_switch_and_overlay_review(page) -> None:
-    page.goto(f"{BASE_URL}/settings/account")
-    page.get_by_test_id("account-appearance").wait_for(state="visible")
+    page.goto(f"{BASE_URL}/settings/general")
+    page.get_by_test_id("general-page").wait_for(state="visible")
 
     try:
-        page.locator("#account-language").click()
-        page.get_by_role("option", name="German — Deutsch").click()
+        # The account menu is the single quick switch (plan 82 H1); the
+        # submenu row's label is the catalog flag + native name.
+        page.get_by_role("button", name="Open user menu").click()
+        page.get_by_role("menuitem", name=re.compile("Language")).click()
+        page.get_by_role("menuitemcheckbox", name=re.compile("Deutsch")).click()
         page.wait_for_function(
             "() => document.documentElement.lang === 'de'", timeout=15_000
         )

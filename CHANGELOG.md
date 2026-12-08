@@ -4,6 +4,13 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Settings → General is the default settings landing.** Interface language
+  moved from Account to General and now has a single owner (`localeStore`); the
+  account menu is the only quick language switch, and the standalone header
+  picker is gone. Account keeps identity, sessions, security, data and delete.
+
 ## [v0.22.0-rc.2] - 2026-12-06
 
 ### Changed

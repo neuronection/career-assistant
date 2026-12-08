@@ -63,7 +63,7 @@ export const NAV: AppNavItem[] = [
   { to: "/guides/market", labelKey: "nav.marketGuide", icon: BookOpen, studentOnly: false },
   { to: "/cv", labelKey: "nav.cvStudio", icon: FileText, studentOnly: false },
   { to: "/profile", labelKey: "nav.profile", icon: UserRound, studentOnly: false, section: "nav.sectionAccount" },
-  { to: "/settings/ai", labelKey: "nav.settings", icon: Settings2, studentOnly: false, matchPrefix: "/settings" },
+  { to: "/settings", labelKey: "nav.settings", icon: Settings2, studentOnly: false, matchPrefix: "/settings" },
 ];
 
 

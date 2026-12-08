@@ -3,7 +3,7 @@ import { Outlet, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Menu } from "lucide-react";
 
-import { Combobox, localeOptions, SidebarNav, TooltipProvider, UserMenu } from "@neuronection/assistant-ui";
+import { localeOptions, SidebarNav, TooltipProvider, UserMenu } from "@neuronection/assistant-ui";
 import { useAuthStore } from "@/stores/authStore";
 import { useBootstrapStore } from "@/stores/bootstrapStore";
 import { useIsShortViewport } from "@/hooks/useMediaQuery";
@@ -11,7 +11,8 @@ import { ChatDock, ChatWidget } from "@/features/chat/components/chat/ChatWidget
 import { effectiveChatMode, useChatStore } from "@/stores/chatStore";
 import { NotificationBell } from "@/components/NotificationBell";
 import { loadUpdateCheck } from "@/components/UpdateBadge";
-import { currentLocale, isSupportedLocale, setAppLocale, SUPPORTED_LOCALES } from "@/lib/i18n";
+import { SUPPORTED_LOCALES } from "@/lib/i18n";
+import { useLocaleStore } from "@/stores/localeStore";
 import { ProfileSwitcherMenu } from "@/components/ProfileSwitcherMenu";
 import { SidebarFooter } from "@/components/SidebarFooter";
 import { ToastHost } from "@/components/ToastHost";
@@ -32,12 +33,18 @@ import { FirstRunSetupGate } from "@/features/profile/components/onboarding/Firs
 import { AiMockChip } from "@/components/ai/AiSetupPrompt";
 import { useMainScrollRestoration } from "@/hooks/useMainScrollRestoration";
 
-const LANGUAGE_OPTIONS = localeOptions([...SUPPORTED_LOCALES]);
+const LANGUAGE_ROWS = localeOptions([...SUPPORTED_LOCALES]).map(({ value, label }) => ({
+  id: value,
+  label,
+}));
 
 export function Layout() {
   const { t } = useTranslation();
   const { user, loadUser } = useAuthStore();
   const { bootstrap, load: loadBootstrap } = useBootstrapStore();
+  const locale = useLocaleStore((state) => state.locale);
+  const setLocale = useLocaleStore((state) => state.setLocale);
+  const loadLocale = useLocaleStore((state) => state.load);
   const navigate = useNavigate();
   const location = useLocation();
   const mainRef = useRef<HTMLElement | null>(null);
@@ -92,11 +99,8 @@ export function Layout() {
   }, [user, loadBootstrap]);
 
   useEffect(() => {
-    const locale = bootstrap?.locale;
-    if (locale && isSupportedLocale(locale) && locale !== currentLocale()) {
-      void setAppLocale(locale);
-    }
-  }, [bootstrap?.locale]);
+    void loadLocale();
+  }, [loadLocale]);
 
   // Close the mobile drawer on navigation (desktop is unaffected — the
   // sidebar is permanently visible at lg+).
@@ -192,21 +196,6 @@ export function Layout() {
           </button>
           <div className="flex-1" />
           <div className="flex items-center gap-2">
-            <div className="hidden w-44 sm:block">
-              <Combobox
-                label={t("account.languageLabel")}
-                hideLabel
-                options={LANGUAGE_OPTIONS}
-                value={currentLocale()}
-                onChange={(next) => {
-                  if (isSupportedLocale(next)) void setAppLocale(next);
-                }}
-                searchLabel={t("account.languageLabel")}
-                searchPlaceholder={t("common.searchPlaceholder")}
-                emptyLabel={t("common.noFilterMatches")}
-                className="w-44"
-              />
-            </div>
             <AiMockChip />
             {user && <ProfileSwitcherMenu />}
             {user && <NotificationBell />}
@@ -242,6 +231,10 @@ export function Layout() {
                     window.open(updateCheck.release_url, "_blank", "noreferrer");
                   }
                 }}
+                language={locale}
+                onLanguageChange={(next) => void setLocale(next)}
+                languages={LANGUAGE_ROWS}
+                labels={{ language: t("account.languageLabel") }}
                 onLogout={() => void useAuthStore.getState().logout()}
                 logoutLabel={t("auth.signOut")}
               />

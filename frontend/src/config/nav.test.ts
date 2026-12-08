@@ -24,9 +24,9 @@ describe("resolveActiveId", () => {
   });
 
   it("uses matchPrefix when set", () => {
-    expect(resolveActiveId("/settings/ai")).toBe("/settings/ai");
-    expect(resolveActiveId("/settings/users")).toBe("/settings/ai");
-    expect(resolveActiveId("/settings/anything/nested")).toBe("/settings/ai");
+    expect(resolveActiveId("/settings")).toBe("/settings");
+    expect(resolveActiveId("/settings/users")).toBe("/settings");
+    expect(resolveActiveId("/settings/anything/nested")).toBe("/settings");
   });
 
   it("prefers the longest prefix", () => {
@@ -43,7 +43,7 @@ describe("resolveActiveId", () => {
   });
 
   it("resolves the Settings entry and its matchPrefix", () => {
-    expect(resolveActiveId("/settings/users")).toBe("/settings/ai");
+    expect(resolveActiveId("/settings/users")).toBe("/settings");
   });
 
   it("registry keeps its shape", () => {
@@ -56,7 +56,7 @@ describe("resolveActiveId", () => {
     // divider lives on the Catalog entry that opens it).
     expect(NAV[6]).toMatchObject({ to: "/postings/stats" });
     expect(NAV[5]).toMatchObject({ to: "/companies" });
-    expect(NAV[NAV.length - 1].to).toBe("/settings/ai");
+    expect(NAV[NAV.length - 1].to).toBe("/settings");
   });
 
   it("keeps every registry-backed page visible in navigation", () => {

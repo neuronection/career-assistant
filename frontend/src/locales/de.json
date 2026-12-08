@@ -5388,6 +5388,10 @@
       "automation": "Automatisierung",
       "administration": "Verwaltung"
     },
+    "general": {
+      "label": "Allgemein",
+      "description": "Oberflächensprache und app-weite Einstellungen"
+    },
     "account": {
       "label": "Konto",
       "description": "Sitzungen, Passwort und Kontoentfernung"
