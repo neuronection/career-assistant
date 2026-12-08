@@ -13,7 +13,7 @@ from app.models.enums import ProposalAction, ProposalKind, ProposalStatus
 from app.models.experience_model import ExperienceItem, ExperienceSkill
 from app.models.profile_proposal_model import ProfileProposal
 from app.models.user_model import Profile, UserSkill
-from app.schemas.cv import CvContextRef, CvContextSelection
+from app.schemas.cv import CvContextSelection
 from app.schemas.profile import ProfileSectionUpdate
 from app.schemas.profile_entities import (
     CertificationIn,
@@ -395,65 +395,56 @@ class ApplyMixin(DiffMixin):
     # ---------------------------------------------------------- loaders
 
     async def _apply_cv_set_bullets(self, payload: dict, user_id: uuid.UUID) -> dict:
-        """Write the approved bullet list through the two-layer model:
-        a bullets VARIANT pinned on this CV. Restore (revert) unpins —
-        the profile bullets render again. Overrides never carry
-        achievements."""
-        from app.schemas.cv_synth import (
-            CvSynthBullet,
-            CvSynthItemCreate,
-            CvSynthItemUpdate,
-            CvSynthPayload,
-            CvSynthVoice,
-        )
+        """Write the approved bullet list into the CV-local override layer.
+
+        Plan 229 S0.3: bullets are a CV-local achievements override
+        (`[{"text"}]`), not a pinned variant. Revert restores the card's
+        captured `before` list (or drops the field when it was empty); the
+        profile item is never modified.
+        """
+        from sqlalchemy.orm.attributes import flag_modified
+
         from app.services.cv.cv_service import CvService
-        from app.services.cv.cv_synth_service import CvSynthService
 
         cv = await CvService(self.db).get_owned(uuid.UUID(str(payload["cv_id"])), user_id)
         source_key = payload["source_key"]
         item_id = payload["item_id"]
-        pin_key = f"{source_key}:{item_id}"
-        selection = CvContextSelection.model_validate(cv.context or {})
-        service = CvSynthService(self.db)
+        if not payload.get("restore"):
+            from app.services.cv.cv_synth_service import pinned_fields_for
+
+            owned = await pinned_fields_for(self.db, cv, source_key, item_id)
+            if "achievements" in owned:
+                raise ValidationError("this item is pinned — edit the version or unpin it")
+        ref = f"{source_key}:{item_id}"
+        working = dict(cv.working_content or {})
+        overrides = {
+            key: dict(value)
+            for key, value in (working.get("overrides") or {}).items()
+            if isinstance(value, dict)
+        }
+        patch = dict(overrides.get(ref) or {})
         if payload.get("restore"):
-            selection.synth_pins = {
-                key: value for key, value in (selection.synth_pins or {}).items() if key != pin_key
-            }
-        else:
-            bullets_payload = CvSynthPayload(
-                achievements=[
-                    CvSynthBullet(text=str(bullet)) for bullet in payload.get("bullets") or []
-                ]
-            )
-            pinned_id = (selection.synth_pins or {}).get(pin_key)
-            if pinned_id:
-                # Plan 110: the pinned row keeps its other fields
-                # (description/summary) — achievements are a field patch,
-                # never a whole-payload clobber.
-                merged = dict(
-                    (await service.get_owned(uuid.UUID(str(pinned_id)), user_id)).payload or {}
-                )
-                merged["achievements"] = list(bullets_payload.achievements)
-                await service.update(
-                    uuid.UUID(str(pinned_id)),
-                    user_id,
-                    CvSynthItemUpdate(payload=CvSynthPayload.model_validate(merged)),
-                )
+            before = payload.get("before") or []
+            bullets = [
+                {"text": str(entry.get("text") or "")}
+                for entry in before
+                if isinstance(entry, dict) and str(entry.get("text") or "").strip()
+            ]
+            if bullets:
+                patch["achievements"] = bullets
             else:
-                row = await service.create_manual(
-                    user_id,
-                    CvSynthItemCreate(
-                        refs=[CvContextRef(source_key=source_key, item_id=item_id)],
-                        scope="bullets",
-                        payload=bullets_payload,
-                        voice=CvSynthVoice(language=str(cv.language or "en")),
-                    ),
-                )
-                selection.synth_pins = {
-                    **(selection.synth_pins or {}),
-                    pin_key: str(row.id),
-                }
-        cv.context = selection.model_dump(mode="json")
+                patch.pop("achievements", None)
+        else:
+            patch["achievements"] = [
+                {"text": str(bullet)} for bullet in payload.get("bullets") or []
+            ]
+        if patch:
+            overrides[ref] = patch
+        else:
+            overrides.pop(ref, None)
+        working["overrides"] = overrides
+        cv.working_content = working
+        flag_modified(cv, "working_content")
         await self.db.flush()
         return {"kind": ProposalKind.CV_SET_BULLETS.value, "id": str(cv.id)}
 
@@ -470,6 +461,12 @@ class ApplyMixin(DiffMixin):
         if pinned_id:
             variant = await CvSynthService(self.db).get_owned(uuid.UUID(str(pinned_id)), cv.user_id)
             entries = (variant.payload or {}).get("achievements")
+        if entries is None:
+            patch = ((cv.working_content or {}).get("overrides") or {}).get(
+                f"{payload.get('source_key')}:{payload.get('item_id')}"
+            )
+            if isinstance(patch, dict):
+                entries = patch.get("achievements")
         before = [
             str(entry.get("text") or "") for entry in entries or [] if isinstance(entry, dict)
         ]

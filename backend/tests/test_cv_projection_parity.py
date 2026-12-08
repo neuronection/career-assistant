@@ -191,3 +191,43 @@ def test_max_bullets_parity():
     out = _lanes(_blocks(max_bullets=3), snapshot)
     assert "Bullet 4" not in out["html"]
     assert "Bullet 4" not in out["md"], "the block's max_bullets caps every lane"
+
+
+def test_generation_fidelity_eight_bullets_parity():
+    """Generated bullets land as CV-local overrides and print identically."""
+    from app.services.cv.cv_context_service import apply_overrides
+
+    snapshot = _snapshot()
+    snapshot["experience"][0]["achievements"] = []
+    overrides = {
+        "experience:exp-1": {
+            "achievements": [{"text": f"Generated bullet {n}"} for n in range(1, 9)]
+        }
+    }
+    effective = apply_overrides(snapshot, {"experience": ["exp-1"]}, overrides)
+    _assert_parity(_blocks(max_bullets=8), effective)
+    out = _lanes(_blocks(max_bullets=8), effective)
+    assert "Generated bullet 8" in out["html"]
+    assert "Generated bullet 8" in out["md"]
+
+
+def test_string_achievements_are_ignored_on_read():
+    from app.services.cv.cv_context_service import apply_overrides
+
+    snapshot = _snapshot()
+    snapshot["experience"][0]["achievements"] = [{"text": "Profile bullet"}]
+    result = apply_overrides(
+        snapshot,
+        {"experience": ["exp-1"]},
+        {"experience:exp-1": {"achievements": ["legacy string"]}},
+    )
+    assert result["experience"][0]["achievements"] == [{"text": "Profile bullet"}]
+
+
+def test_typed_write_models_normalize_rich_text():
+    from app.schemas.cv import CvOverridePatch
+    from app.services.cv.cv_blocks import CustomTextProps
+
+    assert CvOverridePatch(description="<b>bold</b> text").description == "bold text"
+    assert CvOverridePatch(achievements=["legacy"]).achievements is None
+    assert CustomTextProps(title="About", text="<script>x</script>safe").text == "xsafe"

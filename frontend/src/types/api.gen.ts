@@ -6578,6 +6578,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cv/{cv_id}/context/pin/detach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Detach Synth Pin
+         * @description Materialize a pinned variant's text into the CV, then unpin it.
+         *
+         *     The write-then-unpin order means a failed unpin leaves the override
+         *     stored (still hidden behind the pin), so a retry loses nothing. The
+         *     saved version is unchanged; only this CV's local text is detached.
+         */
+        put: operations["detach_synth_pin_api_v1_cv__cv_id__context_pin_detach_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cv/{cv_id}/context/status": {
         parameters: {
             query?: never;
@@ -14047,6 +14071,14 @@ export interface components {
             };
         };
         /**
+         * CvBullet
+         * @description One canonical CV bullet: `{"text"}` everywhere (plan 229).
+         */
+        CvBullet: {
+            /** Text */
+            text: string;
+        };
+        /**
          * CvChoiceApproveIn
          * @description Approve body for option pickers: the selected option keys.
          *
@@ -14250,6 +14282,8 @@ export interface components {
         /** CvDocumentUpdate */
         CvDocumentUpdate: {
             context?: components["schemas"]["CvContextSelection"] | null;
+            /** Expected Updated At */
+            expected_updated_at?: string | null;
             /** Language */
             language?: string | null;
             /** Max Pages */
@@ -14264,10 +14298,7 @@ export interface components {
             template_id?: string | null;
             /** Title */
             title?: string | null;
-            /** Working Content */
-            working_content?: {
-                [key: string]: unknown;
-            } | null;
+            working_content?: components["schemas"]["CvWorkingContent"] | null;
         };
         /**
          * CvEvidenceRef
@@ -14488,7 +14519,26 @@ export interface components {
          */
         CvOpsRequest: {
             /** Ops */
-            ops?: (components["schemas"]["SetTemplateOp"] | components["schemas"]["ApplyThemeOp"] | components["schemas"]["UpdateDesignOp"] | components["schemas"]["SetContextOp"] | components["schemas"]["SetDocOptionsOp"] | components["schemas"]["AddBlockOp"] | components["schemas"]["RemoveBlockOp"] | components["schemas"]["MoveBlockOp"] | components["schemas"]["SetBlockAreaOp"] | components["schemas"]["UpdateBlockPropsOp"] | components["schemas"]["SetOverrideOp"] | components["schemas"]["UpsertVariantOp"])[];
+            ops?: (components["schemas"]["SetTemplateOp"] | components["schemas"]["ApplyThemeOp"] | components["schemas"]["UpdateDesignOp"] | components["schemas"]["SetContextOp"] | components["schemas"]["SetDocOptionsOp"] | components["schemas"]["AddBlockOp"] | components["schemas"]["RemoveBlockOp"] | components["schemas"]["MoveBlockOp"] | components["schemas"]["SetBlockAreaOp"] | components["schemas"]["UpdateBlockPropsOp"] | components["schemas"]["SetOverrideOp"] | components["schemas"]["SetBulletsOp"] | components["schemas"]["UpsertVariantOp"])[];
+        };
+        /**
+         * CvOverridePatch
+         * @description Typed per-item CV override.
+         *
+         *     New writes are strict (the write gates refuse unrenderable fields and
+         *     bad achievements); stored rows are read tolerantly — unknown keys ride
+         *     along (`extra="allow"`) and non-canonical achievements are dropped
+         *     rather than raising.
+         */
+        CvOverridePatch: {
+            /** Achievements */
+            achievements?: components["schemas"]["CvBullet"][] | null;
+            /** Description */
+            description?: string | null;
+            /** Summary */
+            summary?: string | null;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * CvPageSize
@@ -14545,6 +14595,16 @@ export interface components {
             line_count: number;
             /** Text */
             text: string;
+        };
+        /**
+         * CvPinRefIn
+         * @description One pinned item ref (detach materializes then unpins).
+         */
+        CvPinRefIn: {
+            /** Item Id */
+            item_id: string;
+            /** Source Key */
+            source_key: string;
         };
         /** CvPreviewOut */
         CvPreviewOut: {
@@ -15130,6 +15190,26 @@ export interface components {
             id: string;
             /** Version */
             version: number;
+        };
+        /**
+         * CvWorkingContent
+         * @description Typed working-content state; unknown top-level keys are preserved.
+         *
+         *     `model_dump(exclude_unset=True)` on a write emits only the keys the
+         *     caller provided, so an omitted `overrides` never erases the stored
+         *     map (plan 229 S0.3).
+         */
+        CvWorkingContent: {
+            /** Blocks */
+            blocks?: {
+                [key: string]: unknown;
+            }[];
+            /** Overrides */
+            overrides?: {
+                [key: string]: components["schemas"]["CvOverridePatch"];
+            };
+        } & {
+            [key: string]: unknown;
         };
         /**
          * DashboardOut
@@ -18604,6 +18684,11 @@ export interface components {
              * @default
              */
             detail: string;
+            /**
+             * Dropped Bullets
+             * @default 0
+             */
+            dropped_bullets: number;
             /** Ok */
             ok: boolean;
             /** Op */
@@ -22285,6 +22370,26 @@ export interface components {
              * @enum {string}
              */
             op: "set_block_area";
+        };
+        /**
+         * SetBulletsOp
+         * @description Bullet-list rewrite over one resolved item on THIS CV (plan 107).
+         */
+        SetBulletsOp: {
+            /** Bullets */
+            bullets: string[];
+            /** Item Id */
+            item_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_bullets";
+            /**
+             * Source Key
+             * @enum {string}
+             */
+            source_key: "experience" | "projects" | "volunteer";
         };
         /**
          * SetContextOp
@@ -36081,6 +36186,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CvSynthPinIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CvDocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detach_synth_pin_api_v1_cv__cv_id__context_pin_detach_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cv_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CvPinRefIn"];
             };
         };
         responses: {

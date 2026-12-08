@@ -9,6 +9,7 @@ import uuid
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.errors import NotFoundError, ValidationError
 from app.models.cv_model import CvDocument, CvVersion
@@ -89,7 +90,11 @@ class CvService:
                 await self._require_owned_photo(user_id, data["photo_document_id"])
             cv.photo_document_id = data["photo_document_id"]
         if data.get("working_content") is not None:
-            cv.working_content = data["working_content"]
+            incoming = data["working_content"]
+            working = dict(cv.working_content or {})
+            working.update(incoming)
+            cv.working_content = working
+            flag_modified(cv, "working_content")
         if data.get("context") is not None:
             CvContextSelection.model_validate(data["context"])
             cv.context = data["context"]

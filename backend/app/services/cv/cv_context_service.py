@@ -708,6 +708,8 @@ def _clean_achievements(value: Any) -> list[dict] | None:
         for entry in value
         if isinstance(entry, dict) and str(entry.get("text") or "").strip()
     ]
+    if value and not cleaned:
+        return None
     return cleaned
 
 

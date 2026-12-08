@@ -9,9 +9,10 @@ contract kit: props round-trip + sample renders + renderer parity.
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.errors import ValidationError
+from app.services.cv.rich_text import validate_rich_text
 
 HEX_COLOR = "^#[0-9a-fA-F]{6}$"
 
@@ -251,6 +252,11 @@ class CustomTextProps(BaseModel):
     title: str = Field(min_length=1, max_length=60)
     text: str = Field(default="", max_length=2000)
     container: BlockContainer = Field(default_factory=BlockContainer)
+
+    @field_validator("text")
+    @classmethod
+    def _rich(cls, value: str) -> str:
+        return validate_rich_text(value, 2000)
 
 
 class LetterProps(BaseModel):

@@ -10,9 +10,97 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.enums import CvKind, CvPageSize, CvStatus
+from app.services.cv.rich_text import validate_rich_text
+
+
+class CvBullet(BaseModel):
+    """One canonical CV bullet: `{"text"}` everywhere (plan 229)."""
+
+    text: str = Field(max_length=500)
+
+    @field_validator("text")
+    @classmethod
+    def _rich(cls, value: str) -> str:
+        return validate_rich_text(value, 500)
+
+
+def _tolerant_bullets(value):
+    """Stored rows may carry legacy bullet shapes; never 500 on read."""
+    if value is None or not isinstance(value, list):
+        return None
+    cleaned = []
+    for entry in value:
+        if isinstance(entry, dict):
+            text = str(entry.get("text") or "").strip()
+            if text:
+                cleaned.append({"text": text[:500]})
+    if value and not cleaned:
+        return None
+    return cleaned
+
+
+class CvOverridePatch(BaseModel):
+    """Typed per-item CV override.
+
+    New writes are strict (the write gates refuse unrenderable fields and
+    bad achievements); stored rows are read tolerantly — unknown keys ride
+    along (`extra="allow"`) and non-canonical achievements are dropped
+    rather than raising.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    description: str | None = Field(default=None, max_length=4000)
+    summary: str | None = Field(default=None, max_length=2000)
+    achievements: list[CvBullet] | None = None
+
+    @field_validator("description", "summary")
+    @classmethod
+    def _rich(cls, value: str | None, info) -> str | None:
+        if value is None:
+            return None
+        return validate_rich_text(value, 4000 if info.field_name == "description" else 2000)
+
+    @field_validator("achievements", mode="before")
+    @classmethod
+    def _bullets(cls, value):
+        return _tolerant_bullets(value)
+
+
+class CvWorkingContent(BaseModel):
+    """Typed working-content state; unknown top-level keys are preserved.
+
+    `model_dump(exclude_unset=True)` on a write emits only the keys the
+    caller provided, so an omitted `overrides` never erases the stored
+    map (plan 229 S0.3).
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    blocks: list[dict] = Field(default_factory=list)
+    overrides: dict[str, CvOverridePatch] = Field(default_factory=dict)
+
+    @field_validator("overrides", mode="before")
+    @classmethod
+    def _tolerant_overrides(cls, value):
+        if not isinstance(value, dict):
+            return {}
+        out: dict[str, dict] = {}
+        for ref, patch in value.items():
+            if not isinstance(patch, dict):
+                continue
+            clean = dict(patch)
+            if "achievements" in clean:
+                bullets = _tolerant_bullets(clean.get("achievements"))
+                if bullets is None:
+                    clean.pop("achievements", None)
+                else:
+                    clean["achievements"] = bullets
+            out[str(ref)] = clean
+        return out
 
 
 class CvSourcePage(BaseModel):
@@ -105,8 +193,9 @@ class CvDocumentUpdate(BaseModel):
     target_posting_id: uuid.UUID | None = None
     template_id: uuid.UUID | None = None
     photo_document_id: uuid.UUID | None = None
-    working_content: dict | None = None
+    working_content: CvWorkingContent | None = None
     context: CvContextSelection | None = None
+    expected_updated_at: datetime | None = None
 
 
 class CvVersionOut(BaseModel):

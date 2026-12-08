@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from app.ai.agents.cv_builder_chat import apply_operation
 from app.models.experience_model import ExperienceItem
 from app.schemas.cv import CvDocumentCreate
-from app.schemas.cv_assistant import SetOverrideOp, UpsertVariantOp
+from app.schemas.cv_assistant import SetBulletsOp, SetOverrideOp, UpsertVariantOp
 from app.schemas.cv_synth import (
     CvSynthBullet,
     CvSynthItemCreate,
@@ -60,9 +60,7 @@ async def _variant(db, user, item, *, description="Pinned description", bullets=
 
 
 async def _pin(db, cv, item, variant):
-    await CvSynthService(db).pin_single(
-        cv, cv.user_id, "experience", str(item.id), str(variant.id)
-    )
+    await CvSynthService(db).pin_single(cv, cv.user_id, "experience", str(item.id), str(variant.id))
     await db.refresh(cv)
     return cv
 
@@ -130,9 +128,7 @@ async def test_upsert_variant_deletes_the_same_fields_overrides(db, auth_headers
     )
     ref = f"experience:{item.id}"
     cv.working_content = {
-        "blocks": [
-            {"kind": "items", "props": {"title": "Work", "source_key": "experience"}}
-        ],
+        "blocks": [{"kind": "items", "props": {"title": "Work", "source_key": "experience"}}],
         "overrides": {
             ref: {
                 "description": "Old override",
@@ -215,3 +211,58 @@ async def test_dual_layer_lint_flags_an_override_behind_a_pin(db, auth_headers):
     dual = [check for check in checks if check["id"] == "dual_layer"]
     assert dual and dual[0]["level"] == "warn"
     assert "description" in dual[0]["message"]
+
+
+async def test_set_bullets_writes_the_override_and_reports_dropped(db, auth_headers):
+    user = await _auth_user(db)
+    cv = await _cv(db, user)
+    item = await _experience(db, user)
+    cv.working_content = {
+        "blocks": [
+            {
+                "kind": "items",
+                "props": {
+                    "title": "Work",
+                    "source_key": "experience",
+                    "max_bullets": 3,
+                },
+            }
+        ],
+        "overrides": {},
+    }
+    await db.commit()
+
+    result = await apply_operation(
+        db,
+        cv,
+        SetBulletsOp(
+            source_key="experience",
+            item_id=str(item.id),
+            bullets=[f"Bullet {n}" for n in range(1, 6)],
+        ),
+    )
+    assert result.ok is True, result.detail
+    assert result.dropped_bullets == 2
+    await db.refresh(cv)
+    patch = (cv.working_content or {}).get("overrides", {}).get(f"experience:{item.id}")
+    assert len(patch["achievements"]) == 5, "the op stores up to 12; the block caps display"
+
+
+async def test_set_bullets_refuses_a_pin_that_owns_achievements(db, auth_headers):
+    user = await _auth_user(db)
+    cv = await _cv(db, user)
+    item = await _experience(db, user)
+    variant = await _variant(db, user, item, bullets=["Pinned bullet"])
+    await _pin(db, cv, item, variant)
+
+    result = await apply_operation(
+        db,
+        cv,
+        SetBulletsOp(
+            source_key="experience",
+            item_id=str(item.id),
+            bullets=["Shadow bullet"],
+        ),
+    )
+    assert result.ok is False
+    assert "pinned" in result.detail

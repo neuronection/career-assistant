@@ -6028,6 +6028,21 @@
         "title": "CvApplyRequest",
         "type": "object"
       },
+      "CvBullet": {
+        "description": "One canonical CV bullet: `{\"text\"}` everywhere (plan 229).",
+        "properties": {
+          "text": {
+            "maxLength": 500,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "CvBullet",
+        "type": "object"
+      },
       "CvChoiceApproveIn": {
         "description": "Approve body for option pickers: the selected option keys.\n\nKeys stay optional at the HTTP edge (plain approvals post `{}`);\n``cv_choice`` semantics enforce them in the service.",
         "properties": {
@@ -6522,6 +6537,18 @@
               }
             ]
           },
+          "expected_updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Updated At"
+          },
           "language": {
             "anyOf": [
               {
@@ -6620,14 +6647,12 @@
           "working_content": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/CvWorkingContent"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Working Content"
+            ]
           }
         },
         "title": "CvDocumentUpdate",
@@ -7060,6 +7085,7 @@
                   "move_block": "#/components/schemas/MoveBlockOp",
                   "remove_block": "#/components/schemas/RemoveBlockOp",
                   "set_block_area": "#/components/schemas/SetBlockAreaOp",
+                  "set_bullets": "#/components/schemas/SetBulletsOp",
                   "set_context": "#/components/schemas/SetContextOp",
                   "set_doc_options": "#/components/schemas/SetDocOptionsOp",
                   "set_override": "#/components/schemas/SetOverrideOp",
@@ -7105,6 +7131,9 @@
                   "$ref": "#/components/schemas/SetOverrideOp"
                 },
                 {
+                  "$ref": "#/components/schemas/SetBulletsOp"
+                },
+                {
                   "$ref": "#/components/schemas/UpsertVariantOp"
                 }
               ]
@@ -7115,6 +7144,52 @@
           }
         },
         "title": "CvOpsRequest",
+        "type": "object"
+      },
+      "CvOverridePatch": {
+        "additionalProperties": true,
+        "description": "Typed per-item CV override.\n\nNew writes are strict (the write gates refuse unrenderable fields and\nbad achievements); stored rows are read tolerantly \u2014 unknown keys ride\nalong (`extra=\"allow\"`) and non-canonical achievements are dropped\nrather than raising.",
+        "properties": {
+          "achievements": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CvBullet"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Achievements"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "title": "CvOverridePatch",
         "type": "object"
       },
       "CvPageSize": {
@@ -7225,6 +7300,29 @@
           "line_count"
         ],
         "title": "CvParseViewPage",
+        "type": "object"
+      },
+      "CvPinRefIn": {
+        "description": "One pinned item ref (detach materializes then unpins).",
+        "properties": {
+          "item_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Item Id",
+            "type": "string"
+          },
+          "source_key": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Source Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_key",
+          "item_id"
+        ],
+        "title": "CvPinRefIn",
         "type": "object"
       },
       "CvPreviewOut": {
@@ -8648,6 +8746,29 @@
           "created_at"
         ],
         "title": "CvVersionOut",
+        "type": "object"
+      },
+      "CvWorkingContent": {
+        "additionalProperties": true,
+        "description": "Typed working-content state; unknown top-level keys are preserved.\n\n`model_dump(exclude_unset=True)` on a write emits only the keys the\ncaller provided, so an omitted `overrides` never erases the stored\nmap (plan 229 S0.3).",
+        "properties": {
+          "blocks": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "overrides": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CvOverridePatch"
+            },
+            "title": "Overrides",
+            "type": "object"
+          }
+        },
+        "title": "CvWorkingContent",
         "type": "object"
       },
       "DashboardOut": {
@@ -17734,6 +17855,11 @@
             "maxLength": 300,
             "title": "Detail",
             "type": "string"
+          },
+          "dropped_bullets": {
+            "default": 0,
+            "title": "Dropped Bullets",
+            "type": "integer"
           },
           "ok": {
             "title": "Ok",
@@ -27161,6 +27287,48 @@
           "area"
         ],
         "title": "SetBlockAreaOp",
+        "type": "object"
+      },
+      "SetBulletsOp": {
+        "description": "Bullet-list rewrite over one resolved item on THIS CV (plan 107).",
+        "properties": {
+          "bullets": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "minItems": 0,
+            "title": "Bullets",
+            "type": "array"
+          },
+          "item_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Item Id",
+            "type": "string"
+          },
+          "op": {
+            "const": "set_bullets",
+            "default": "set_bullets",
+            "title": "Op",
+            "type": "string"
+          },
+          "source_key": {
+            "enum": [
+              "experience",
+              "projects",
+              "volunteer"
+            ],
+            "title": "Source Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_key",
+          "item_id",
+          "bullets"
+        ],
+        "title": "SetBulletsOp",
         "type": "object"
       },
       "SetContextOp": {
@@ -50418,6 +50586,60 @@
           }
         },
         "summary": "Set Synth Pin",
+        "tags": [
+          "cv"
+        ]
+      }
+    },
+    "/api/v1/cv/{cv_id}/context/pin/detach": {
+      "put": {
+        "description": "Materialize a pinned variant's text into the CV, then unpin it.\n\nThe write-then-unpin order means a failed unpin leaves the override\nstored (still hidden behind the pin), so a retry loses nothing. The\nsaved version is unchanged; only this CV's local text is detached.",
+        "operationId": "detach_synth_pin_api_v1_cv__cv_id__context_pin_detach_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cv_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cv Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CvPinRefIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CvDocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Detach Synth Pin",
         "tags": [
           "cv"
         ]

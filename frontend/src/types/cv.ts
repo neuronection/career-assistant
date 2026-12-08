@@ -279,6 +279,7 @@ export interface CvDocumentUpdate {
   photo_document_id?: string | null;
   working_content?: CvWorkingContent;
   context?: CvContextSelection;
+  expected_updated_at?: string | null;
 }
 
 export interface CvContextResolutionRef {

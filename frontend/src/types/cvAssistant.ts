@@ -1,10 +1,12 @@
-import type { CvBlock, CvRenderMetrics } from "@/types/cv";
+import type { CvBlock, CvOverridePatch, CvRenderMetrics } from "@/types/cv";
 import type { CvDesignTokens } from "@/types/cvTemplate";
 
 export interface CvAssistantOpResult {
   op: string;
   ok: boolean;
   detail: string;
+  /** Bullets the section will not print because max_bullets is lower. */
+  dropped_bullets?: number;
 }
 
 export interface CvAssistantCritiqueIssue {
@@ -36,7 +38,7 @@ export interface CvAssistantDocumentState {
 export interface CvAssistantState {
   document: CvAssistantDocumentState;
   blocks: CvBlock[];
-  overrides: Record<string, Record<string, string>>;
+  overrides: Record<string, CvOverridePatch>;
   html: string;
   metrics: CvRenderMetrics;
   resolution: {

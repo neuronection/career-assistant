@@ -188,6 +188,18 @@ async def resolve_cv_set_bullets(db: AsyncSession, user_id: uuid.UUID, payload: 
     if row is None:
         raise ValidationError("Target item is not on this CV's context — include it first")
     selection = CvContextSelection.model_validate(cv.context or {})
+    # Plan 229 S0.3: bullets live in the CV-local override layer. Legacy
+    # pinned bullets variants still read as the current text (pin wins).
+    override_entries: list[dict] | None = None
+    override_patch = ((cv.working_content or {}).get("overrides") or {}).get(
+        f"{source_key}:{item_id}"
+    )
+    if isinstance(override_patch, dict) and override_patch.get("achievements") is not None:
+        override_entries = [
+            {"text": str(entry.get("text") or "")}
+            for entry in override_patch.get("achievements") or []
+            if isinstance(entry, dict) and str(entry.get("text") or "").strip()
+        ]
     # Plan 110 single slot: one pin key per item; when the pinned row
     # carries achievements, those ARE the current bullets.
     pinned_id = (selection.synth_pins or {}).get(f"{source_key}:{item_id}")
@@ -212,6 +224,13 @@ async def resolve_cv_set_bullets(db: AsyncSession, user_id: uuid.UUID, payload: 
         for entry in row.get("achievements") or []
         if isinstance(entry, dict)
     ]
+    before = (
+        variant_entries
+        if variant_entries is not None
+        else override_entries
+        if override_entries is not None
+        else base
+    )
     return {
         "cv_title": cv.title,
         "item_label": str(row.get("title") or row.get("program") or item_id),
@@ -219,8 +238,9 @@ async def resolve_cv_set_bullets(db: AsyncSession, user_id: uuid.UUID, payload: 
             "title": str(row.get("title") or ""),
             "org": str(row.get("org_name") or row.get("org") or ""),
         },
-        "before": variant_entries if variant_entries is not None else base,
+        "before": before,
         "prior": variant_entries,
+        "prior_override": override_entries,
         "prior_variant_id": pinned_id,
         "cv_updated_at": cv.updated_at,
     }
