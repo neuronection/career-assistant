@@ -1,7 +1,12 @@
 """Plan 229 S0.6 — restore reproduces text, override, pin and template."""
 
+import asyncio
+import json
 import uuid
 
+from alembic.config import Config
+
+from alembic import command
 from app.models.cv_template_model import CvTemplate
 from app.models.enums import CvVersionCreator
 from app.schemas.cv import CvDocumentCreate
@@ -12,7 +17,7 @@ from app.schemas.cv_synth import (
     CvSynthVoice,
 )
 from app.services.cv.cv_builder_service import CvBuilderService
-from app.services.cv.cv_restore_fold import fold_legacy_version
+from app.services.cv.cv_restore_fold import fold_prechange_version
 from app.services.cv.cv_service import CvService
 from app.services.cv.cv_synth_service import CvSynthService
 from app.services.postings.engagement_service import canonical_hash
@@ -168,7 +173,7 @@ async def test_fold_materializes_printed_rows_and_custom_mode(db, auth_headers):
         "snapshot_index": {"basics": ["basics"], "experience": [str(item.id)]},
     }
     old_resolution = {"synth_applied": {ref: str(uuid.uuid4())}}
-    folded = fold_legacy_version(old_content, old_resolution)
+    folded = fold_prechange_version(old_content, old_resolution)
     assert folded["working_content"]["overrides"][ref]["description"] == "Printed description"
     assert folded["working_content"]["overrides"][ref]["achievements"] == [
         {"text": "Printed bullet"}
@@ -209,3 +214,124 @@ async def test_restore_survives_an_item_deleted_since_compile(db, auth_headers):
     assert restored.working_content["blocks"] == BLOCKS
     resolution = await builder.resolution(restored)
     assert "experience" not in resolution.snapshot
+
+
+async def test_restore_refuses_an_unreadable_template(db, auth_headers):
+    from app.core.errors import NotFoundError
+
+    user = await _auth_user(db)
+    template = await _template(db, user)
+    cv = await _cv(db, user, template.id)
+    cv.working_content = {"blocks": BLOCKS, "overrides": {}}
+    await db.commit()
+    builder = CvBuilderService(db)
+    version, _html, _metrics = await builder.compile(cv)
+    await db.delete(template)
+    await db.commit()
+
+    try:
+        await builder.restore(cv, version)
+    except NotFoundError:
+        pass
+    else:
+        raise AssertionError("an unreadable template must not silently restore")
+
+
+def test_fold_truncates_selection_and_pins_to_model_caps():
+    from app.services.cv.cv_restore_fold import fold_prechange_version
+
+    refs = [f"item-{n}" for n in range(600)]
+    content = {
+        "blocks": BLOCKS,
+        "snapshot": {"experience": [{"id": ref, "title": ref} for ref in refs]},
+        "snapshot_index": {"experience": refs},
+    }
+    resolution = {"synth_applied": {f"experience:{n}": str(uuid.uuid4()) for n in range(150)}}
+    folded = fold_prechange_version(content, resolution)
+    assert len(folded["context"]["include"]) == 500
+    assert len(folded["context"]["synth_pins"]) == 100
+
+
+def test_0023_upgrades_and_downgrades_a_seeded_sqlite_row(tmp_path, monkeypatch):
+    """The real migration folds a stored row and its down-revision un-folds it."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from app.core.config import settings
+    from app.models.cv_model import CvDocument, CvVersion
+    from app.models.user_model import User
+    from app.services.cv.cv_restore_fold import is_folded_version
+
+    db_path = tmp_path / "fold.db"
+    db_url = f"sqlite+aiosqlite:///{db_path}"
+    monkeypatch.setenv("CAREER_DATABASE_URL", db_url)
+    monkeypatch.setattr(settings, "database_url", db_url, raising=False)
+    config = Config("alembic.ini")
+    command.upgrade(config, "0022")
+
+    old_content = {
+        "blocks": BLOCKS,
+        "template_id": None,
+        "snapshot": {
+            "experience": [
+                {
+                    "id": "e1",
+                    "title": "Backend Intern",
+                    "org": "Acme",
+                    "description": "Printed description",
+                    "achievements": [{"text": "Printed bullet"}],
+                }
+            ]
+        },
+        "snapshot_index": {"experience": ["e1"]},
+    }
+
+    async def seed() -> None:
+        engine = create_async_engine(db_url)
+        session = async_sessionmaker(engine, expire_on_commit=False)
+        async with session() as db:
+            user = User(
+                email="fold@example.com",
+                password_hash="$2b$12$foldplaceholder",
+            )
+            db.add(user)
+            await db.flush()
+            cv = CvDocument(user_id=user.id, title="Fold CV")
+            db.add(cv)
+            await db.flush()
+            db.add(
+                CvVersion(
+                    cv_document_id=cv.id,
+                    version=1,
+                    content=old_content,
+                    context_resolution={"synth_applied": {"experience:e1": str(uuid.uuid4())}},
+                    content_hash="fold",
+                    created_by=CvVersionCreator.USER_SAVE.value,
+                )
+            )
+            await db.commit()
+        await engine.dispose()
+
+    asyncio.run(seed())
+    command.upgrade(config, "0023")
+    con = __import__("sqlite3").connect(db_path)
+    try:
+        content = json.loads(
+            con.execute("SELECT content FROM cv_versions ORDER BY version DESC").fetchone()[0]
+        )
+    finally:
+        con.close()
+    assert is_folded_version(content)
+    assert content["working_content"]["overrides"]["experience:e1"]["description"] == (
+        "Printed description"
+    )
+    assert content["context"]["mode"] == "custom"
+
+    command.downgrade(config, "0022")
+    con = __import__("sqlite3").connect(db_path)
+    try:
+        content = json.loads(
+            con.execute("SELECT content FROM cv_versions ORDER BY version DESC").fetchone()[0]
+        )
+    finally:
+        con.close()
+    assert "working_content" not in content and "context" not in content

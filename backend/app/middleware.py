@@ -98,6 +98,42 @@ def mount_rate_limiting(application) -> None:
         policy=HEADER_POLICY,
         desktop_marker=_shell_marker,
     )
+    # Outer wrapper: the version preview is a raw HTML document served from
+    # the API origin; it must not inherit the SPA's script-capable CSP.
+    application.add_middleware(VersionPreviewHeadersMiddleware)
+
+
+class VersionPreviewHeadersMiddleware:
+    """Restrictive CSP for `GET /cv/{id}/versions/{v}/preview` only."""
+
+    CSP = (
+        "default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
+        "font-src data:; object-src 'none'; frame-ancestors 'none'; "
+        "base-uri 'none'; form-action 'none'"
+    )
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        path = str(scope.get("path") or "")
+        if not (path.startswith("/api/v1/cv/") and path.endswith("/preview")):
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                from starlette.datastructures import MutableHeaders
+
+                headers = MutableHeaders(scope=message)
+                headers["content-security-policy"] = self.CSP
+                headers["x-content-type-options"] = "nosniff"
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
 
 
 def _shell_marker(value: str | None) -> bool:

@@ -696,7 +696,7 @@ def _heading_echo_lead_only(row: dict, text: str) -> bool:
 
 
 def _clean_achievements(value: Any) -> list[dict] | None:
-    """Canonical `[{"text"}]` bullets, tolerating legacy row shapes.
+    """Canonical `[{"text"}]` bullets, tolerating older row shapes.
 
     Non-list values and non-dict entries are dropped (never 500 on a
     stored row); `{"text": ""}` entries are dropped too. None means the

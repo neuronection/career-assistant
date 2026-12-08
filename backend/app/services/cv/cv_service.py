@@ -6,6 +6,7 @@ content hash per). Restore/duplicate always copy-forward.
 """
 
 import uuid
+from datetime import datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -109,6 +110,7 @@ class CvService:
             values["photo_document_id"] = data["photo_document_id"]
         if data.get("working_content") is not None:
             incoming = data["working_content"]
+            self._validate_override_map(incoming.get("overrides"))
             working = dict(cv.working_content or {})
             working.update(incoming)
             values["working_content"] = working
@@ -149,26 +151,90 @@ class CvService:
             await self.db.rollback()
             raise ConflictError("The CV changed since you loaded it — reload before saving.")
         await self.db.commit()
-        return await self.get_owned(cv_id, user_id)
+        current = await self.get_owned(cv_id, user_id)
+        await self.db.refresh(current)
+        return current
+
+    async def mutate_locked_state(
+        self,
+        cv_id: uuid.UUID,
+        user_id: uuid.UUID,
+        mutate,
+        *,
+        expected_updated_at: datetime | None = None,
+        conflict_message: str = "The CV changed since you loaded it — retry.",
+    ) -> CvDocument:
+        """Serialized read-modify-write of one CV's mutable state.
+
+        PostgreSQL takes a row lock (`with_for_update`); SQLite/desktop
+        ignores it, so every write is a conditional `UPDATE ... WHERE
+        updated_at = :stored` with a bounded re-read/retry (plan 229
+        security pass S2). `mutate(cv)` returns the column values to write.
+        An explicit `expected_updated_at` makes the call a strict CAS.
+        """
+        from sqlalchemy import update as sa_update
+
+        bind = self.db.bind
+        dialect = bind.dialect.name if bind is not None else "sqlite"
+        attempts = 1 if expected_updated_at is not None else (1 if dialect == "postgresql" else 3)
+        for _attempt in range(attempts):
+            statement = select(CvDocument).where(
+                CvDocument.id == cv_id, CvDocument.user_id == user_id
+            )
+            if dialect == "postgresql":
+                statement = statement.with_for_update()
+            cv = (await self.db.execute(statement)).scalars().first()
+            if cv is None:
+                raise NotFoundError("CV not found")
+            if expected_updated_at is not None and cv.updated_at != expected_updated_at:
+                await self.db.rollback()
+                raise ConflictError(conflict_message)
+            values = await mutate(cv)
+            if not values:
+                return cv
+            if dialect == "postgresql":
+                for field, value in values.items():
+                    setattr(cv, field, value)
+                    if field in ("working_content", "context"):
+                        flag_modified(cv, field)
+                await self.db.commit()
+                await self.db.refresh(cv)
+                return cv
+            stored_updated = expected_updated_at or cv.updated_at
+            result = await self.db.execute(
+                sa_update(CvDocument)
+                .where(
+                    CvDocument.id == cv_id,
+                    CvDocument.user_id == user_id,
+                    CvDocument.updated_at == stored_updated,
+                )
+                .values(**values)
+            )
+            if result.rowcount == 1:
+                await self.db.commit()
+                current = await self.get_owned(cv_id, user_id)
+                await self.db.refresh(current)
+                return current
+            await self.db.rollback()
+        raise ConflictError(conflict_message)
 
     async def replace_context(
         self, cv_id: uuid.UUID, user_id: uuid.UUID, payload: CvContextUpdate
     ) -> CvDocument:
         """Replace the selection keys, preserving stored synth pins."""
-        cv = await self.get_owned(cv_id, user_id)
-        stored = CvContextSelection.model_validate(cv.context or {})
-        selection = CvContextSelection(
-            mode=payload.mode,
-            include=payload.include,
-            exclude=payload.exclude,
-            synth_pins=stored.synth_pins,
-        )
-        await self._require_non_empty(cv, selection)
-        cv.context = selection.model_dump(mode="json")
-        flag_modified(cv, "context")
-        await self.db.commit()
-        await self.db.refresh(cv)
-        return cv
+
+        async def mutate(cv: CvDocument) -> dict:
+            stored = CvContextSelection.model_validate(cv.context or {})
+            selection = CvContextSelection(
+                mode=payload.mode,
+                include=payload.include,
+                exclude=payload.exclude,
+                synth_pins=stored.synth_pins,
+            )
+            await self._require_non_empty(cv, selection)
+            return {"context": selection.model_dump(mode="json")}
+
+        return await self.mutate_locked_state(cv_id, user_id, mutate)
 
     async def set_context_item(
         self,
@@ -187,43 +253,66 @@ class CvService:
         """
         from app.services.cv.cv_context_service import resolve_sources
 
-        cv = await self.get_owned(cv_id, user_id)
         resolved = await resolve_sources(self.db, user_id)
         if not any(item.item_id == item_id for item in resolved.get(source_key) or []):
             raise ValidationError(f"{source_key}:{item_id} is not a profile item")
-        selection = CvContextSelection.model_validate(cv.context or {})
-        include = {(ref.source_key, ref.item_id): ref for ref in selection.include}
-        exclude = {(ref.source_key, ref.item_id): ref for ref in selection.exclude}
-        key = (source_key, item_id)
-        if selection.mode == "all":
-            if included:
-                exclude.pop(key, None)
+
+        async def mutate(cv: CvDocument) -> dict:
+            selection = CvContextSelection.model_validate(cv.context or {})
+            include = {(ref.source_key, ref.item_id): ref for ref in selection.include}
+            exclude = {(ref.source_key, ref.item_id): ref for ref in selection.exclude}
+            key = (source_key, item_id)
+            if selection.mode == "all":
+                if included:
+                    exclude.pop(key, None)
+                else:
+                    exclude[key] = CvContextRef(source_key=source_key, item_id=item_id)
+            elif selection.mode == "none":
+                if included:
+                    include[key] = CvContextRef(source_key=source_key, item_id=item_id)
+                else:
+                    include.pop(key, None)
             else:
-                exclude[key] = CvContextRef(source_key=source_key, item_id=item_id)
-        elif selection.mode == "none":
-            if included:
-                include[key] = CvContextRef(source_key=source_key, item_id=item_id)
-            else:
-                include.pop(key, None)
-        else:
-            if included:
-                include[key] = CvContextRef(source_key=source_key, item_id=item_id)
-                exclude.pop(key, None)
-            else:
-                exclude[key] = CvContextRef(source_key=source_key, item_id=item_id)
-                include.pop(key, None)
-        updated = CvContextSelection(
-            mode=selection.mode,
-            include=list(include.values()),
-            exclude=list(exclude.values()),
-            synth_pins=selection.synth_pins,
-        )
-        await self._require_non_empty(cv, updated)
-        cv.context = updated.model_dump(mode="json")
-        flag_modified(cv, "context")
-        await self.db.commit()
-        await self.db.refresh(cv)
-        return cv
+                if included:
+                    include[key] = CvContextRef(source_key=source_key, item_id=item_id)
+                    exclude.pop(key, None)
+                else:
+                    exclude[key] = CvContextRef(source_key=source_key, item_id=item_id)
+                    include.pop(key, None)
+            updated = CvContextSelection(
+                mode=selection.mode,
+                include=list(include.values()),
+                exclude=list(exclude.values()),
+                synth_pins=selection.synth_pins,
+            )
+            await self._require_non_empty(cv, updated)
+            return {"context": updated.model_dump(mode="json")}
+
+        return await self.mutate_locked_state(cv_id, user_id, mutate)
+
+    def _validate_override_map(self, overrides) -> None:
+        """Every incoming override field must be renderable for its source.
+
+        The typed model bounds the values; this gate owns the per-source
+        allowlist so a `title` on `skills` or a `photo` on `basics` is
+        refused before storage (plan 229 security pass S1).
+        """
+        from app.services.cv.cv_override_rules import override_field_error
+
+        if overrides is None:
+            return
+        if not isinstance(overrides, dict):
+            raise ValidationError("working_content.overrides must be an object")
+        for ref, patch in overrides.items():
+            if not isinstance(patch, dict):
+                raise ValidationError(f"override {ref!r} must be an object")
+            source_key, separator, item_id = str(ref).partition(":")
+            if not separator or not source_key or not item_id:
+                raise ValidationError(f"malformed override ref {ref!r}")
+            for field in patch:
+                reason = override_field_error(source_key, field)
+                if reason is not None:
+                    raise ValidationError(f"{ref}: {reason}")
 
     async def _require_non_empty(self, cv: CvDocument, selection: CvContextSelection) -> None:
         """Reuse the op's empty-outcome guard on the write endpoints."""

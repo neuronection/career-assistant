@@ -1389,7 +1389,7 @@ def test_arch_photo_and_accent_surname():
     from app.services.cv.cv_blocks import SAMPLE_SNAPSHOT
 
     snapshot = deepcopy(SAMPLE_SNAPSHOT)
-    snapshot["basics"]["photo"] = "data:image/svg+xml,svg"
+    snapshot["basics"]["photo"] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
     content = TemplateContent.model_validate(
         {
             "blocks": [{"kind": "header", "props": {}}],

@@ -698,7 +698,16 @@ async def preview_version(
     target = rows.scalars().first()
     if target is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Version not found")
-    return HTMLResponse(await builder.render_version(cv, target))
+    return HTMLResponse(
+        await builder.render_version(cv, target),
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": (
+                "default-src 'none'; style-src 'unsafe-inline'; "
+                "img-src data:; font-src data:; base-uri 'none'; form-action 'none'"
+            ),
+        },
+    )
 
 
 @router.post("/{cv_id}/versions/{version}/restore", response_model=CvDocumentOut)

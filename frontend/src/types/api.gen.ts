@@ -14583,16 +14583,55 @@ export interface components {
          *
          *     New writes are strict (the write gates refuse unrenderable fields and
          *     bad achievements); stored rows are read tolerantly — unknown keys ride
-         *     along (`extra="allow"`) and non-canonical achievements are dropped
-         *     rather than raising.
+         *     along (`extra="allow"`), but every drawer field is typed and bounded.
          */
         CvOverridePatch: {
             /** Achievements */
             achievements?: components["schemas"]["CvBullet"][] | null;
+            /** Category */
+            category?: string | null;
+            /** Cefr */
+            cefr?: string | null;
+            /** Code */
+            code?: string | null;
+            /** Date */
+            date?: string | null;
             /** Description */
             description?: string | null;
+            /** Email */
+            email?: string | null;
+            /** End */
+            end?: string | null;
+            /** Headline */
+            headline?: string | null;
+            /** Issuer */
+            issuer?: string | null;
+            /** Kind */
+            kind?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Level */
+            level?: number | string | null;
+            /** Links */
+            links?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Location */
+            location?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Org */
+            org?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Skills */
+            skills?: string[] | null;
+            /** Start */
+            start?: string | null;
             /** Summary */
             summary?: string | null;
+            /** Title */
+            title?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -15253,7 +15292,8 @@ export interface components {
          *
          *     `model_dump(exclude_unset=True)` on a write emits only the keys the
          *     caller provided, so an omitted `overrides` never erases the stored
-         *     map (plan 229 S0.3).
+         *     map (plan 229 S0.3). Blocks are capped and validated at write time so
+         *     an unrenderable document can never be persisted.
          */
         CvWorkingContent: {
             /** Blocks */

@@ -185,6 +185,32 @@ async def test_detach_materializes_every_pinned_field_then_unpins(db, auth_heade
     ]
 
 
+async def test_detach_materializes_a_pinned_summary(db, auth_headers):
+    from app.schemas.cv_synth import CvSynthItemCreate, CvSynthPayload, CvSynthVoice
+
+    user = await _auth_user(db)
+    cv = await _cv(db, user)
+    item = await _experience(db, user)
+    variant = await CvSynthService(db).create_manual(
+        user.id,
+        CvSynthItemCreate(
+            refs=[{"source_key": "summary", "item_id": "summary"}],
+            payload=CvSynthPayload(summary="Pinned summary"),
+            voice=CvSynthVoice(language="en"),
+        ),
+    )
+    cv.context = {
+        "mode": "all",
+        "include": [],
+        "exclude": [],
+        "synth_pins": {"summary:summary": str(variant.id)},
+    }
+    await db.commit()
+    await CvSynthService(db).detach_pin(cv, user.id, "summary", "summary")
+    await db.refresh(cv)
+    assert cv.working_content["overrides"]["summary:summary"]["summary"] == "Pinned summary"
+
+
 async def test_dual_layer_lint_flags_an_override_behind_a_pin(db, auth_headers):
     from app.services.cv.cv_export_service import CvExportService
 

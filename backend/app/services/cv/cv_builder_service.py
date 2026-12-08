@@ -426,7 +426,15 @@ class CvBuilderService:
         cv.working_content = dict(working)
         cv.context = dict(context)
         template_id = content.get("template_id")
-        cv.template_id = UUID(str(template_id)) if template_id else None
+        if template_id:
+            from app.services.cv.cv_template_service import CvTemplateService
+
+            template = await CvTemplateService(self.db).get_readable(
+                UUID(str(template_id)), cv.user_id
+            )
+            cv.template_id = template.id
+        else:
+            cv.template_id = None
         flag_modified(cv, "working_content")
         flag_modified(cv, "context")
         self.db.add(cv)

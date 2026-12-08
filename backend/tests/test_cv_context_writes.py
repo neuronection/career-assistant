@@ -208,3 +208,47 @@ async def test_unknown_item_toggle_is_rejected(client, db, auth_headers):
         headers=auth_headers,
     )
     assert response.status_code == 400, response.text
+
+
+async def test_context_writers_are_cas_serialized(db, auth_headers):
+    from app.core.errors import ConflictError
+    from app.schemas.cv import CvContextRef, CvContextSelection, CvDocumentCreate
+    from app.services.cv.cv_service import CvService
+
+    user_id = _uid_of(auth_headers)
+    item = await _item(db, user_id)
+    item_id = str(item.id)
+    cv = await CvService(db).create(user_id, CvDocumentCreate(title="CAS context"))
+    cv_id = cv.id
+    token = cv.updated_at
+    pin_key = f"experience:{item_id}"
+
+    async def pin_writer(current):
+        selection = CvContextSelection.model_validate(current.context or {})
+        selection.synth_pins = {**selection.synth_pins, pin_key: str(uuid.uuid4())}
+        return {"context": selection.model_dump(mode="json")}
+
+    async def item_writer(current):
+        selection = CvContextSelection.model_validate(current.context or {})
+        selection.exclude = [CvContextRef(source_key="experience", item_id=item_id)]
+        return {"context": selection.model_dump(mode="json")}
+
+    first = await CvService(db).mutate_locked_state(cv_id, user_id, pin_writer)
+    fresh_token = first.updated_at
+    assert fresh_token != token
+
+    try:
+        await CvService(db).mutate_locked_state(
+            cv_id, user_id, item_writer, expected_updated_at=token
+        )
+    except ConflictError:
+        pass
+    else:
+        raise AssertionError("a stale context writer must be refused")
+
+    await CvService(db).mutate_locked_state(
+        cv_id, user_id, item_writer, expected_updated_at=fresh_token
+    )
+    fresh = await CvService(db).get_owned(cv_id, user_id)
+    assert fresh.context["synth_pins"].get(pin_key)
+    assert fresh.context["exclude"] == [{"source_key": "experience", "item_id": item_id}]

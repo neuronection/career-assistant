@@ -77,6 +77,19 @@ def format_period(start: Any, end: Any, date_format: str = "mon_yyyy") -> str:
 
 
 _SAFE_URL = re.compile(r"^(https?://|mailto:|tel:)", re.IGNORECASE)
+_PHOTO_DATA_URI = re.compile(
+    r"^data:image/(?:png|jpe?g|webp);base64,[A-Za-z0-9+/=\s]+$", re.IGNORECASE
+)
+
+
+def safe_photo_uri(value: Any) -> str | None:
+    """Only an inline raster data URI may reach an `<img>` or the print engine.
+
+    Anything else (`http(s)`, `file:`, `javascript:`, a broken data URI) is
+    dropped at render — the print path never fetches user-named origins.
+    """
+    text = str(value or "").strip()
+    return text if _PHOTO_DATA_URI.match(text) else None
 
 
 def _short_url(url: str) -> str:
@@ -292,6 +305,8 @@ def project(blocks: list[dict], snapshot: dict, *, language: str = "en") -> list
         )
         if kind == "header":
             basics = dict(snapshot.get("basics") or {})
+            if not safe_photo_uri(basics.get("photo")):
+                basics.pop("photo", None)
             if not props.show_links:
                 basics.pop("links", None)
             if not props.show_location:

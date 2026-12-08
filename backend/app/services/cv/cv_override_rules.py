@@ -22,7 +22,7 @@ OVERRIDE_FIELDS: dict[str, set[str]] = {
     "certifications": {"title", "org", "start", "end"},
     "achievements": {"title", "issuer", "date", "kind"},
     "skills": {"label", "level", "category"},
-    "languages": {"label", "level", "cefr", "code"},
+    "languages": {"label", "level"},
     "interests": {"label"},
 }
 ACHIEVEMENT_FIELD = "achievements"

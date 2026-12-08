@@ -23,6 +23,7 @@ from app.services.cv.cv_projection import (
     esc,
     is_empty,
     project,
+    safe_photo_uri,
 )
 from app.services.cv.cv_projection import (
     display_link as _display_link,
@@ -500,7 +501,8 @@ def _render_block(
             name_html = esc(name_raw)
         contact = _contact_line(basics, props, design)
         photo = ""
-        if design.show_photo and basics.get("photo"):
+        photo_uri = safe_photo_uri(basics.get("photo"))
+        if design.show_photo and photo_uri:
             radius = {
                 "circle": "50%",
                 "rounded": "3mm",
@@ -513,7 +515,7 @@ def _render_block(
                 else design.photo_size_mm
             )
             photo = (
-                f"<img class='cv-photo' src='{esc(basics['photo'])}' alt='' "
+                f"<img class='cv-photo' src='{esc(photo_uri)}' alt='' "
                 f"style='width:{design.photo_size_mm}mm;height:{photo_h}mm;"
                 f"border-radius:{radius}'/>"
             )

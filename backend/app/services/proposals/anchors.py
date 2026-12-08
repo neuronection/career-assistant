@@ -188,7 +188,7 @@ async def resolve_cv_set_bullets(db: AsyncSession, user_id: uuid.UUID, payload: 
     if row is None:
         raise ValidationError("Target item is not on this CV's context — include it first")
     selection = CvContextSelection.model_validate(cv.context or {})
-    # Plan 229 S0.3: bullets live in the CV-local override layer. Legacy
+    # Plan 229 S0.3: bullets live in the CV-local override layer. Older
     # pinned bullets variants still read as the current text (pin wins).
     override_entries: list[dict] | None = None
     override_patch = ((cv.working_content or {}).get("overrides") or {}).get(

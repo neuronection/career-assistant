@@ -47,8 +47,7 @@ class CvOverridePatch(BaseModel):
 
     New writes are strict (the write gates refuse unrenderable fields and
     bad achievements); stored rows are read tolerantly — unknown keys ride
-    along (`extra="allow"`) and non-canonical achievements are dropped
-    rather than raising.
+    along (`extra="allow"`), but every drawer field is typed and bounded.
     """
 
     model_config = ConfigDict(extra="allow")
@@ -56,6 +55,26 @@ class CvOverridePatch(BaseModel):
     description: str | None = Field(default=None, max_length=4000)
     summary: str | None = Field(default=None, max_length=2000)
     achievements: list[CvBullet] | None = None
+    # Drawer fields (typed + bounded; plan 229 security pass).
+    title: str | None = Field(default=None, max_length=200)
+    org: str | None = Field(default=None, max_length=200)
+    start: str | None = Field(default=None, max_length=10)
+    end: str | None = Field(default=None, max_length=10)
+    name: str | None = Field(default=None, max_length=200)
+    headline: str | None = Field(default=None, max_length=200)
+    email: str | None = Field(default=None, max_length=200)
+    phone: str | None = Field(default=None, max_length=50)
+    location: str | None = Field(default=None, max_length=200)
+    issuer: str | None = Field(default=None, max_length=200)
+    date: str | None = Field(default=None, max_length=10)
+    kind: str | None = Field(default=None, max_length=40)
+    label: str | None = Field(default=None, max_length=200)
+    category: str | None = Field(default=None, max_length=100)
+    cefr: str | None = Field(default=None, max_length=10)
+    code: str | None = Field(default=None, max_length=10)
+    level: int | str | None = None
+    skills: list[str] | None = Field(default=None, max_length=200)
+    links: list[dict] | None = Field(default=None, max_length=3)
 
     @field_validator("description", "summary")
     @classmethod
@@ -69,19 +88,47 @@ class CvOverridePatch(BaseModel):
     def _bullets(cls, value):
         return _tolerant_bullets(value)
 
+    @field_validator("skills")
+    @classmethod
+    def _skill_bounds(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        cleaned = [str(skill)[:100] for skill in value]
+        return cleaned[:200]
+
+    @field_validator("level")
+    @classmethod
+    def _level_bound(cls, value):
+        if isinstance(value, int):
+            return max(0, min(10, value))
+        if isinstance(value, str):
+            return value[:40]
+        return value
+
 
 class CvWorkingContent(BaseModel):
     """Typed working-content state; unknown top-level keys are preserved.
 
     `model_dump(exclude_unset=True)` on a write emits only the keys the
     caller provided, so an omitted `overrides` never erases the stored
-    map (plan 229 S0.3).
+    map (plan 229 S0.3). Blocks are capped and validated at write time so
+    an unrenderable document can never be persisted.
     """
 
     model_config = ConfigDict(extra="allow")
 
-    blocks: list[dict] = Field(default_factory=list)
-    overrides: dict[str, CvOverridePatch] = Field(default_factory=dict)
+    blocks: list[dict] = Field(default_factory=list, max_length=25)
+    overrides: dict[str, CvOverridePatch] = Field(default_factory=dict, max_length=500)
+
+    @field_validator("blocks")
+    @classmethod
+    def _valid_blocks(cls, value: list[dict]) -> list[dict]:
+        if not value:
+            return value
+        from app.services.cv.cv_blocks import validate_blocks
+
+        validate_blocks(value)
+        return value
 
     @field_validator("overrides", mode="before")
     @classmethod
@@ -101,6 +148,16 @@ class CvWorkingContent(BaseModel):
                     clean["achievements"] = bullets
             out[str(ref)] = clean
         return out
+
+    @field_validator("overrides")
+    @classmethod
+    def _patch_size(cls, value: dict[str, CvOverridePatch]) -> dict[str, CvOverridePatch]:
+        import json
+
+        for ref, patch in value.items():
+            if len(json.dumps(patch.model_dump(mode="json"), separators=(",", ":"))) > 8192:
+                raise ValueError(f"override patch {ref!r} exceeds 8 KiB")
+        return value
 
 
 class CvSourcePage(BaseModel):

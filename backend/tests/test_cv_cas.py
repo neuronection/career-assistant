@@ -50,6 +50,7 @@ async def test_cas_race_returns_one_409_with_the_current_document(client, db, au
     )
     assert first.status_code == 200, first.text
     assert first.json()["title"] == "First writer"
+    assert first.json()["updated_at"] != expected, "the response carries the new token"
 
     second = await client.patch(
         f"/api/v1/cv/{cv['id']}",
@@ -60,6 +61,14 @@ async def test_cas_race_returns_one_409_with_the_current_document(client, db, au
     detail = second.json()["detail"]
     assert detail["message"]
     assert detail["current"]["title"] == "First writer"
+
+    third = await client.patch(
+        f"/api/v1/cv/{cv['id']}",
+        json={"title": "Third writer", "expected_updated_at": first.json()["updated_at"]},
+        headers=auth_headers,
+    )
+    assert third.status_code == 200, third.text
+    assert third.json()["title"] == "Third writer"
 
 
 async def test_preview_and_status_are_read_only_until_compile(client, db, auth_headers):

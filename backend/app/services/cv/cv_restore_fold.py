@@ -1,14 +1,21 @@
-"""Fold pre-change CV versions into the restorable payload (plan 229 S0.6).
+"""Fold pre-plan-229 CV versions into the restorable payload (plan 229 S0.6).
 
-Old `cv_versions.content` rows carry the compiled `snapshot`/`snapshot_index`
+Older `cv_versions.content` rows carry the compiled `snapshot`/`snapshot_index`
 but no `working_content`/`context`. Restore now writes those keys back, so
 this one-time migration materializes every printed row into the override
 layer and freezes the selection as `mode="custom"` with the applied synth
 pins. The helper is pure (a dict in, a dict out) so the migration and its
 test share one implementation.
+
+Folded rows carry `working_content["_restore_fold"] = "0023"`. The
+down-revision removes the added payload ONLY from marked rows, so a version
+compiled after the upgrade keeps its restorable state.
 """
 
 SCALAR_SOURCES = {"basics", "summary"}
+FOLD_MARKER = "0023"
+INCLUDE_CAP = 500
+PIN_CAP = 100
 
 
 def _item_fields(row: dict) -> dict:
@@ -16,7 +23,15 @@ def _item_fields(row: dict) -> dict:
     return {key: value for key, value in row.items() if key not in ("id", "stale", "photo")}
 
 
-def fold_legacy_version(content: dict, context_resolution: dict) -> dict:
+def is_folded_version(content: dict) -> bool:
+    """Whether this row was folded by revision 0023."""
+    if not isinstance(content, dict):
+        return False
+    working = content.get("working_content")
+    return isinstance(working, dict) and working.get("_restore_fold") == FOLD_MARKER
+
+
+def fold_prechange_version(content: dict, context_resolution: dict) -> dict:
     """Return `content` with the restorable working content/context added."""
     if not isinstance(content, dict):
         return content
@@ -52,24 +67,25 @@ def fold_legacy_version(content: dict, context_resolution: dict) -> dict:
     folded["working_content"] = {
         "blocks": content.get("blocks") or [],
         "overrides": overrides,
+        "_restore_fold": FOLD_MARKER,
     }
     folded["context"] = {
         "mode": "custom",
-        "include": include,
+        "include": include[:INCLUDE_CAP],
         "exclude": [],
-        "synth_pins": synth_applied,
+        "synth_pins": dict(list(synth_applied.items())[:PIN_CAP]),
     }
     return folded
 
 
-def unfold_legacy_version(content: dict) -> dict:
-    """Down-revision: remove the keys this fold added."""
-    if not isinstance(content, dict):
+def unfold_prechange_version(content: dict) -> dict:
+    """Down-revision: remove the added keys, but only from folded rows."""
+    if not is_folded_version(content):
         return content
-    folded = dict(content)
-    folded.pop("working_content", None)
-    folded.pop("context", None)
-    return folded
+    unfolded = dict(content)
+    unfolded.pop("working_content", None)
+    unfolded.pop("context", None)
+    return unfolded
 
 
-__all__: list[str] = ["fold_legacy_version", "unfold_legacy_version"]
+__all__: list[str] = ["fold_prechange_version", "is_folded_version", "unfold_prechange_version"]

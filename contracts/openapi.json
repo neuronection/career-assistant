@@ -7209,7 +7209,7 @@
       },
       "CvOverridePatch": {
         "additionalProperties": true,
-        "description": "Typed per-item CV override.\n\nNew writes are strict (the write gates refuse unrenderable fields and\nbad achievements); stored rows are read tolerantly \u2014 unknown keys ride\nalong (`extra=\"allow\"`) and non-canonical achievements are dropped\nrather than raising.",
+        "description": "Typed per-item CV override.\n\nNew writes are strict (the write gates refuse unrenderable fields and\nbad achievements); stored rows are read tolerantly \u2014 unknown keys ride\nalong (`extra=\"allow\"`), but every drawer field is typed and bounded.",
         "properties": {
           "achievements": {
             "anyOf": [
@@ -7225,6 +7225,54 @@
             ],
             "title": "Achievements"
           },
+          "category": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "cefr": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cefr"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
           "description": {
             "anyOf": [
               {
@@ -7237,6 +7285,183 @@
             ],
             "title": "Description"
           },
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "headline": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headline"
+          },
+          "issuer": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuer"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "links": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "maxItems": 3,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Links"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "org": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Org"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "skills": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skills"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
           "summary": {
             "anyOf": [
               {
@@ -7248,6 +7473,18 @@
               }
             ],
             "title": "Summary"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
           }
         },
         "title": "CvOverridePatch",
@@ -8811,13 +9048,14 @@
       },
       "CvWorkingContent": {
         "additionalProperties": true,
-        "description": "Typed working-content state; unknown top-level keys are preserved.\n\n`model_dump(exclude_unset=True)` on a write emits only the keys the\ncaller provided, so an omitted `overrides` never erases the stored\nmap (plan 229 S0.3).",
+        "description": "Typed working-content state; unknown top-level keys are preserved.\n\n`model_dump(exclude_unset=True)` on a write emits only the keys the\ncaller provided, so an omitted `overrides` never erases the stored\nmap (plan 229 S0.3). Blocks are capped and validated at write time so\nan unrenderable document can never be persisted.",
         "properties": {
           "blocks": {
             "items": {
               "additionalProperties": true,
               "type": "object"
             },
+            "maxItems": 25,
             "title": "Blocks",
             "type": "array"
           },
@@ -8825,6 +9063,7 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/CvOverridePatch"
             },
+            "maxProperties": 500,
             "title": "Overrides",
             "type": "object"
           }

@@ -35,7 +35,7 @@ from app.core.errors import NotFoundError, ValidationError
 from app.models.cv_model import CvDocument
 from app.models.cv_synth_model import CvSynthItem
 from app.models.enums import CvSynthSource, CvSynthStatus
-from app.schemas.cv import CvContextRef
+from app.schemas.cv import CvContextRef, CvContextSelection
 from app.schemas.cv_synth import (
     CvSynthAction,
     CvSynthItemCreate,
@@ -378,43 +378,56 @@ class CvSynthService:
     ) -> CvDocument:
         """Star (or unstar) ONE item's variant on one CV.
 
-        A surgical read-modify-write of `context.synth_pins` — never a
-        whole-map replace, so concurrent writers cannot erase each
-        other's stars. Pinning promotes a draft to active (plan 102:
-        the star IS the approval); archived rows refuse. Returns the
-        refreshed CV document."""
+        A surgical atomic read-modify-write of `context.synth_pins` — the
+        row is locked/CAS-checked, so concurrent writers cannot erase each
+        other's stars (plan 229 security pass S2). Pinning promotes a draft
+        to active (plan 102: the star IS the approval); archived rows
+        refuse. Returns the refreshed CV document."""
+        from app.services.cv.cv_service import CvService
+
         if ":" in item_id:
             raise ValidationError(f"malformed item id: {item_id!r}")
         key = f"{source_key}:{item_id}"
-        context = dict(cv.context or {})
-        pins = dict(context.get("synth_pins") or {})
-        if synth_id:
-            try:
-                row_id = uuid.UUID(synth_id)
-            except ValueError as exc:
-                raise ValidationError(f"malformed variant id: {synth_id!r}") from exc
-            row = await self.get_owned(row_id, user_id)
-            if row.status == CvSynthStatus.ARCHIVED.value:
-                raise ValidationError("archived variants cannot be pinned — restore the row first")
-            refs = {
-                (str(ref.get("source_key") or ""), str(ref.get("item_id") or ""))
-                for ref in row.source_refs or []
-                if isinstance(ref, dict)
-            }
-            if (source_key, item_id) not in refs:
-                raise ValidationError(
-                    "this variant does not cover that item — pin one of its source items"
-                )
-            if row.status == CvSynthStatus.DRAFT.value:
-                row.status = CvSynthStatus.ACTIVE.value
-            pins[key] = str(row.id)
-        else:
-            pins.pop(key, None)
-        context["synth_pins"] = pins
-        cv.context = context
-        await self.db.commit()
-        await self.db.refresh(cv)
-        return cv
+        cv_id = cv.id
+
+        async def mutate(current: CvDocument) -> dict:
+            context = dict(current.context or {})
+            pins = dict(context.get("synth_pins") or {})
+            if synth_id:
+                try:
+                    row_id = uuid.UUID(synth_id)
+                except ValueError as exc:
+                    raise ValidationError(f"malformed variant id: {synth_id!r}") from exc
+                row = await self.get_owned(row_id, user_id)
+                if row.status == CvSynthStatus.ARCHIVED.value:
+                    raise ValidationError(
+                        "archived variants cannot be pinned — restore the row first"
+                    )
+                refs = {
+                    (str(ref.get("source_key") or ""), str(ref.get("item_id") or ""))
+                    for ref in row.source_refs or []
+                    if isinstance(ref, dict)
+                }
+                if (source_key, item_id) not in refs:
+                    raise ValidationError(
+                        "this variant does not cover that item — pin one of its source items"
+                    )
+                if key not in pins and len(pins) >= 100:
+                    raise ValidationError("a CV supports at most 100 pinned refs")
+                if row.status == CvSynthStatus.DRAFT.value:
+                    row.status = CvSynthStatus.ACTIVE.value
+                pins[key] = str(row.id)
+            else:
+                pins.pop(key, None)
+            context["synth_pins"] = pins
+            return {"context": CvContextSelection.model_validate(context).model_dump(mode="json")}
+
+        return await CvService(self.db).mutate_locked_state(
+            cv_id,
+            user_id,
+            mutate,
+            conflict_message="The CV context changed concurrently — retry the pin.",
+        )
 
     async def detach_pin(
         self, cv: CvDocument, user_id: uuid.UUID, source_key: str, item_id: str
@@ -432,46 +445,60 @@ class CvSynthService:
         if ":" in item_id:
             raise ValidationError(f"malformed item id: {item_id!r}")
         pin_key = f"{source_key}:{item_id}"
-        context = dict(cv.context or {})
-        pins = dict(context.get("synth_pins") or {})
-        synth_id = pins.get(pin_key)
+        stored = CvContextSelection.model_validate(cv.context or {})
+        synth_id = stored.synth_pins.get(pin_key)
         if not synth_id:
             return cv
-        try:
-            row = await self.get_owned(uuid.UUID(str(synth_id)), user_id)
-        except (NotFoundError, ValueError):
+        cv_id = cv.id
+
+        async def mutate(current: CvDocument) -> dict:
+            selection = CvContextSelection.model_validate(current.context or {})
+            pins = dict(selection.synth_pins)
+            if not pins.get(pin_key):
+                return {}
+            try:
+                row = await self.get_owned(uuid.UUID(str(pins[pin_key])), user_id)
+            except (NotFoundError, ValueError):
+                pins.pop(pin_key, None)
+                selection.synth_pins = pins
+                return {"context": selection.model_dump(mode="json")}
+            owned = typed_override_fields(row.payload)
+            payload = row.payload or {}
+            working = dict(current.working_content or {})
+            overrides = {
+                key: dict(value)
+                for key, value in (working.get("overrides") or {}).items()
+                if isinstance(value, dict)
+            }
+            patch = dict(overrides.get(pin_key) or {})
+            if "description" in owned:
+                patch["description"] = str(payload.get("description") or "")
+            if "summary" in owned:
+                patch["summary"] = str(payload.get("summary") or "")
+            if "achievements" in owned:
+                patch["achievements"] = [
+                    {"text": str(entry.get("text") or "")}
+                    for entry in payload.get("achievements") or []
+                    if isinstance(entry, dict)
+                ]
+            if patch:
+                overrides[pin_key] = patch
+                working["overrides"] = overrides
             pins.pop(pin_key, None)
-            context["synth_pins"] = pins
-            cv.context = context
-            flag_modified(cv, "context")
-            await self.db.commit()
-            await self.db.refresh(cv)
-            return cv
-        owned = typed_override_fields(row.payload)
-        payload = row.payload or {}
-        working = dict(cv.working_content or {})
-        overrides = dict(working.get("overrides") or {})
-        patch = dict(overrides.get(pin_key) or {})
-        if "description" in owned:
-            patch["description"] = str(payload.get("description") or "")
-        if "achievements" in owned:
-            patch["achievements"] = [
-                {"text": str(entry.get("text") or "")}
-                for entry in payload.get("achievements") or []
-                if isinstance(entry, dict)
-            ]
-        if patch:
-            overrides[pin_key] = patch
-            working["overrides"] = overrides
-            cv.working_content = working
-            flag_modified(cv, "working_content")
-        pins.pop(pin_key, None)
-        context["synth_pins"] = pins
-        cv.context = context
-        flag_modified(cv, "context")
-        await self.db.commit()
-        await self.db.refresh(cv)
-        return cv
+            selection.synth_pins = pins
+            return {
+                "context": selection.model_dump(mode="json"),
+                "working_content": working,
+            }
+
+        from app.services.cv.cv_service import CvService
+
+        return await CvService(self.db).mutate_locked_state(
+            cv_id,
+            user_id,
+            mutate,
+            conflict_message="The CV changed concurrently — retry the detach.",
+        )
 
     async def bulk(
         self,
