@@ -97,7 +97,9 @@
     "noAccount": "Δεν έχετε λογαριασμό;",
     "registrationDisabled": "Η εγγραφή είναι απενεργοποιημένη σε αυτήν την περίπτωση — ζητήστε από έναν διαχειριστή να δημιουργήσει τον λογαριασμό σας.",
     "confirmPassword": "Επαναλάβετε τον κωδικό",
-    "passwordMismatch": "Οι κωδικοί δεν ταιριάζουν."
+    "passwordMismatch": "Οι κωδικοί δεν ταιριάζουν.",
+    "mainSite": "Αρχική σελίδα Neuronection",
+    "footerNote": "Ένα προϊόν Neuronection"
   },
   "rankings": {
     "title": "Οι θέσεις εργασίας σας",

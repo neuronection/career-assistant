@@ -4,6 +4,11 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Login and registration now use the shared AuthShell.** The sign-in surface carries the Career Assistant mark, interface-language selection, a link back to Neuronection, the app version and a small footer. Language choice made before sign-in is kept after login.
+- **The account menu carries the standard entries.** Profile, Settings, Notifications and About join the language switch, release notes and sign-out.
+
 ### Changed
 
 - **The account-menu language rows show the English name and a complete accessible name.** The family language label contract now renders the faint secondary line and `English — native` name; the visible label stays flag + native.

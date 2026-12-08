@@ -159,4 +159,13 @@ describe("LoginScreen (§12 login/register)", () => {
     // still in register mode: the register action stays available
     expect(screen.getByRole("button", { name: "Have an account?" })).toBeInTheDocument();
   });
+
+  it("renders the shared auth shell with a way back to Neuronection", () => {
+    render(<LoginScreen />);
+    expect(screen.getByRole("link", { name: "Neuronection home" })).toHaveAttribute(
+      "href",
+      "https://neuronection.com",
+    );
+    expect(screen.getByRole("combobox", { name: "English" })).toBeInTheDocument();
+  });
 });

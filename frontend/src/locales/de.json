@@ -97,7 +97,9 @@
     "noAccount": "Kein Konto?",
     "registrationDisabled": "Die Registrierung ist auf dieser Instanz deaktiviert — bitten Sie einen Administrator, Ihr Konto zu erstellen.",
     "confirmPassword": "Passwort bestätigen",
-    "passwordMismatch": "Passwörter stimmen nicht überein."
+    "passwordMismatch": "Passwörter stimmen nicht überein.",
+    "mainSite": "Neuronection-Startseite",
+    "footerNote": "Ein Neuronection-Produkt"
   },
   "rankings": {
     "title": "Ihre Stellenbewertungen",

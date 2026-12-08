@@ -3757,7 +3757,9 @@
     "registerTagline": "Cree su cuenta",
     "haveAccount": "¿Ya tiene una cuenta?",
     "noAccount": "¿No tiene cuenta?",
-    "registrationDisabled": "El registro está desactivado en esta instancia. Pida a un administrador que cree su cuenta."
+    "registrationDisabled": "El registro está desactivado en esta instancia. Pida a un administrador que cree su cuenta.",
+    "mainSite": "Inicio de Neuronection",
+    "footerNote": "Un producto de Neuronection"
   },
   "rankings": {
     "title": "Su clasificación de empleos",

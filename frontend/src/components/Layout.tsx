@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Outlet, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Menu } from "lucide-react";
+import { Bell, Info, Menu, Settings, UserCircle } from "lucide-react";
 
 import { localeOptions, SidebarNav, TooltipProvider, UserMenu } from "@neuronection/assistant-ui";
 import { useAuthStore } from "@/stores/authStore";
@@ -218,17 +218,29 @@ export function Layout() {
                       }
                     : undefined
                 }
-                items={
-                  isAdmin && updateCheck?.update_available
+                items={[
+                  { id: "profile", label: t("nav.profile"), icon: UserCircle },
+                  { id: "settings", label: t("nav.settings"), icon: Settings },
+                  {
+                    id: "notifications",
+                    label: t("settingsNav.notifications.label"),
+                    icon: Bell,
+                  },
+                  { id: "about", label: t("footer.about"), icon: Info },
+                  ...(isAdmin && updateCheck?.update_available
                     ? [
                         {
                           id: "release-notes",
                           label: t("update.releaseNotes"),
                         },
                       ]
-                    : undefined
-                }
+                    : []),
+                ]}
                 onItemSelect={(id) => {
+                  if (id === "profile") void navigate("/profile");
+                  if (id === "settings") void navigate("/settings");
+                  if (id === "notifications") void navigate("/settings/notifications");
+                  if (id === "about") void navigate("/about");
                   if (id === "release-notes" && updateCheck) {
                     window.open(updateCheck.release_url, "_blank", "noreferrer");
                   }
