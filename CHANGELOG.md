@@ -6,6 +6,10 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Added
 
+- **The notifications inbox has its own page.** The bell now links to `/notifications`, which lists persisted notifications, marks all read, dismisses rows and follows app links; preferences stay at `/settings/notifications`. The account menu uses the inbox route.
+
+### Added
+
 - **Login and registration now use the shared AuthShell.** The sign-in surface carries the Career Assistant mark, interface-language selection, a link back to Neuronection, the app version and a small footer. The sign-in language selector previews the UI; after login the saved account preference, then the admin default, then English wins.
 - **The account menu carries the standard entries.** Profile, Settings, Notifications and About join the language switch, release notes and sign-out.
 

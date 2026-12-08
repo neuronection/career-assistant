@@ -4232,7 +4232,9 @@
     "quietFrom": "Quiet from",
     "quietUntil": "Quiet until",
     "fitAlerts": "Fit alerts",
-    "notifyFromFit": "Notify from fit {{score}}/10"
+    "notifyFromFit": "Notify from fit {{score}}/10",
+    "unreadCount": "{{count}} unread",
+    "viewAll": "View all notifications"
   },
   "desktop": {
     "trayPromptTitle": "Keep working in the background?",
@@ -7831,5 +7833,8 @@
     "adminNotice": "The {{bank}} is not loaded — apply the official reference-banks pack to fill this surface.",
     "memberBody": "The {{bank}} is not loaded. Ask your administrator to apply the official reference-banks pack.",
     "openProviders": "Data providers"
+  },
+  "notificationsPage": {
+    "preferences": "Preferences"
   }
 }

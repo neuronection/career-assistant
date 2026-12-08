@@ -5826,7 +5826,9 @@
     "quietFrom": "Mode silencieux à partir de",
     "quietUntil": "En sourdine jusqu’à",
     "fitAlerts": "Alertes de correspondance",
-    "notifyFromFit": "Notifier à partir de {{score}}/10"
+    "notifyFromFit": "Notifier à partir de {{score}}/10",
+    "unreadCount": "{{count}} non lus",
+    "viewAll": "Voir toutes les notifications"
   },
   "postingCard": {
     "hideTitle": "Masquer de l’onglet « En direct »",
@@ -7905,5 +7907,8 @@
     "adminNotice": "La {{bank}} n’est pas chargée : appliquez le pack officiel des banques de référence pour remplir cet espace.",
     "memberBody": "La {{bank}} n’est pas chargée. Demandez à votre administrateur d’appliquer le pack officiel des banques de référence.",
     "openProviders": "Fournisseurs de données"
+  },
+  "notificationsPage": {
+    "preferences": "Préférences"
   }
 }

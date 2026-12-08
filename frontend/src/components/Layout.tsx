@@ -239,7 +239,7 @@ export function Layout() {
                 onItemSelect={(id) => {
                   if (id === "profile") void navigate("/profile");
                   if (id === "settings") void navigate("/settings");
-                  if (id === "notifications") void navigate("/settings/notifications");
+                  if (id === "notifications") void navigate("/notifications");
                   if (id === "about") void navigate("/about");
                   if (id === "release-notes" && updateCheck) {
                     window.open(updateCheck.release_url, "_blank", "noreferrer");
