@@ -6,7 +6,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.errors import AINotConfiguredError, NotFoundError, ValidationError
+from app.core.errors import AINotConfiguredError, ConflictError, NotFoundError, ValidationError
 from app.models.background_job_model import BackgroundJob
 from app.models.cv_model import CvVersion
 from app.models.enums import (
@@ -318,8 +318,19 @@ async def update_cv(
     db: AsyncSession = Depends(get_db),
 ) -> CvDocumentOut:
     """Autosave working content / metadata (versions stay immutable)."""
+    user_id = user.id
     try:
-        cv = await CvService(db).update(cv_id, user.id, payload)
+        cv = await CvService(db).update(cv_id, user_id, payload)
+    except ConflictError as exc:
+        service = CvService(db)
+        current = await service.get_owned(cv_id, user_id)
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={
+                "message": str(exc),
+                "current": (await _out(db, service, current)).model_dump(mode="json"),
+            },
+        ) from exc
     except ValidationError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     return await _out(db, CvService(db), cv)

@@ -1059,8 +1059,6 @@ class CvSynthService:
             for (source_key, item_id), variant in matches.items():
                 self._swap_ref(resolution, source_key, item_id, variant)
                 applied[f"{source_key}:{item_id}"] = str(variant.id)
-            if matches:
-                await self.mark_used([variant.id for variant in matches.values()])
         return applied
 
     @staticmethod

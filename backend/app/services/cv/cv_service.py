@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
-from app.core.errors import NotFoundError, ValidationError
+from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.models.cv_model import CvDocument, CvVersion
 from app.models.enums import CvVersionCreator
 from app.schemas.cv import (
@@ -81,26 +81,37 @@ class CvService:
     async def update(
         self, cv_id: uuid.UUID, user_id: uuid.UUID, payload: CvDocumentUpdate
     ) -> CvDocument:
-        """Autosave working content / metadata (never versions)."""
+        """Autosave working content / metadata (never versions).
+
+        `expected_updated_at` turns the write into a compare-and-swap
+        (plan 229 S0.7): a conditional `UPDATE ... WHERE updated_at =
+        :expected` with a rowcount check, so two concurrent whole-document
+        writers can never silently overwrite each other. Absent = the
+        pre-CAS autosave path (Plan 230 starts sending the token).
+        """
+        from sqlalchemy import update as sa_update
+
         cv = await self.get_owned(cv_id, user_id)
+        expected = payload.expected_updated_at
         data = payload.model_dump(exclude_unset=True, mode="json")
+        data.pop("expected_updated_at", None)
+        values: dict = {}
         for field in ("title", "status", "language", "page_size", "max_pages"):
             if data.get(field) is not None:
-                setattr(cv, field, data[field])
+                values[field] = data[field]
         if "target_posting_id" in data:
-            cv.target_posting_id = data["target_posting_id"]
+            values["target_posting_id"] = data["target_posting_id"]
         if "template_id" in data:
-            cv.template_id = data["template_id"]
+            values["template_id"] = data["template_id"]
         if "photo_document_id" in data:
             if data["photo_document_id"] is not None:
                 await self._require_owned_photo(user_id, data["photo_document_id"])
-            cv.photo_document_id = data["photo_document_id"]
+            values["photo_document_id"] = data["photo_document_id"]
         if data.get("working_content") is not None:
             incoming = data["working_content"]
             working = dict(cv.working_content or {})
             working.update(incoming)
-            cv.working_content = working
-            flag_modified(cv, "working_content")
+            values["working_content"] = working
         if data.get("context") is not None:
             # No endpoint may whole-replace `context`: pins always survive
             # a PATCH (plan 229 S0.5).
@@ -112,11 +123,33 @@ class CvService:
                 exclude=incoming.exclude,
                 synth_pins=stored.synth_pins,
             )
-            cv.context = merged.model_dump(mode="json")
-            flag_modified(cv, "context")
+            values["context"] = merged.model_dump(mode="json")
+        if expected is None:
+            for field, value in values.items():
+                setattr(cv, field, value)
+            if "working_content" in values:
+                flag_modified(cv, "working_content")
+            if "context" in values:
+                flag_modified(cv, "context")
+            await self.db.commit()
+            await self.db.refresh(cv)
+            return cv
+        if not values:
+            return cv
+        result = await self.db.execute(
+            sa_update(CvDocument)
+            .where(
+                CvDocument.id == cv.id,
+                CvDocument.user_id == user_id,
+                CvDocument.updated_at == expected,
+            )
+            .values(**values)
+        )
+        if result.rowcount != 1:
+            await self.db.rollback()
+            raise ConflictError("The CV changed since you loaded it — reload before saving.")
         await self.db.commit()
-        await self.db.refresh(cv)
-        return cv
+        return await self.get_owned(cv_id, user_id)
 
     async def replace_context(
         self, cv_id: uuid.UUID, user_id: uuid.UUID, payload: CvContextUpdate

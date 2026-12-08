@@ -325,6 +325,24 @@ class CvBuilderService:
                 "synth_applied": getattr(resolution, "synth_applied", {}) or {},
             },
         )
+        # Reads never write (plan 229 S0.7): a variant is "used" when the
+        # CV is compiled/exported, not every time the UI polls a preview.
+        applied = {
+            value for value in (getattr(resolution, "synth_applied", {}) or {}).values() if value
+        }
+        if applied:
+            import uuid as _uuid
+
+            from app.services.cv.cv_synth_service import CvSynthService
+
+            ids = []
+            for value in applied:
+                try:
+                    ids.append(_uuid.UUID(str(value)))
+                except ValueError:
+                    continue
+            if ids:
+                await CvSynthService(self.db).mark_used(ids)
         return version, html, asdict(metrics)
 
     async def render_version(self, cv: CvDocument, version: CvVersion) -> str:

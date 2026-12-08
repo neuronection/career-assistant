@@ -256,7 +256,17 @@ class CustomTextProps(BaseModel):
     @field_validator("text")
     @classmethod
     def _rich(cls, value: str) -> str:
-        return validate_rich_text(value, 2000)
+        # Custom text intentionally carries `- ` bullet lines (rendered by
+        # `custom_text_blocks`); normalize each line's inline markdown while
+        # preserving the bullet prefix and paragraph breaks.
+        lines: list[str] = []
+        for raw_line in str(value or "").splitlines():
+            stripped = raw_line.strip()
+            if stripped.startswith(("- ", "* ")):
+                lines.append(stripped[:2] + validate_rich_text(stripped[2:], 2000))
+            else:
+                lines.append(validate_rich_text(stripped, 2000))
+        return "\n".join(lines)[:2000]
 
 
 class LetterProps(BaseModel):
