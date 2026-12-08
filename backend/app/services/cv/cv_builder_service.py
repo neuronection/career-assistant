@@ -13,6 +13,7 @@ from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.config import settings
 from app.core.errors import ValidationError
@@ -257,6 +258,14 @@ class CvBuilderService:
             "pages": template_content.pages.model_dump(mode="json"),
             "snapshot": snapshot,
             "snapshot_index": resolution.snapshot_index,
+            # Restore fidelity (plan 229 S0.6): the immutable version keeps
+            # the exact working state and selection it was compiled from.
+            "working_content": {
+                **working,
+                "blocks": blocks,
+                "overrides": dict(working.get("overrides") or {}),
+            },
+            "context": dict(cv.context or {}),
         }
         return result.html, payload, resolution, result.metrics
 
@@ -373,12 +382,35 @@ class CvBuilderService:
         return png, render_hash
 
     async def restore(self, cv: CvDocument, version: CvVersion) -> CvDocument:
-        """Copy a version's blocks forward into the working state."""
-        blocks = (version.content or {}).get("blocks")
+        """Copy a version's full working state and context forward.
+
+        No runtime fallback: pre-change rows are folded by the S0.6 data
+        migration, so a version without `working_content`/`context` is
+        reported honestly instead of guessing a shape. If the template's
+        current version differs, layout follows the current template; the
+        saved text/order/context/pins are what restore owns.
+        """
+        from uuid import UUID
+
+        content = version.content or {}
+        working = content.get("working_content")
+        if not isinstance(working, dict):
+            raise ValidationError(
+                "Version carries no working content — recompile it before restoring"
+            )
+        blocks = working.get("blocks")
         if not blocks:
             raise ValidationError("Version carries no blocks")
         validate_blocks(blocks)
-        cv.working_content = {"blocks": blocks, "overrides": {}}
+        context = content.get("context")
+        if not isinstance(context, dict):
+            raise ValidationError("Version carries no context selection")
+        cv.working_content = dict(working)
+        cv.context = dict(context)
+        template_id = content.get("template_id")
+        cv.template_id = UUID(str(template_id)) if template_id else None
+        flag_modified(cv, "working_content")
+        flag_modified(cv, "context")
         self.db.add(cv)
         await self.db.commit()
         await self.db.refresh(cv)

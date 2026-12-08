@@ -231,9 +231,8 @@ async def test_resolution_modes_and_exclusion_primacy(
         },
         headers=auth_headers,
     )
-    assert excluded_but_included.status_code == 200
-    resolved = (await client.get(f"/api/v1/cv/{cv['id']}/context", headers=auth_headers)).json()
-    assert resolved["snapshot"] == {}, "exclusions must win over includes"
+    assert excluded_but_included.status_code == 400, "an empty selection is refused"
+    assert "empty" in excluded_but_included.text
 
 
 async def test_experience_sources_split_by_kind(
