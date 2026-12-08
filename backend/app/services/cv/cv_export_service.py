@@ -16,11 +16,10 @@ from typing import Any, Literal
 from app.core.errors import ValidationError
 from app.models.cv_model import CvDocument, CvVersion
 from app.models.enums import CvSynthStatus, CvVersionCreator
-from app.services.cv.cv_blocks import block_area, block_hidden
+from app.services.cv.cv_blocks import block_area
 from app.services.cv.cv_builder_service import CvBuilderService
 from app.services.cv.cv_languages import (
     display_cefr,
-    is_proficiency_cert,
     proficiency_for,
 )
 from app.services.cv.cv_pdf_service import (
@@ -29,11 +28,15 @@ from app.services.cv.cv_pdf_service import (
     html_to_pdf,
     measure_pages,
 )
+from app.services.cv.cv_projection import (
+    display_link,
+    is_empty,
+    project,
+    summary_text,
+)
 from app.services.cv.cv_renderer import (
-    _display_link,
     custom_text_blocks,
     default_section_title,
-    summary_text,
 )
 
 logger = logging.getLogger(__name__)
@@ -107,6 +110,9 @@ def slugify(name: str) -> str:
 
 
 def _period(item: dict) -> str:
+    projected = str(item.get("_period") or "")
+    if projected:
+        return projected
     start, end = str(item.get("start") or ""), str(item.get("end") or "")
     return " - ".join(part for part in (start, end) if part)
 
@@ -120,54 +126,28 @@ def _heading_of(kind: str, props: dict) -> str:
 
 
 def _visible_blocks(blocks: list[dict], snapshot: dict) -> list[tuple[str, dict, Any]]:
-    """Blocks that carry content, in render order (renderer parity)."""
+    """Blocks that carry content, in render order (the one projection).
+
+    The projection applies every content prop and cap; this adapter keeps
+    the export serializers' historical (kind, props-dict, data) shape.
+    """
     visible: list[tuple[str, dict, Any]] = []
-    for block in blocks:
-        kind, props = str(block.get("kind")), dict(block.get("props") or {})
-        if block_hidden(block):
+    for block in project(blocks, snapshot):
+        if block.hidden or block.kind == "spacer" or is_empty(block):
             continue
-        if kind == "spacer":
-            continue
-        if kind == "header":
-            if (snapshot.get("basics") or {}).get("name"):
-                visible.append((kind, props, snapshot.get("basics") or {}))
-            continue
-        if kind == "custom_text":
-            if not str(props.get("text") or "").strip():
-                continue
-            visible.append((kind, props, {"text": props.get("text") or ""}))
-            continue
-        if kind == "letter":
-            paragraphs = [str(p) for p in props.get("paragraphs") or [] if str(p).strip()]
-            if not paragraphs:
-                continue
-            visible.append((kind, props, {"paragraphs": paragraphs}))
-            continue
-        if kind == "summary":
-            if snapshot.get("summary"):
-                visible.append((kind, props, {"summary": summary_text(snapshot)}))
-            continue
-        if kind == "synth_items":
-            entries = snapshot.get("synth") or []
-            selected = [str(x) for x in props.get("selected") or []]
-            if selected:
-                chosen = set(selected)
-                entries = [
-                    entry
-                    for entry in entries
-                    if isinstance(entry, dict) and str(entry.get("id")) in chosen
-                ]
-            entries = entries[: int(props.get("max_items") or 20)]
-            if entries:
-                visible.append((kind, props, entries))
-            continue
-        data = snapshot.get(str(props.get("source_key") or kind))
-        if data:
-            if kind == "items" and props.get("exclude_proficiency"):
-                data = [i for i in data if not is_proficiency_cert(i)]
-                if not data:
-                    continue
-            visible.append((kind, props, data))
+        props = block.props.model_dump(mode="json")
+        content = block.content
+        if block.kind == "header":
+            data: Any = content
+        elif block.kind == "summary":
+            data = {"summary": content}
+        elif block.kind == "custom_text":
+            data = {"text": content}
+        elif block.kind == "letter":
+            data = {"paragraphs": content}
+        else:
+            data = content
+        visible.append((block.kind, props, data))
     return visible
 
 
@@ -193,15 +173,12 @@ def _language_line(lang: dict, props: dict, snapshot: dict) -> str:
     return line
 
 
-def _item_head(item: dict) -> str:
-    return " — ".join(
-        part
-        for part in (
-            str(item.get("title") or item.get("program") or ""),
-            str(item.get("org") or item.get("institution") or ""),
-        )
-        if part
-    )
+def _item_title(item: dict) -> str:
+    return str(item.get("title") or item.get("program") or "")
+
+
+def _item_org(item: dict) -> str:
+    return str(item.get("org") or item.get("institution") or item.get("issuer") or "")
 
 
 def to_markdown(version_payload: dict) -> str:
@@ -220,8 +197,7 @@ def to_markdown(version_payload: dict) -> str:
             if contact:
                 lines.append(contact)
             links = " · ".join(
-                f"[{link.get('label') or link.get('kind') or 'link'}]({link.get('url')})"
-                for link in data.get("links") or []
+                display_link(link) for link in data.get("links") or [] if isinstance(link, dict)
             )
             if links:
                 lines.append(links)
@@ -232,13 +208,17 @@ def to_markdown(version_payload: dict) -> str:
             lines.append(f"## {_heading_of(kind, props)}")
             for item in data:
                 period = _period(item)
-                lines.append(f"### {_item_head(item)}" + (f" ({period})" if period else ""))
+                title = _item_title(item) or _item_org(item)
+                org = _item_org(item) if _item_title(item) else ""
+                lines.append(f"### {title}" + (f" ({period})" if period else ""))
+                if org:
+                    lines.append(org)
                 if item.get("description"):
                     lines.append(_prose_lines(str(item["description"])))
                 for achievement in item.get("achievements") or []:
                     lines.append(f"- {achievement.get('text') or ''}")
                 if item.get("skills"):
-                    lines.append("Skills: " + ", ".join(str(skill) for skill in item["skills"]))
+                    lines.append(", ".join(str(skill) for skill in item["skills"]))
         elif kind == "synth_items":
             lines.append(f"## {_heading_of(kind, props)}")
             for entry in data:
@@ -256,12 +236,19 @@ def to_markdown(version_payload: dict) -> str:
                     lines.append("Based on: " + ", ".join(labels))
         elif kind == "skills":
             lines.append(f"## {_heading_of(kind, props)}")
-            lines.append(", ".join(str(s.get("label") if isinstance(s, dict) else s) for s in data))
+            lines.append(
+                ", ".join(
+                    str(s.get("_text") or s.get("label") if isinstance(s, dict) else s)
+                    for s in data
+                )
+            )
         elif kind == "languages":
             lines.append(f"## {_heading_of(kind, props)}")
             lines.append(
                 ", ".join(
-                    _language_line(lang, props, snapshot) if isinstance(lang, dict) else str(lang)
+                    str(lang.get("_text") or _language_line(lang, props, snapshot))
+                    if isinstance(lang, dict)
+                    else str(lang)
                     for lang in data
                 )
             )
@@ -353,7 +340,7 @@ def to_docx(version_payload: dict, title: str) -> bytes:
             if contact:
                 document.add_paragraph(contact)
             for link in data.get("links") or []:
-                document.add_paragraph(_display_link(link))
+                document.add_paragraph(display_link(link))
         elif kind == "summary":
             document.add_heading(_heading_of(kind, props), level=1)
             document.add_paragraph(str(data.get("summary") or ""))
@@ -361,15 +348,17 @@ def to_docx(version_payload: dict, title: str) -> bytes:
             document.add_heading(_heading_of(kind, props), level=1)
             for item in data:
                 period = _period(item)
-                document.add_heading(_item_head(item) + (f" ({period})" if period else ""), level=2)
+                title = _item_title(item) or _item_org(item)
+                org = _item_org(item) if _item_title(item) else ""
+                document.add_heading(title + (f" ({period})" if period else ""), level=2)
+                if org:
+                    document.add_paragraph(org)
                 if item.get("description"):
                     _prose_paragraph(document, str(item["description"]))
                 for achievement in item.get("achievements") or []:
                     document.add_paragraph(str(achievement.get("text") or ""), style="List Bullet")
                 if item.get("skills"):
-                    document.add_paragraph(
-                        "Skills: " + ", ".join(str(skill) for skill in item["skills"])
-                    )
+                    document.add_paragraph(", ".join(str(skill) for skill in item["skills"]))
         elif kind == "synth_items":
             document.add_heading(_heading_of(kind, props), level=1)
             for entry in data:
@@ -388,13 +377,18 @@ def to_docx(version_payload: dict, title: str) -> bytes:
         elif kind == "skills":
             document.add_heading(_heading_of(kind, props), level=1)
             document.add_paragraph(
-                ", ".join(str(s.get("label") if isinstance(s, dict) else s) for s in data)
+                ", ".join(
+                    str(s.get("_text") or s.get("label") if isinstance(s, dict) else s)
+                    for s in data
+                )
             )
         elif kind == "languages":
             document.add_heading(_heading_of(kind, props), level=1)
             document.add_paragraph(
                 ", ".join(
-                    _language_line(lang, props, snapshot) if isinstance(lang, dict) else str(lang)
+                    str(lang.get("_text") or _language_line(lang, props, snapshot))
+                    if isinstance(lang, dict)
+                    else str(lang)
                     for lang in data
                 )
             )

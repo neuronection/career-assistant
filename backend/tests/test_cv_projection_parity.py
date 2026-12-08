@@ -146,63 +146,52 @@ def test_hidden_block_and_empty_blocks_parity():
     _assert_parity([*blocks, hidden])
 
 
-def test_characterize_show_description_gap():
-    out = _lanes(_blocks(show_description=False))
-    assert "Built internal tooling." not in out["html"]
-    assert "Built internal tooling." in out["md"]
+def test_show_description_parity():
+    _assert_parity(_blocks(show_description=False))
 
 
-def test_characterize_show_achievements_gap():
-    out = _lanes(_blocks(show_achievements=False))
-    assert "Cut manual setup" not in out["html"]
-    assert "Cut manual setup" in out["md"]
+def test_show_achievements_parity():
+    _assert_parity(_blocks(show_achievements=False))
 
 
-def test_characterize_show_skills_gap():
+def test_show_skills_parity():
     snapshot = _snapshot()
     snapshot["experience"][0]["skills"] = ["Rust"]
-    out = _lanes(_blocks(show_skills=False), snapshot)
-    assert "Rust" not in out["html"]
-    assert "Rust" in out["md"]
+    _assert_parity(_blocks(show_skills=False), snapshot)
 
 
-def test_characterize_item_skills_gap():
+def test_item_skills_parity():
     snapshot = _snapshot()
     snapshot["experience"][0]["skills"] = ["Rust"]
-    out = _lanes(_blocks(), snapshot)
-    assert "Rust" in out["html"]
-    assert "Skills: Rust" in out["md"], "exports prefix the item skill list"
+    _assert_parity(_blocks(), snapshot)
 
 
-def test_characterize_show_links_gap():
+def test_show_links_parity():
     snapshot = _snapshot()
     snapshot["basics"]["links"] = [
         {"kind": "github", "label": "", "url": "https://github.com/alex"}
     ]
     blocks = _blocks()
     blocks[0] = {"kind": "header", "props": {"show_links": False}}
-    out = _lanes(blocks, snapshot)
-    assert "github.com/alex" not in out["html"]
-    assert "github.com/alex" in out["md"]
+    _assert_parity(blocks, snapshot)
 
 
-def test_characterize_date_format_gap():
-    out = _lanes(_blocks(date_format="eu"), _snapshot(dates=True))
-    assert "06/2024" in out["html"]
-    assert "06/2024" not in out["md"]
+def test_date_format_parity():
+    _assert_parity(_blocks(date_format="eu"), _snapshot(dates=True))
 
 
-def test_characterize_skills_levels_gap():
-    out = _lanes([{"kind": "skills", "props": {"title": "Skills", "show_levels": True}}])
-    assert "7/10" in out["html"]
-    assert "7/10" not in out["md"]
+def test_skills_levels_parity():
+    _assert_parity(
+        [{"kind": "skills", "props": {"title": "Skills", "show_levels": True}}]
+    )
 
 
-def test_characterize_max_bullets_gap():
+def test_max_bullets_gap_until_renderer_adopts_projection():
     snapshot = _snapshot()
     snapshot["experience"][0]["achievements"] = [
         {"text": f"Bullet {n}"} for n in range(1, 9)
     ]
     out = _lanes(_blocks(max_bullets=8), snapshot)
     assert "Bullet 6" not in out["html"], "renderer still hard-caps achievements at 5"
-    assert "Bullet 6" in out["md"], "exports print every bullet"
+    assert "Bullet 8" in out["md"], "the projection's 8-bullet cap governs exports"
+

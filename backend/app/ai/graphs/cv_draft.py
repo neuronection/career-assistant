@@ -1641,7 +1641,14 @@ def make_fix_node(deps: GraphDeps):
         patch = overrides.get(f"{candidate['source_key']}:{candidate['item_id']}") or {}
         previous = patch.get(candidate["field"] or "description")
         payload = dict(row.payload or {})
-        text = str(payload.get(candidate["field"] or "description") or "")
+        field = str(candidate["field"] or "description")
+        if candidate["source_key"] == "summary":
+            # The summary scalar renders from its `summary` field; a
+            # critique that names `description` is asking for the text
+            # rewrite, not a second (invisible) key.
+            previous = patch.get("summary")
+            field = "summary"
+        text = str(payload.get(field) or payload.get("description") or "")
         if not text:
             return None
         result = await _apply(
@@ -1651,7 +1658,7 @@ def make_fix_node(deps: GraphDeps):
                 "op": "set_override",
                 "source_key": candidate["source_key"],
                 "item_id": candidate["item_id"],
-                "field": candidate["field"] or "description",
+                "field": field,
                 "value": text,
             },
         )
@@ -1660,6 +1667,7 @@ def make_fix_node(deps: GraphDeps):
         return {
             "item_id": candidate["item_id"],
             "source_key": candidate["source_key"],
+            "field": field,
             "previous_text": previous,
             "synth_item_id": str(row.id),
             "verdict": "pending",

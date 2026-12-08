@@ -171,7 +171,10 @@ class ItemsBlockProps(BaseModel):
     # context `id`). A partial list means "these first, then the
     # remainder in resolved order" — robust against removed items. The
     # user's order also decides what `max_items` truncation keeps.
-    order: list[str] = Field(default_factory=list, max_length=40)
+    order: list[str] = Field(default_factory=list, max_length=200)
+    # Bullets printed per item (plan 229): the projection owns the cap;
+    # `set_bullets` stores up to 12 and each block decides what shows.
+    max_bullets: int = Field(default=8, ge=1, le=12)
     show_skills: bool = True
     show_achievements: bool = True
     # Per-item links (repo / demo / article) — print-first short urls.
@@ -200,7 +203,9 @@ class SkillsProps(BaseModel):
     max_items: int = Field(default=18, ge=1, le=40)
     # Per-item subset of the resolved skills (context item ids = skill
     # uuids); empty or absent = render all (default behavior).
-    selected: list[str] = Field(default_factory=list, max_length=40)
+    selected: list[str] = Field(default_factory=list, max_length=200)
+    # Explicit display order (context item ids), like ItemsBlockProps.order.
+    order: list[str] = Field(default_factory=list, max_length=200)
     container: BlockContainer = Field(default_factory=BlockContainer)
 
 
