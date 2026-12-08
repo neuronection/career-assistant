@@ -6192,7 +6192,7 @@
         "type": "object"
       },
       "CvContextSelection": {
-        "description": "Per-CV context selection: include-all-minus / none-plus / custom.\n\n`synth_pins`: per-item variant pinning \u2014 `{\"source_key:item_id\":\nsynth_id}`; a pinned variant's text swaps in at resolution for that\nref (before overrides). Unpinned items render verbatim profile text;\nstarred variants make the default for their item.",
+        "description": "Per-CV context selection: include-all-minus / none-plus / custom.\n\n`synth_pins`: per-item variant pinning \u2014 `{\"source_key:item_id\":\nsynth_id}`; a pinned variant's text wins over the CV-local override and\nthe profile source for the fields it carries (the pin overlay runs last).\nUnpinned items render verbatim profile text; starred variants make the\ndefault for their item.",
         "properties": {
           "exclude": {
             "items": {

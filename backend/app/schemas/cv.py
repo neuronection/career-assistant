@@ -151,9 +151,10 @@ class CvContextSelection(BaseModel):
     """Per-CV context selection: include-all-minus / none-plus / custom.
 
     `synth_pins`: per-item variant pinning — `{"source_key:item_id":
-    synth_id}`; a pinned variant's text swaps in at resolution for that
-    ref (before overrides). Unpinned items render verbatim profile text;
-    starred variants make the default for their item."""
+    synth_id}`; a pinned variant's text wins over the CV-local override and
+    the profile source for the fields it carries (the pin overlay runs last).
+    Unpinned items render verbatim profile text; starred variants make the
+    default for their item."""
 
     mode: Literal["all", "none", "custom"] = "all"
     include: list[CvContextRef] = Field(default_factory=list, max_length=500)
