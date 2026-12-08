@@ -21,8 +21,9 @@ from app.models.cv_template_model import CvTemplate
 from app.models.enums import CvTemplateStatus, CvVersionCreator
 from app.schemas.cv import CvContextSelection
 from app.schemas.cv_template import TemplateContent
+from app.services.cv.cv_blocks import validate_blocks
 from app.services.cv.cv_context_service import CvResolution, apply_overrides, resolve
-from app.services.cv.cv_renderer import RenderMetrics, render_cv, validate_blocks
+from app.services.cv.cv_renderer import RenderMetrics, render_cv
 from app.services.cv.cv_service import CvService
 from app.services.cv.cv_template_service import CvTemplateService
 from app.services.postings.engagement_service import canonical_hash

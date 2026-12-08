@@ -181,17 +181,13 @@ def test_date_format_parity():
 
 
 def test_skills_levels_parity():
-    _assert_parity(
-        [{"kind": "skills", "props": {"title": "Skills", "show_levels": True}}]
-    )
+    _assert_parity([{"kind": "skills", "props": {"title": "Skills", "show_levels": True}}])
 
 
-def test_max_bullets_gap_until_renderer_adopts_projection():
+def test_max_bullets_parity():
     snapshot = _snapshot()
-    snapshot["experience"][0]["achievements"] = [
-        {"text": f"Bullet {n}"} for n in range(1, 9)
-    ]
-    out = _lanes(_blocks(max_bullets=8), snapshot)
-    assert "Bullet 6" not in out["html"], "renderer still hard-caps achievements at 5"
-    assert "Bullet 8" in out["md"], "the projection's 8-bullet cap governs exports"
-
+    snapshot["experience"][0]["achievements"] = [{"text": f"Bullet {n}"} for n in range(1, 9)]
+    _assert_parity(_blocks(max_bullets=8), snapshot)
+    out = _lanes(_blocks(max_bullets=3), snapshot)
+    assert "Bullet 4" not in out["html"]
+    assert "Bullet 4" not in out["md"], "the block's max_bullets caps every lane"

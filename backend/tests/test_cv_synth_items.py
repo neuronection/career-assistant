@@ -337,6 +337,7 @@ async def test_items_ordering_full_partial_and_truncation(client, db, auth_heade
 
 async def test_estimator_honors_order_and_synth():
     from app.services.cv.cv_blocks import ItemsBlockProps, SynthItemsProps
+    from app.services.cv.cv_projection import project
     from app.services.cv.cv_renderer import DesignTokens
 
     design = DesignTokens()
@@ -347,8 +348,13 @@ async def test_estimator_honors_order_and_synth():
             {"id": "a", "title": "A", "description": "Short"},
         ]
     }
-    ordered = _block_lines("items", props, snapshot, design)
-    unshuffled = _block_lines("items", props.model_copy(update={"order": []}), snapshot, design)
+
+    def item_lines(block_props, snap):
+        block = project([{"kind": "items", "props": block_props.model_dump(mode="json")}], snap)[0]
+        return _block_lines(block, design)
+
+    ordered = item_lines(props, snapshot)
+    unshuffled = item_lines(props.model_copy(update={"order": []}), snapshot)
     assert ordered < unshuffled, "the estimator prices the user's survivor, not the tail"
 
     synth_props = SynthItemsProps(title="Highlights", max_items=6)
@@ -363,12 +369,15 @@ async def test_estimator_honors_order_and_synth():
             {"id": "2", "title": "T2", "description": "d"},
         ]
     }
-    synth = _block_lines("synth_items", synth_props, synth_snapshot, design)
+
+    def synth_lines(block_props):
+        block = project(
+            [{"kind": "synth_items", "props": block_props.model_dump(mode="json")}],
+            synth_snapshot,
+        )[0]
+        return _block_lines(block, design)
+
+    synth = synth_lines(synth_props)
     assert synth > 1
-    truncated = _block_lines(
-        "synth_items",
-        synth_props.model_copy(update={"max_items": 1}),
-        synth_snapshot,
-        design,
-    )
+    truncated = synth_lines(synth_props.model_copy(update={"max_items": 1}))
     assert truncated < synth

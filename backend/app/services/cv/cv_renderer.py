@@ -11,7 +11,6 @@ external assets (CSP-safe: no fonts, scripts, or images fetched from the
 network).
 """
 
-import html
 import math
 import re
 from dataclasses import dataclass, field
@@ -19,8 +18,21 @@ from typing import Any
 
 from app.models.enums import CvOverflowPolicy, CvPageSize
 from app.schemas.cv_template import DesignTokens, TemplateContent
-from app.services.cv.cv_blocks import block_area, block_hidden, validate_blocks
-from app.services.cv.cv_languages import display_cefr, is_proficiency_cert, proficiency_for
+from app.services.cv.cv_projection import (
+    ProjectedBlock,
+    esc,
+    is_empty,
+    project,
+)
+from app.services.cv.cv_projection import (
+    display_link as _display_link,
+)
+from app.services.cv.cv_projection import (
+    format_period as _projection_format_period,
+)
+from app.services.cv.cv_projection import (
+    safe_href as _safe_href,
+)
 
 # Card-section shadow tiers for the `elevation` design token (M3-style;
 # print-tuned — faint even at "raised", invisible on "none").
@@ -76,21 +88,6 @@ def default_section_title(source_key: str, language: str = "en") -> str:
     return table.get(source_key, source_key)
 
 
-MONTHS = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-]
-
 PAGE_MM = {"a4": (210, 297), "letter": (216, 279)}
 DENSITY_MARGIN_MM = {"compact": 8, "normal": 12, "roomy": 16}
 
@@ -100,24 +97,6 @@ def _page_margin_mm(design: DesignTokens) -> int:
     if design.margin_mm is not None:
         return design.margin_mm
     return DENSITY_MARGIN_MM[design.density]
-
-
-def summary_text(snapshot: dict) -> str:
-    """The summary block's plain text.
-
-    `snapshot["summary"]` is the scalar source's payload dict
-    (`{"summary": text}`); readers must never `str()` the dict itself —
-    that rendered raw Python repr onto the document (plan-106 polish
-    bug). Tolerates a pre-flattened string for robustness."""
-    value = snapshot.get("summary")
-    if isinstance(value, dict):
-        return str(value.get("summary") or "")
-    return str(value or "")
-
-
-def esc(value: Any) -> str:
-    """HTML-escape any interpolated value (never trust content)."""
-    return html.escape(str(value if value is not None else ""), quote=True)
 
 
 def inline_md(value: Any) -> str:
@@ -152,45 +131,6 @@ def prose_html(value: Any) -> str:
 
 _MD_LINK = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+|mailto:[^)\s]+)\)")
 
-_SAFE_URL = re.compile(r"^(https?://|mailto:|tel:)", re.IGNORECASE)
-
-
-def _short_url(url: str) -> str:
-    """Printable link address: no scheme, no www, no query/fragment."""
-    short = re.sub(r"^[a-z][a-z0-9+.-]*://", "", url.strip(), flags=re.I)
-    short = re.sub(r"^www\.", "", short, flags=re.I)
-    short = short.split("?", 1)[0].split("#", 1)[0].rstrip("/")
-    return short
-
-
-_GENERIC_LINK_LABELS = frozenset({"other", "web", "website", "site", "link", "url"})
-
-
-def _display_link(link: dict) -> str:
-    """Print-first link text: the address must be legible on paper.
-
-    Custom labels are kept as a prefix when they add something (they
-    never replace the address); generic labels ("other", or a label
-    that merely repeats the link's kind) are dropped so the bare
-    address prints instead of "other (example.com)". A plain `kind`
-    icon + "Github" chip is not useful when nothing is clickable, so
-    the URL always shows.
-    """
-    short = _short_url(str(link.get("url") or ""))
-    label = str(link.get("label") or "").strip()
-    kind = str(link.get("kind") or "").strip().lower()
-    if label.lower() in _GENERIC_LINK_LABELS or (kind and label.lower() == kind):
-        label = ""
-    if label and label.lower() != short.lower() and label.lower() not in short.lower():
-        return f"{label} ({short})"
-    return short
-
-
-def _safe_href(url: Any) -> str | None:
-    """Scheme-allowlisted href for user-supplied URLs (never trust content)."""
-    value = str(url or "").strip()
-    return value if _SAFE_URL.match(value) else None
-
 
 def custom_text_blocks(text: str) -> list[tuple[str, list[str]]]:
     """Split custom text into renderable blocks.
@@ -224,29 +164,7 @@ def custom_text_blocks(text: str) -> list[tuple[str, list[str]]]:
 
 def format_period(start: Any, end: Any, date_format: str = "mon_yyyy") -> str:
     """Deterministic period label in the requested date format."""
-
-    def side(raw: Any) -> str:
-        text = str(raw or "").strip()
-        if not text:
-            return ""
-        parts = text.split("-")
-        if len(parts) == 2 and parts[0].isdigit() and len(parts[0]) == 4:
-            year, month = parts[0], parts[1]
-            if month.isdigit() and 1 <= int(month) <= 12:
-                if date_format == "iso":
-                    return f"{year}-{month}"
-                if date_format == "eu":
-                    return f"{month}/{year}"
-                if date_format == "year":
-                    return year
-                return f"{MONTHS[int(month) - 1]} {year}"
-            return year
-        return text
-
-    start_label, end_label = side(start), side(end or "")
-    if start_label and end_label:
-        return f"{start_label} - {end_label}"
-    return start_label or end_label
+    return _projection_format_period(start, end, date_format)
 
 
 @dataclass
@@ -313,22 +231,22 @@ def _pages_for(main_lines: int, sidebar_lines: int, lpp: int, two_columns: bool)
 
 
 def _block_lines(
-    kind: str,
-    props: Any,
-    snapshot: dict,
+    block: ProjectedBlock,
     design: DesignTokens,
     page_size: str = CvPageSize.A4.value,
     width_share: float = 1.0,
 ) -> int:
-    """Estimated line cost of one block from the snapshot.
+    """Estimated line cost of one projected block.
 
-    Column-aware (a sidebar block wraps ~3x sooner than the main
-    column) so shrink/truncate fire on the content that actually
-    overflows — long item descriptions were previously free.
+    The projection already applied every content prop and cap, so this
+    estimator measures exactly what the renderer prints. Column-aware
+    (a sidebar block wraps ~3x sooner than the main column) so
+    shrink/truncate fire on the content that actually overflows.
     """
+    kind, props, content = block.kind, block.props, block.content
     chars = _chars_per_line(design, page_size, width_share)
     if kind == "header":
-        basics = snapshot.get("basics") or {}
+        basics = content or {}
         lines = 2
         if getattr(design, "show_photo", False) and basics.get("photo"):
             lines += max(0, int(design.photo_size_mm / (design.base_size_pt * 0.3528)))
@@ -340,11 +258,10 @@ def _block_lines(
         )
         return lines + _wrap_lines(contact, chars)
     if kind == "summary":
-        return _wrap_lines(summary_text(snapshot), chars) + 1
+        return _wrap_lines(str(content or ""), chars) + 1
     if kind == "items":
-        items = _ordered_by_props(snapshot.get(props.source_key) or [], props)
         lines = 1
-        for item in items[: props.max_items]:
+        for item in content or []:
             lines += 2  # head + spacing
             if getattr(props, "show_org", True) and (
                 item.get("org") or item.get("institution") or item.get("issuer")
@@ -357,72 +274,54 @@ def _block_lines(
             detail = str(item.get("description") or item.get("detail") or "").strip()
             if props.show_description and detail:
                 lines += _wrap_lines(detail, chars)
-            for achievement in (item.get("achievements") or [])[:5]:
+            for achievement in item.get("achievements") or []:
                 text = str(achievement.get("text") or "")
                 lines += max(1, _wrap_lines(text, chars))
         return lines
     if kind == "synth_items":
-        entries = snapshot.get("synth") or []
-        selected_ids = getattr(props, "selected", None) or []
-        if selected_ids:
-            chosen = {str(item_id) for item_id in selected_ids}
-            entries = [
-                entry
-                for entry in entries
-                if isinstance(entry, dict) and str(entry.get("id")) in chosen
-            ]
         lines = 1
-        for entry in entries[: props.max_items]:
+        for entry in content or []:
             lines += 2
             detail = str(entry.get("description") or "").strip()
             if detail:
                 lines += _wrap_lines(detail, chars)
-            for bullet in (entry.get("achievements") or [])[:8]:
+            for bullet in entry.get("achievements") or []:
                 lines += max(1, _wrap_lines(str(bullet.get("text") or ""), chars))
             if props.show_source_chips:
                 lines += 1
         return lines
     if kind == "skills":
-        skill_rows = snapshot.get("skills") or []
-        selected_ids = getattr(props, "selected", None) or []
-        if selected_ids:
-            chosen = {str(x) for x in selected_ids}
-            skill_rows = [
-                s for s in skill_rows if isinstance(s, dict) and _chosen_matches(chosen, s)
-            ]
-        count = min(len(skill_rows), props.max_items)
+        skill_rows = content or []
+        count = len(skill_rows)
         chips_per_row = max(2, chars // 14)
         lines = math.ceil(count / chips_per_row)
         if getattr(props, "display", "chips") == "grouped":
             lines += sum(
-                1
-                for skill in skill_rows[: props.max_items]
-                if isinstance(skill, dict) and skill.get("category")
+                1 for skill in skill_rows if isinstance(skill, dict) and skill.get("category")
             )
         return lines + 1
     if kind == "languages":
-        count = 1 if snapshot.get("languages") else 0
+        rows = content or []
+        count = 1 if rows else 0
         extra = 0
         if getattr(props, "show_proficiency", False):
-            certifications = snapshot.get("certifications") or []
-            extra += len(proficiency_for(snapshot.get("languages") or [], certifications))
+            extra += sum(1 for row in rows if " · " in str(row.get("_text") or ""))
         if getattr(props, "display", "chips") == "list":
-            count = min(len(snapshot.get("languages") or []), 8) + extra
+            count = min(len(rows), 8) + extra
         return math.ceil(count / max(2, chars // 16)) + 1
     if kind == "achievements":
-        achievements = snapshot.get("achievements") or []
         lines = 1
-        for achievement in achievements[:10]:
+        for achievement in content or []:
             text = str(achievement.get("title") or "") if isinstance(achievement, dict) else ""
             lines += max(1, _wrap_lines(text, chars))
         return lines
     if kind == "interests":
-        count = min(len(snapshot.get("interests") or []), props.max_items)
+        count = len(content or [])
         return math.ceil(count / max(2, chars // 12)) + 1
     if kind == "custom_text":
-        return _wrap_lines(str(props.text or ""), chars) + 1
+        return _wrap_lines(str(content or ""), chars) + 1
     if kind == "letter":
-        paragraphs = [str(p) for p in (props.paragraphs or []) if str(p).strip()]
+        paragraphs = content or []
         lines = sum(_wrap_lines(text, chars) for text in paragraphs) + 3
         if props.recipient_name or props.recipient_org:
             lines += 1
@@ -430,16 +329,10 @@ def _block_lines(
             lines += 1
         return lines
     if kind == "spacer":
-        return max(1, props.height_mm // 5)
+        return max(1, int(content or 0) // 5)
     if kind == "qr":
         return max(1, int(getattr(props, "size_mm", 24) // 5)) + 1
     return 1
-
-
-def _chosen_matches(chosen: set[str], row: dict) -> bool:
-    """Selection match by context id OR label (plan-72 ids + legacy label
-    selections from older UI states and free-form ops entries)."""
-    return str(row.get("id") or "") in chosen or str(row.get("label") or "") in chosen
 
 
 def _contact_line(basics: dict, props: Any, design: Any = None) -> str:
@@ -485,39 +378,16 @@ def _contact_line(basics: dict, props: Any, design: Any = None) -> str:
     return " <span class='sep'>·</span> ".join(parts)
 
 
-def _ordered_by_props(items: list, props: Any) -> list:
-    """Applies `props.order` (plan 72.1): the ordered ids print first,
-    then the remainder in resolved order. Runs after the block's
-    kind/proficiency filters and before `max_items` truncation, so the
-    user's order decides what survives truncation."""
-    order = list(getattr(props, "order", None) or [])
-    if not order or not items:
-        return items
-    first = {str(item_id): rank for rank, item_id in enumerate(order)}
-    if not any(str(item.get("id")) in first for item in items):
-        return items
-    head = [item for item in items if str(item.get("id")) in first]
-    head.sort(key=lambda item: first[str(item.get("id"))])
-    tail = [item for item in items if str(item.get("id")) not in first]
-    return head + tail
-
-
 def _render_items(items: list, props: Any) -> str:
     rows = []
-    for item in _ordered_by_props(items, props)[: props.max_items]:
+    for item in items:
         title = esc(item.get("title") or item.get("program") or item.get("label") or "")
         org = (
             esc(item.get("org") or item.get("institution") or item.get("issuer") or "")
             if props.show_org
             else ""
         )
-        period = esc(
-            format_period(
-                item.get("start") or item.get("issued"),
-                item.get("end"),
-                props.date_format,
-            )
-        )
+        period = esc(str(item.get("_period") or ""))
         if not title and org:
             title, org = org, ""
         head = f"<span class='item-title'>{title}</span>"
@@ -531,14 +401,14 @@ def _render_items(items: list, props: Any) -> str:
             fragments.append(f"<p class='item-detail'>{prose_html(detail)}</p>")
         if props.show_achievements and item.get("achievements"):
             bullets = "".join(
-                f"<li>{inline_md(str(a.get('text') or ''))}</li>" for a in item["achievements"][:5]
+                f"<li>{inline_md(str(a.get('text') or ''))}</li>" for a in item["achievements"]
             )
             fragments.append(f"<ul class='ach'>{bullets}</ul>")
         if props.show_skills and item.get("skills"):
-            chips = "".join(f"<span class='chip'>{esc(s)}</span>" for s in item["skills"][:8])
+            chips = "".join(f"<span class='chip'>{esc(s)}</span>" for s in item["skills"])
             fragments.append(f"<div class='chips'>{chips}</div>")
         if getattr(props, "show_links", False) and item.get("links"):
-            shown = [_display_link(link) for link in item["links"][:3] if isinstance(link, dict)]
+            shown = [_display_link(link) for link in item["links"] if isinstance(link, dict)]
             shown = [text for text in shown if text]
             if shown:
                 fragments.append(f"<p class='item-links'>{esc(' · '.join(shown))}</p>")
@@ -611,16 +481,16 @@ def _section_tag(kind: str, title: str, body: str, design: Any, props: Any = Non
 
 
 def _render_block(
-    kind: str,
-    props: Any,
-    snapshot: dict,
+    block: ProjectedBlock,
     design: Any = None,
     language: str = "en",
+    snapshot: dict | None = None,
 ) -> tuple[str, bool]:
-    """Returns (html, had_content) — empty blocks hide by default."""
+    """Returns (html, had_content) for one projected block."""
     design = design or DesignTokens()
+    kind, props, content = block.kind, block.props, block.content
     if kind == "header":
-        basics = snapshot.get("basics") or {}
+        basics = content or {}
         headline = esc(basics.get("headline") or "")
         name_raw = str(basics.get("name") or "")
         if getattr(design, "name_style", "plain") == "accent_surname" and " " in name_raw:
@@ -657,12 +527,9 @@ def _render_block(
             if photo
             else inner
         )
-        return (
-            f"<header class='cv-header'>{body}</header>",
-            bool(basics.get("name")),
-        )
+        return f"<header class='cv-header'>{body}</header>", bool(basics.get("name"))
     if kind == "summary":
-        text = summary_text(snapshot)[: props.max_chars]
+        text = str(content or "")
         if not text:
             return "", False
         return (
@@ -676,11 +543,7 @@ def _render_block(
             True,
         )
     if kind == "items":
-        items = snapshot.get(props.source_key) or []
-        if props.kinds:
-            items = [item for item in items if item.get("kind") in props.kinds]
-        if props.exclude_proficiency:
-            items = [item for item in items if not is_proficiency_cert(item)]
+        items = content or []
         if not items:
             return "", False
         title = props.title or default_section_title(props.source_key, language)
@@ -689,16 +552,7 @@ def _render_block(
             True,
         )
     if kind == "synth_items":
-        entries = snapshot.get("synth") or []
-        selected_ids = getattr(props, "selected", None) or []
-        if selected_ids:
-            chosen = {str(item_id) for item_id in selected_ids}
-            entries = [
-                entry
-                for entry in entries
-                if isinstance(entry, dict) and str(entry.get("id")) in chosen
-            ]
-        entries = entries[: props.max_items]
+        entries = content or []
         if not entries:
             return "", False
         rows = []
@@ -710,7 +564,7 @@ def _render_block(
                 fragments.append(f"<p class='item-detail'>{prose_html(detail)}</p>")
             bullets = [str(text.get("text") or "") for text in entry.get("achievements") or []]
             if bullets:
-                bullet_html = "".join(f"<li>{inline_md(str(text))}</li>" for text in bullets[:8])
+                bullet_html = "".join(f"<li>{inline_md(str(text))}</li>" for text in bullets)
                 fragments.append(f"<ul class='ach'>{bullet_html}</ul>")
             if props.show_source_chips:
                 chips = "".join(
@@ -733,16 +587,9 @@ def _render_block(
             True,
         )
     if kind == "skills":
-        skills = snapshot.get("skills") or []
-        if not skills:
+        shown = content or []
+        if not shown:
             return "", False
-        selected_ids = getattr(props, "selected", None) or []
-        if selected_ids:
-            chosen = {str(x) for x in selected_ids}
-            skills = [s for s in skills if isinstance(s, dict) and _chosen_matches(chosen, s)]
-            if not skills:
-                return "", False
-        shown = skills[: props.max_items]
 
         def _chip(skill: Any) -> str:
             label = esc(skill.get("label") if isinstance(skill, dict) else skill)
@@ -795,53 +642,27 @@ def _render_block(
             body = "<div class='chips'>" + "".join(_chip(s) for s in shown) + "</div>"
         return _section_tag("skills", props.title, body, design, props), True
     if kind == "languages":
-        languages = snapshot.get("languages") or []
-        if not languages:
+        entries = content or []
+        if not entries:
             return "", False
-        proficiency = (
-            proficiency_for(languages, snapshot.get("certifications") or [])
-            if (props.show_cefr or props.show_proficiency)
-            else {}
-        )
-
-        def _entry(lang: Any) -> dict:
-            return lang if isinstance(lang, dict) else {"label": str(lang)}
-
-        def _text(entry: dict) -> str:
-            label = esc(entry.get("label") or entry.get("code") or "")
-            level = str(entry.get("level") or "")
-            text = f"{label} — {esc(level)}" if level else label
-            if props.show_cefr:
-                band = display_cefr(level, proficiency.get(entry.get("code") or ""))
-                if band:
-                    text = f"{text} ({esc(band)})"
-            if props.show_proficiency:
-                cert = proficiency.get(entry.get("code") or "")
-                if cert:
-                    issued = esc(cert.get("start") or "")
-                    text = f"{text} · {esc(cert.get('title') or '')}" + (
-                        f", {issued}" if issued else ""
-                    )
-            return text
-
-        entries = [_entry(lang) for lang in languages]
         if props.display == "list":
-            body = "<ul class='items'>" + "".join(f"<li>{_text(e)}</li>" for e in entries) + "</ul>"
+            body = (
+                "<ul class='items'>"
+                + "".join(f"<li>{esc(entry.get('_text') or '')}</li>" for entry in entries)
+                + "</ul>"
+            )
         else:
             body = (
                 "<div class='chips'>"
-                + "".join(f"<span class='chip'>{_text(e)}</span>" for e in entries)
+                + "".join(
+                    f"<span class='chip'>{esc(entry.get('_text') or '')}</span>"
+                    for entry in entries
+                )
                 + "</div>"
             )
-        return (
-            _section_tag("languages", props.title, body, design, props),
-            True,
-        )
+        return _section_tag("languages", props.title, body, design, props), True
     if kind == "achievements":
-        achievements = snapshot.get("achievements") or []
-        allowed = [
-            a for a in achievements if not props.kinds or (a.get("kind") or "award") in props.kinds
-        ]
+        allowed = content or []
         if not allowed:
             return "", False
         achievement_rows = "".join(
@@ -853,7 +674,7 @@ def _render_block(
                 else ""
             )
             + "</li>"
-            for a in allowed[:10]
+            for a in allowed
         )
         return (
             _section_tag(
@@ -866,12 +687,12 @@ def _render_block(
             True,
         )
     if kind == "interests":
-        interests = snapshot.get("interests") or []
+        interests = content or []
         if not interests:
             return "", False
         chips = "".join(
             f"<span class='chip'>{esc(i.get('label') if isinstance(i, dict) else i)}</span>"
-            for i in interests[: props.max_items]
+            for i in interests
         )
         return (
             _section_tag(
@@ -884,23 +705,23 @@ def _render_block(
             True,
         )
     if kind == "custom_text":
-        if not str(props.text).strip():
+        text = str(content or "")
+        if not text.strip():
             return "", False
         body = "".join(
             "<ul>" + "".join(f"<li>{inline_md(item)}</li>" for item in items) + "</ul>"
             if block_kind == "ul"
             else f"<p>{inline_md(items[0])}</p>"
-            for block_kind, items in custom_text_blocks(str(props.text))
+            for block_kind, items in custom_text_blocks(text)
         )
         return (
             _section_tag("custom_text", props.title, body, design, props),
             True,
         )
     if kind == "letter":
-        paragraphs = [str(p) for p in (props.paragraphs or []) if str(p).strip()]
+        paragraphs = content or []
         if not paragraphs:
             return "", False
-        basics = snapshot.get("basics") or {}
         meta: list[str] = []
         if props.recipient_name:
             meta.append(f"<div>{esc(props.recipient_name)}</div>")
@@ -923,35 +744,19 @@ def _render_block(
         body += f"<p class='letter-salutation'>{esc(props.salutation)}</p>"
         body += "".join(f"<p class='letter-p'>{inline_md(text)}</p>" for text in paragraphs)
         body += f"<p class='letter-closing'>{esc(props.closing)}</p>"
-        if props.show_signature and basics.get("name"):
-            body += f"<p class='letter-signature'>{esc(basics['name'])}</p>"
+        if props.show_signature:
+            name = str(((snapshot or {}).get("basics") or {}).get("name") or "")
+            if name:
+                body += f"<p class='letter-signature'>{esc(name)}</p>"
         return _section_tag("letter", "", body, design, props), True
     if kind == "spacer":
-        return f"<div style='height:{int(props.height_mm)}mm'></div>", True
+        return f"<div style='height:{int(content or 0)}mm'></div>", True
     if kind == "qr":
-        basics = snapshot.get("basics") or {}
-        target = _first_link_target(basics.get("links") or [], props.link_kind)
+        target = content
         if target is None:
             return "", False
-        return _render_qr(target, props, design)
+        return _render_qr(str(target), props, design)
     return "", False
-
-
-def _first_link_target(links: list, wanted: str) -> str | None:
-    """First scheme-allowlisted link matching the QR block's kind."""
-    wanted = (wanted or "web").lower()
-    for link in links:
-        if not isinstance(link, dict):
-            continue
-        url = _safe_href(link.get("url"))
-        if url is None:
-            continue
-        kind = str(link.get("kind") or "").strip().lower()
-        if wanted == "web" and kind not in ("github", "linkedin"):
-            return url
-        if wanted != "web" and kind == wanted:
-            return url
-    return None
 
 
 def _render_qr(target: str, props: Any, design: Any) -> tuple[str, bool]:
@@ -1273,41 +1078,42 @@ def render_cv(
     down (max 15%), `truncate` drops lowest-priority items, `warn` renders
     everything and reports overflow via metrics.
     """
-    validated = validate_blocks(content.blocks)
+    # One projection: every content prop, cap, order and show switch is
+    # applied here, and the renderer/estimator below consume only it.
+    projected = project(content.blocks, snapshot, language=language)
     design = content.design
     metrics = RenderMetrics()
     metrics.lines_per_page = _lines_per_page(design, page_size)
 
     use_sidebar = design.layout == "sidebar"
-    sidebar_blocks: list[tuple[str, Any]] = []
-    main_blocks: list[tuple[str, Any]] = []
-    for index, (kind, props) in enumerate(validated):
-        if block_hidden(content.blocks[index]):
+    sidebar_blocks: list[ProjectedBlock] = []
+    main_blocks: list[ProjectedBlock] = []
+    for block in projected:
+        if block.hidden:
             continue
-        target = (
-            sidebar_blocks
-            if (use_sidebar and block_area(content.blocks[index]) == "sidebar")
-            else main_blocks
-        )
-        target.append((kind, props))
+        target = sidebar_blocks if (use_sidebar and block.area == "sidebar") else main_blocks
+        target.append(block)
 
     def render_column(
-        pairs: list[tuple[str, Any]], width_share: float = 1.0
+        blocks: list[ProjectedBlock], width_share: float = 1.0
     ) -> tuple[list[str], list[tuple[str, Any, int]]]:
         """(per-block bodies, per-body (kind, props, line cost) entries)."""
         bodies: list[str] = []
         entries: list[tuple[str, Any, int]] = []
-        for kind, props in pairs:
-            body, had_content = _render_block(kind, props, snapshot, design, language)
+        for block in blocks:
+            if is_empty(block):
+                metrics.empty_blocks.append(block.kind)
+                continue
+            body, had_content = _render_block(block, design, language, snapshot)
             if not had_content:
-                metrics.empty_blocks.append(kind)
+                metrics.empty_blocks.append(block.kind)
                 continue
             bodies.append(body)
             entries.append(
                 (
-                    kind,
-                    props,
-                    _block_lines(kind, props, snapshot, design, page_size, width_share),
+                    block.kind,
+                    block.props,
+                    _block_lines(block, design, page_size, width_share),
                 )
             )
         return bodies, entries
