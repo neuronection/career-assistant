@@ -719,6 +719,9 @@ class CvExportService:
             if ref_key in trace:
                 continue
             reason: str | None = None
+            source_key, _, ref_item_id = str(ref_key).partition(":")
+            if ref_item_id not in (resolution.snapshot_index.get(source_key) or []):
+                reason = "the pinned item no longer exists on this CV"
             try:
                 row = await synth.get_owned(uuid.UUID(synth_id), cv.user_id)
             except ValueError:
@@ -743,7 +746,7 @@ class CvExportService:
             if reason is not None:
                 add(
                     "synth_pin_inactive",
-                    "warn",
+                    "fail",
                     f"Starred variant for {ref_key} is not used: {reason}.",
                     ref=ref_key,
                 )

@@ -151,9 +151,14 @@ async def test_synth_snapshot_dedupes_multi_ref_variant(client, db, auth_headers
 async def test_synth_items_block_renders_entries_and_chips(client, db, auth_headers):
     uid = _uid_of(auth_headers)
     item = await _make_item(db, uid)
-    await _create_variant(client, auth_headers, [item])
+    variant = await _create_variant(client, auth_headers, [item])
     cv = await _cv(client, auth_headers)
-    preview = await _synth_block_preview(client, auth_headers, cv, {"title": "Highlights"})
+    preview = await _synth_block_preview(
+        client,
+        auth_headers,
+        cv,
+        {"title": "Highlights", "selected": [str(variant["id"])]},
+    )
     assert "Tailored text for Backend Intern" in preview["html"]
     assert "item-detail" in preview["html"]
     assert ">Backend Intern<" in preview["html"], "source chip label renders"
@@ -163,10 +168,17 @@ async def test_synth_items_block_renders_entries_and_chips(client, db, auth_head
 async def test_synth_items_block_without_source_chips(client, db, auth_headers):
     uid = _uid_of(auth_headers)
     item = await _make_item(db, uid)
-    await _create_variant(client, auth_headers, [item])
+    variant = await _create_variant(client, auth_headers, [item])
     cv = await _cv(client, auth_headers)
     preview = await _synth_block_preview(
-        client, auth_headers, cv, {"title": "Highlights", "show_source_chips": False}
+        client,
+        auth_headers,
+        cv,
+        {
+            "title": "Highlights",
+            "selected": [str(variant["id"])],
+            "show_source_chips": False,
+        },
     )
     assert "item-detail" in preview["html"]
     assert "<div class='chips'>" not in preview["html"]
@@ -188,9 +200,16 @@ async def test_synth_items_selected_excludes_others(client, db, auth_headers):
     assert "Tailored text for Backend Intern" not in exclusive["html"]
     assert "Tailored text for Frontend Intern" in exclusive["html"]
     everything = await _synth_block_preview(
-        client, auth_headers, cv, {"title": "Highlights", "selected": []}
+        client,
+        auth_headers,
+        cv,
+        {
+            "title": "Highlights",
+            "selected": [str(pinned_variant["id"]), str(other_variant["id"])],
+        },
     )
     assert "Tailored text for Backend Intern" in everything["html"]
+    assert "Tailored text for Frontend Intern" in everything["html"]
     pinned = await _synth_block_preview(
         client,
         auth_headers,
@@ -227,7 +246,10 @@ async def test_synth_items_starred_variant_excludes_overlay_applied(client, db, 
                 "kind": "items",
                 "props": {"title": "Work", "source_key": "experience"},
             },
-            {"kind": "synth_items", "props": {"title": "Highlights"}},
+            {
+                "kind": "synth_items",
+                "props": {"title": "Highlights", "selected": [str(variant["id"])]},
+            },
         ],
     )
     preview = await _preview(client, auth_headers, cv)
@@ -357,7 +379,7 @@ async def test_estimator_honors_order_and_synth():
     unshuffled = item_lines(props.model_copy(update={"order": []}), snapshot)
     assert ordered < unshuffled, "the estimator prices the user's survivor, not the tail"
 
-    synth_props = SynthItemsProps(title="Highlights", max_items=6)
+    synth_props = SynthItemsProps(title="Highlights", max_items=6, selected=["1", "2"])
     synth_snapshot = {
         "synth": [
             {

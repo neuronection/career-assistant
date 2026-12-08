@@ -202,7 +202,10 @@ async def test_highlights_snapshot_respects_pins(client, db, auth_headers):
                         "kind": "items",
                         "props": {"title": "Work", "source_key": "experience"},
                     },
-                    {"kind": "synth_items", "props": {"title": "Highlights"}},
+                    {
+                        "kind": "synth_items",
+                        "props": {"title": "Highlights", "selected": [str(awaited["id"])]},
+                    },
                 ],
                 "overrides": {},
             }
@@ -244,7 +247,15 @@ async def test_unknown_pin_id_never_cross_lists_the_winner(client, db, auth_head
         f"/api/v1/cv/{cv['id']}",
         json={
             "working_content": {
-                "blocks": [{"kind": "synth_items", "props": {"title": "Highlights"}}],
+                "blocks": [
+                    {
+                        "kind": "synth_items",
+                        "props": {
+                            "title": "Highlights",
+                            "selected": ["ffffffff-0000-0000-0000-000000000001"],
+                        },
+                    }
+                ],
                 "overrides": {},
             }
         },
@@ -691,3 +702,111 @@ async def test_dead_pin_is_reported_as_not_applied(client, db, auth_headers):
         "a dead pin never lands in synth_applied"
     )
     assert str(item.id) in context.json()["snapshot_index"].get("experience", [])
+
+
+async def test_pin_rejects_a_variant_that_does_not_cover_the_item(db, auth_headers, client):
+    uid = _uid_of(auth_headers)
+    covered = await _make_item(db, uid)
+    other = await _make_item(db, uid, title="Frontend Intern", start=date(2025, 1, 1))
+    variant = await _variant(client, auth_headers, covered, variant_key="default", text="x")
+    cv = await _cv(client, auth_headers)
+
+    response = await _pin(
+        client,
+        auth_headers,
+        cv,
+        source_key="experience",
+        item_id=str(other.id),
+        synth_id=str(variant["id"]),
+    )
+    assert response.status_code == 400, response.text
+    assert "does not cover" in response.text
+
+
+async def test_patch_archive_clears_the_pin(client, db, auth_headers):
+    uid = _uid_of(auth_headers)
+    item = await _make_item(db, uid)
+    variant = await _variant(client, auth_headers, item, variant_key="default", text="x")
+    cv = await _cv(client, auth_headers)
+    await _pin(
+        client,
+        auth_headers,
+        cv,
+        source_key="experience",
+        item_id=str(item.id),
+        synth_id=str(variant["id"]),
+    )
+    archived = await client.patch(
+        f"/api/v1/cv/synth/{variant['id']}",
+        json={"status": "archived"},
+        headers=auth_headers,
+    )
+    assert archived.status_code == 200, archived.text
+
+    refreshed = await client.get(f"/api/v1/cv/{cv['id']}", headers=auth_headers)
+    assert refreshed.json()["context"].get("synth_pins") == {}, (
+        "PATCH archive must strip the star exactly like bulk archive"
+    )
+
+
+async def test_pin_on_a_deleted_item_is_a_fail(client, db, auth_headers):
+    uid = _uid_of(auth_headers)
+    item = await _make_item(db, uid)
+    variant = await _variant(client, auth_headers, item, variant_key="default", text="x")
+    cv = await _cv(client, auth_headers)
+    await _pin(
+        client,
+        auth_headers,
+        cv,
+        source_key="experience",
+        item_id=str(item.id),
+        synth_id=str(variant["id"]),
+    )
+
+    await db.delete(item)
+    await db.commit()
+
+    lint = await client.get(f"/api/v1/cv/{cv['id']}/lint", headers=auth_headers)
+    assert lint.status_code == 200, lint.text
+    checks = {check["id"]: check for check in lint.json()["checks"]}
+    assert checks["synth_pin_inactive"]["level"] == "fail"
+    assert "no longer exists" in checks["synth_pin_inactive"]["message"]
+
+
+async def test_highlights_list_only_explicitly_selected_variants(client, db, auth_headers):
+    uid = _uid_of(auth_headers)
+    item = await _make_item(db, uid)
+    variant = await _variant(client, auth_headers, item, variant_key="default", text="Auto text")
+    cv = await _cv(client, auth_headers)
+    await client.patch(
+        f"/api/v1/cv/{cv['id']}",
+        json={
+            "working_content": {
+                "blocks": [{"kind": "synth_items", "props": {"title": "Highlights"}}],
+                "overrides": {},
+            }
+        },
+        headers=auth_headers,
+    )
+    preview = await client.post(f"/api/v1/cv/{cv['id']}/preview", json={}, headers=auth_headers)
+    assert "Auto text" not in preview.json()["html"], (
+        "an unpinned, unselected variant never appears automatically (P1-6 narrowed)"
+    )
+
+    await client.patch(
+        f"/api/v1/cv/{cv['id']}",
+        json={
+            "working_content": {
+                "blocks": [
+                    {
+                        "kind": "synth_items",
+                        "props": {"title": "Highlights", "selected": [str(variant["id"])]},
+                    }
+                ],
+                "overrides": {},
+            }
+        },
+        headers=auth_headers,
+    )
+    selected = await client.post(f"/api/v1/cv/{cv['id']}/preview", json={}, headers=auth_headers)
+    assert "Auto text" in selected.json()["html"]

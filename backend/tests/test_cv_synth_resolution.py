@@ -367,7 +367,7 @@ async def test_lint_warns_when_pin_points_at_draft(client, db, auth_headers):
     lint = (await client.get(f"/api/v1/cv/{cv['id']}/lint", headers=auth_headers)).json()
     checks = {c["id"]: c for c in lint["checks"]}
     assert "synth_pin_inactive" in checks
-    assert checks["synth_pin_inactive"]["level"] == "warn"
+    assert checks["synth_pin_inactive"]["level"] == "fail"
     assert "draft" in checks["synth_pin_inactive"]["message"]
     assert checks["synth_pin_inactive"]["ref"] == f"experience:{item.id}"
 

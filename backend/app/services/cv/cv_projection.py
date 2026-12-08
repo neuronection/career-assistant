@@ -264,9 +264,13 @@ def _project_languages(props: Any, snapshot: dict) -> list[dict]:
 def _project_synth(props: Any, snapshot: dict) -> list[dict]:
     entries = [dict(entry) for entry in snapshot.get("synth") or [] if isinstance(entry, dict)]
     selected = [str(item_id) for item_id in getattr(props, "selected", None) or []]
-    if selected:
-        chosen = set(selected)
-        entries = [entry for entry in entries if str(entry.get("id")) in chosen]
+    # Plan 229 S0.4 (P1-6 narrowed): a Highlights section lists ONLY the
+    # explicitly selected variants. The automatic all-candidates listing
+    # is a Wave-2 decision, never an implicit default.
+    if not selected:
+        return []
+    chosen = set(selected)
+    entries = [entry for entry in entries if str(entry.get("id")) in chosen]
     entries = entries[: props.max_items]
     for entry in entries:
         entry["achievements"] = _clean_bullets(entry.get("achievements"))[:8]

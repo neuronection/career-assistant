@@ -321,6 +321,19 @@ class CvSynthService:
             # Per-CV usage stays single via the pin (`synth_pins`): the
             # star decides what actually renders, and the pin-priority
             # block in `match_for_user` beats every fallback.
+            if (
+                payload.status == CvSynthStatus.ARCHIVED.value
+                and row.status != CvSynthStatus.ARCHIVED.value
+            ):
+                # Plan 229 S0.4: a PATCH archive must strip stars exactly
+                # like bulk archive does — a retired row never dangles.
+                cvs = await self.db.execute(
+                    select(CvDocument).where(
+                        CvDocument.user_id == user_id,
+                        CvDocument.context.isnot(None),
+                    )
+                )
+                self._strip_pins(cvs.scalars().all(), {str(row.id)})
             row.status = payload.status
         await self.db.commit()
         await self.db.refresh(row)
@@ -383,6 +396,15 @@ class CvSynthService:
             row = await self.get_owned(row_id, user_id)
             if row.status == CvSynthStatus.ARCHIVED.value:
                 raise ValidationError("archived variants cannot be pinned — restore the row first")
+            refs = {
+                (str(ref.get("source_key") or ""), str(ref.get("item_id") or ""))
+                for ref in row.source_refs or []
+                if isinstance(ref, dict)
+            }
+            if (source_key, item_id) not in refs:
+                raise ValidationError(
+                    "this variant does not cover that item — pin one of its source items"
+                )
             if row.status == CvSynthStatus.DRAFT.value:
                 row.status = CvSynthStatus.ACTIVE.value
             pins[key] = str(row.id)
