@@ -8,6 +8,7 @@ import {
 } from "@/api/i18n";
 import {
   currentLocale,
+  hasExplicitLocale,
   isSupportedLocale,
   setAppLocale,
   type AppLocale,
@@ -50,7 +51,7 @@ export const useLocaleStore = create<LocaleState>((set, get) => ({
   load: async () => {
     try {
       const state = await fetchLocale();
-      if (isSupportedLocale(state.locale)) {
+      if (isSupportedLocale(state.locale) && !hasExplicitLocale()) {
         await setAppLocale(state.locale);
         set({ locale: state.locale });
       }
