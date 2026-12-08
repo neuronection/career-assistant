@@ -3597,7 +3597,9 @@
     "noAccount": "没有账户？",
     "registrationDisabled": "此实例已禁用注册，请联系管理员为您创建账户。",
     "confirmPassword": "确认密码",
-    "passwordMismatch": "两次输入的密码不一致。"
+    "passwordMismatch": "两次输入的密码不一致。",
+    "mainSite": "Neuronection 主页",
+    "footerNote": "Neuronection 产品"
   },
   "rankings": {
     "title": "您的职位排名",

@@ -1,9 +1,15 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { AuthShell } from "@neuronection/assistant-ui/auth-shell";
+import { CareerMark, localeOptions } from "@neuronection/assistant-ui";
+
 import { LoginForm } from "@/components/ui/login-form";
 import { RegisterForm } from "@/components/ui/register-form";
+import { NEURONECTION_URL } from "@/config/funding";
+import { currentLocale, setAppLocale, SUPPORTED_LOCALES } from "@/lib/i18n";
 import { useAuthStore } from "@/stores/authStore";
+import packageJson from "../../../package.json";
 
 /**
  * Login/register surface (identity-auth §12) over the shared
@@ -23,6 +29,12 @@ export function LoginScreen({ onSignedIn }: { onSignedIn?: () => void }) {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [error, setError] = useState<string | null>(null);
   const [registerDisabled, setRegisterDisabled] = useState(false);
+  const [locale, setLocaleState] = useState(currentLocale());
+
+  const chooseLocale = (next: string) => {
+    setLocaleState(next as (typeof SUPPORTED_LOCALES)[number]);
+    void setAppLocale(next as (typeof SUPPORTED_LOCALES)[number], true);
+  };
 
   async function submitLogin(email: string, password: string) {
     const ok = await login(email, password);
@@ -48,8 +60,25 @@ export function LoginScreen({ onSignedIn }: { onSignedIn?: () => void }) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-      <div className="w-full max-w-sm space-y-4 rounded-lg border border-slate-200 bg-white p-6 shadow-lg">
+    <AuthShell
+      logo={<CareerMark size={28} />}
+      appName="Career Assistant"
+      tagline={t("auth.loginTagline")}
+      homeHref={NEURONECTION_URL}
+      homeLabel={t("auth.mainSite")}
+      language={locale}
+      onLanguageChange={chooseLocale}
+      languages={localeOptions([...SUPPORTED_LOCALES]).map(({ value, label, description, ariaLabel }) => ({
+        id: value,
+        label,
+        description,
+        ariaLabel,
+      }))}
+      version={packageJson.version}
+      footerNote={t("auth.footerNote")}
+      copyright="© 2026 Neuronection"
+    >
+      <div className="w-full space-y-4 rounded-lg border border-slate-200 bg-white p-6 shadow-lg">
         <div className="space-y-1 text-center">
           <h1 className="text-lg font-semibold text-slate-900">
             {mode === "login" ? t("auth.signIn") : t("auth.register")}
@@ -107,6 +136,6 @@ export function LoginScreen({ onSignedIn }: { onSignedIn?: () => void }) {
           </p>
         ) : null}
       </div>
-    </div>
+    </AuthShell>
   );
 }

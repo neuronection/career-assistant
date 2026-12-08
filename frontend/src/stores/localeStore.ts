@@ -70,7 +70,7 @@ export const useLocaleStore = create<LocaleState>((set, get) => ({
         : isSupportedLocale(next)
           ? next
           : previous;
-      await setAppLocale(applied);
+      await setAppLocale(applied, true);
       set({ locale: applied, busy: false, error: null });
     } catch {
       // Keep the previous locale so a failed write never flips the UI.

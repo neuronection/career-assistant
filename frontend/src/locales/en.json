@@ -97,7 +97,9 @@
     "noAccount": "No account?",
     "registrationDisabled": "Registration is disabled on this instance — ask an administrator to create your account.",
     "confirmPassword": "Confirm password",
-    "passwordMismatch": "Passwords do not match."
+    "passwordMismatch": "Passwords do not match.",
+    "mainSite": "Neuronection home",
+    "footerNote": "A Neuronection product"
   },
   "rankings": {
     "title": "Your job rankings",
