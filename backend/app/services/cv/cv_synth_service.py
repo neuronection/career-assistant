@@ -43,6 +43,7 @@ from app.schemas.cv_synth import (
     CvSynthItemUpdate,
 )
 from app.services.cv.cv_context_service import CV_CONTEXT_SOURCES, resolve_sources
+from app.services.cv.cv_override_rules import typed_override_fields
 from app.services.postings.engagement_service import canonical_hash
 
 NO_SYNTH_SOURCES = {"basics"}
@@ -173,6 +174,27 @@ def _evidence_entry(context: dict[tuple[str, str], dict], ref: dict) -> dict:
 
 def _refs_dump(refs: list) -> list[dict]:
     return [{"source_key": ref[0], "item_id": ref[1]} for ref in refs]
+
+
+async def pinned_fields_for(
+    db: AsyncSession, cv: CvDocument, source_key: str, item_id: str
+) -> set[str]:
+    """Fields a pinned variant owns for one CV ref (empty when unpinned).
+
+    A write to any of these fields is refused until the pin is detached or
+    the version itself is edited: precedence is `pin > override > source`
+    per field (plan 229 S0.1)."""
+    from app.services.cv.cv_override_rules import typed_override_fields
+
+    pins = (cv.context or {}).get("synth_pins") if isinstance(cv.context, dict) else None
+    pin = (pins or {}).get(f"{source_key}:{item_id}")
+    if not pin:
+        return set()
+    try:
+        row = await CvSynthService(db).get_owned(uuid.UUID(str(pin)), cv.user_id)
+    except (NotFoundError, ValueError):
+        return set()
+    return typed_override_fields(row.payload)
 
 
 class CvSynthService:
@@ -368,6 +390,63 @@ class CvSynthService:
             pins.pop(key, None)
         context["synth_pins"] = pins
         cv.context = context
+        await self.db.commit()
+        await self.db.refresh(cv)
+        return cv
+
+    async def detach_pin(
+        self, cv: CvDocument, user_id: uuid.UUID, source_key: str, item_id: str
+    ) -> CvDocument:
+        """Materialize a pinned variant's fields, then unpin (plan 229 S0.1).
+
+        A pin owns `description`/`achievements` for its item. Editing one
+        field of a pinned item must not let the other pinned fields fall
+        back to the profile (the saved version would silently lose its
+        text), so the pinned payload is copied into the CV-local override
+        FIRST and the pin is removed after. A failed unpin leaves the
+        override stored (still hidden behind the pin), so a retry loses
+        nothing. The saved version row is never touched.
+        """
+        if ":" in item_id:
+            raise ValidationError(f"malformed item id: {item_id!r}")
+        pin_key = f"{source_key}:{item_id}"
+        context = dict(cv.context or {})
+        pins = dict(context.get("synth_pins") or {})
+        synth_id = pins.get(pin_key)
+        if not synth_id:
+            return cv
+        try:
+            row = await self.get_owned(uuid.UUID(str(synth_id)), user_id)
+        except (NotFoundError, ValueError):
+            pins.pop(pin_key, None)
+            context["synth_pins"] = pins
+            cv.context = context
+            flag_modified(cv, "context")
+            await self.db.commit()
+            await self.db.refresh(cv)
+            return cv
+        owned = typed_override_fields(row.payload)
+        payload = row.payload or {}
+        working = dict(cv.working_content or {})
+        overrides = dict(working.get("overrides") or {})
+        patch = dict(overrides.get(pin_key) or {})
+        if "description" in owned:
+            patch["description"] = str(payload.get("description") or "")
+        if "achievements" in owned:
+            patch["achievements"] = [
+                {"text": str(entry.get("text") or "")}
+                for entry in payload.get("achievements") or []
+                if isinstance(entry, dict)
+            ]
+        if patch:
+            overrides[pin_key] = patch
+            working["overrides"] = overrides
+            cv.working_content = working
+            flag_modified(cv, "working_content")
+        pins.pop(pin_key, None)
+        context["synth_pins"] = pins
+        cv.context = context
+        flag_modified(cv, "context")
         await self.db.commit()
         await self.db.refresh(cv)
         return cv
@@ -928,9 +1007,11 @@ class CvSynthService:
         `"{source}:{id}"` — a row applies what its payload carries, so
         text and bullets compose on one starred row; matches are
         scope-agnostic).
-        Precedence `override > synth > source` holds because the
-        editor's `apply_overrides` runs AFTER this (the builder calls
-        it in `render_state`), so a manual field patch always wins.
+        Layer precedence is `pin > override > source` per field: the
+        builder applies overrides first and then re-asserts the pinned
+        fields (`pin_overlay_snapshot`), so an older captured override
+        never mutes the pinned variant's own text. Fields the row does not
+        carry fall through to the override/source layer.
         Returns the `synth_applied` trace map (`{ref_key: synth_id}`)
         recorded into `CvVersion` `context_resolution` at compile."""
         if not pins:

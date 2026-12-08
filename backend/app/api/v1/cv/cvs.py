@@ -32,6 +32,7 @@ from app.schemas.cv import (
     CvDocumentCreate,
     CvDocumentOut,
     CvDocumentUpdate,
+    CvPinRefIn,
     CvPreviewOut,
     CvResolutionOut,
     CvSynthPinIn,
@@ -760,6 +761,31 @@ async def set_synth_pin(
             payload.source_key,
             payload.item_id,
             payload.synth_id,
+        )
+    except ValidationError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    return await _out(db, service, updated)
+
+
+@router.put("/{cv_id}/context/pin/detach", response_model=CvDocumentOut)
+async def detach_synth_pin(
+    cv_id: uuid.UUID,
+    payload: CvPinRefIn,
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> CvDocumentOut:
+    """Materialize a pinned variant's text into the CV, then unpin it.
+
+    The write-then-unpin order means a failed unpin leaves the override
+    stored (still hidden behind the pin), so a retry loses nothing. The
+    saved version is unchanged; only this CV's local text is detached."""
+    from app.services.cv.cv_synth_service import CvSynthService
+
+    service = CvService(db)
+    cv = await service.get_owned(cv_id, user.id)
+    try:
+        updated = await CvSynthService(db).detach_pin(
+            cv, user.id, payload.source_key, payload.item_id
         )
     except ValidationError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc

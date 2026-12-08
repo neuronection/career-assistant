@@ -754,6 +754,32 @@ class CvExportService:
                     ref=ref_key,
                 )
 
+        # One-layer rule (plan 229 S0.1): a pinned variant and a stored
+        # override carrying the SAME field is dual ownership — the pin
+        # renders, so the override is dead text. Flag it honestly.
+        from app.services.cv.cv_override_rules import typed_override_fields
+
+        overrides: dict[str, dict] = (cv.working_content or {}).get("overrides") or {}
+        for ref_key, synth_id in (trace or {}).items():
+            try:
+                row = await synth.get_owned(uuid.UUID(str(synth_id)), cv.user_id)
+            except Exception:
+                continue
+            owned = typed_override_fields(row.payload)
+            patch = overrides.get(ref_key)
+            if not owned or not isinstance(patch, dict):
+                continue
+            shared = owned & set(patch)
+            if shared:
+                add(
+                    "dual_layer",
+                    "warn",
+                    f"{ref_key} carries both a pinned variant and an override for "
+                    f"{', '.join(sorted(shared))} — the pinned text wins; "
+                    "remove the stale override.",
+                    ref=ref_key,
+                )
+
         unpinned = {
             ref: variant
             for ref, variant in matches.items()

@@ -695,12 +695,30 @@ def _heading_echo_lead_only(row: dict, text: str) -> bool:
     return bool(re.fullmatch(lead + r"[-—\-:,. \s]*", text, flags=re.IGNORECASE))
 
 
+def _clean_achievements(value: Any) -> list[dict] | None:
+    """Canonical `[{"text"}]` bullets, tolerating legacy row shapes.
+
+    Non-list values and non-dict entries are dropped (never 500 on a
+    stored row); `{"text": ""}` entries are dropped too. None means the
+    patch carried no usable bullet information."""
+    if not isinstance(value, list):
+        return None
+    cleaned = [
+        {"text": str(entry.get("text") or "")}
+        for entry in value
+        if isinstance(entry, dict) and str(entry.get("text") or "").strip()
+    ]
+    return cleaned
+
+
 def apply_overrides(snapshot: dict, snapshot_index: dict[str, list[str]], overrides: dict) -> dict:
     """Merge editor field patches keyed `"{source_key}:{item_id}"`.
 
     Positions in `snapshot_index` map 1:1 onto snapshot rows, so a patch
     targets exactly the resolved item it names. Scalars match on the
-    singleton item id.
+    singleton item id. Achievements are CV-local overrides too (plan 229
+    S0.3) — a pinned variant still wins per field because the pin overlay
+    runs after this merge.
     """
     if not overrides:
         return snapshot
@@ -708,8 +726,6 @@ def apply_overrides(snapshot: dict, snapshot_index: dict[str, list[str]], overri
         key: (dict(rows) if key in SCALAR_KEYS else list(rows)) for key, rows in snapshot.items()
     }
     for ref, raw_patches in overrides.items():
-        # Two-layer model: achievements come from the root item or a
-        # pinned bullets variant — an override patch can never carry them.
         # Certifications are head-only: their payload has no profile
         # description, so AI text on the row renders as fluff under the
         # heading and is dropped at the funnel (heals older CVs).
@@ -717,9 +733,14 @@ def apply_overrides(snapshot: dict, snapshot_index: dict[str, list[str]], overri
         patches = {
             key: value
             for key, value in raw_patches.items()
-            if key != "achievements"
-            and not (source_key == "certifications" and key == "description")
+            if not (source_key == "certifications" and key == "description")
         }
+        if "achievements" in patches:
+            cleaned = _clean_achievements(patches.get("achievements"))
+            if cleaned is None:
+                patches.pop("achievements", None)
+            else:
+                patches["achievements"] = cleaned
         if not patches:
             continue
         key = "summary" if source_key == "summary" else source_key

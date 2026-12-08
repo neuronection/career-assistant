@@ -28,6 +28,7 @@ from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.ai.agents.context import context_json, parse_context
 from app.ai.flow_events import delta_event, flow_failed_event, flow_started_event, tool_call_event
@@ -123,7 +124,9 @@ SYSTEM = (
     "- set_override {source_key, item_id, field, value} — rewrite one "
     "field of one profile item for THIS CV only (e.g. summary/summary, "
     "experience/description, education/description, basics/headline; "
-    "allowed fields per source are in `override_fields`). Rephrase the "
+    "allowed fields per source are in `override_fields`; achievements "
+    "use set_bullets). A field owned by a PINNED variant is refused — "
+    "tell the user to edit that saved version or unpin it. Rephrase the "
     "user's real content; never invent employers, dates or skills.\n"
     "- set_bullets {source_key, item_id, bullets} — replace one item's "
     "bullet list through a bullets variant pinned on THIS CV "
@@ -150,9 +153,10 @@ SYSTEM = (
     "SCOPE FIRST before rewriting an items-section entry: the "
     "description and the bullet list are independent layers and BOTH "
     "print when both exist — inspect the item's `description` and "
-    "`bullets` in `sources` (the effective layers THIS CV prints: a "
-    "pinned variant's text replaces the profile's and `variant` marks "
-    "it; an override wins over both) and the section's `rendered` "
+    "`bullets` in `sources` (the effective layers THIS CV prints: "
+    "precedence is pin > override > profile per field — a pinned "
+    "variant's text replaces the override and the profile's, and "
+    "`variant` marks it) and the section's `rendered` "
     "entry before proposing anything; a bullets-only rewrite does NOT "
     "shorten the entry (the description keeps rendering above the "
     "bullets). When description and bullets duplicate, conflict or are "
@@ -202,10 +206,17 @@ PREVIEW_INTENT_WORDS = {
 }
 
 OVERRIDE_FIELD_HINTS = {
-    "basics": ["headline"],
+    "basics": ["name", "headline", "email", "phone", "location", "links"],
     "summary": ["summary"],
-    "experience": ["title", "org", "description"],
-    "education": ["title", "description"],
+    "experience": ["title", "org", "start", "end", "description", "skills", "links"],
+    "projects": ["title", "org", "start", "end", "description", "skills", "links"],
+    "volunteer": ["title", "org", "start", "end", "description", "skills", "links"],
+    "education": ["title", "org", "start", "end", "description"],
+    "certifications": ["title", "org", "start", "end"],
+    "achievements": ["title", "issuer", "date", "kind"],
+    "skills": ["label", "level", "category"],
+    "languages": ["label", "level", "cefr", "code"],
+    "interests": ["label"],
 }
 
 OP_TITLES = {
@@ -694,6 +705,33 @@ def _save_working(cv, blocks: list[dict], overrides: dict) -> None:
     cv.working_content = {"blocks": blocks, "overrides": overrides}
 
 
+def _drop_overrides(cv, refs: list[str], fields: set[str]) -> None:
+    """Remove the named override fields for refs (one-layer supersede)."""
+    working = dict(cv.working_content or {})
+    overrides = {
+        key: dict(value)
+        for key, value in (working.get("overrides") or {}).items()
+        if isinstance(value, dict)
+    }
+    changed = False
+    for ref in refs:
+        patch = overrides.get(ref)
+        if not patch:
+            continue
+        for field in fields:
+            if field in patch:
+                patch.pop(field)
+                changed = True
+        if patch:
+            overrides[ref] = patch
+        else:
+            overrides.pop(ref, None)
+    if changed:
+        working["overrides"] = overrides
+        cv.working_content = working
+        flag_modified(cv, "working_content")
+
+
 def _op_args(op) -> dict:
     return {key: value for key, value in op.model_dump(mode="json").items() if key != "op"}
 
@@ -923,6 +961,7 @@ async def apply_operation(db: AsyncSession, cv, op, styled_slot: dict | None = N
                 CvSynthItemGenerate,
                 CvSynthItemUpdate,
             )
+            from app.services.cv.cv_override_rules import typed_override_fields
             from app.services.cv.cv_synth_service import CvSynthService
 
             service = CvSynthService(db)
@@ -947,7 +986,16 @@ async def apply_operation(db: AsyncSession, cv, op, styled_slot: dict | None = N
                         synth_row.id, cv.user_id, CvSynthItemUpdate(status="active")
                     )
             await service.pin_variants_on_cv(cv.user_id, cv.id, rows)
-            await db.commit()
+            # One-layer rule (plan 229 S0.1): a variant that explicitly
+            # supersedes this item owns its fields, so earlier overrides
+            # for the same fields must die in the same operation — a
+            # stored override can never silently shadow the new version.
+            owned: set[str] = set()
+            for synth_row in rows:
+                owned |= typed_override_fields(synth_row.payload)
+            if owned:
+                _drop_overrides(cv, [f"{op.source_key}:{op.item_id}"], owned)
+                await db.commit()
             return OpResult(
                 op=kind,
                 ok=True,
@@ -959,7 +1007,18 @@ async def apply_operation(db: AsyncSession, cv, op, styled_slot: dict | None = N
 
         if kind == "set_override":
             from app.services.cv.cv_builder_service import CvBuilderService
+            from app.services.cv.cv_override_rules import (
+                PIN_EDIT_REASON,
+                override_field_error,
+            )
+            from app.services.cv.cv_synth_service import pinned_fields_for
 
+            reason = override_field_error(op.source_key, op.field)
+            if reason is not None:
+                raise ValidationError(reason)
+            owned = await pinned_fields_for(db, cv, op.source_key, op.item_id)
+            if op.field in owned:
+                raise ValidationError(PIN_EDIT_REASON)
             resolution = await CvBuilderService(db).resolution(cv)
             ids = (resolution.snapshot_index or {}).get(
                 "summary" if op.source_key == "summary" else op.source_key

@@ -194,6 +194,13 @@ class CvSynthPinIn(BaseModel):
     synth_id: str | None = Field(default=None, max_length=64)
 
 
+class CvPinRefIn(BaseModel):
+    """One pinned item ref (detach materializes then unpins)."""
+
+    source_key: str = Field(min_length=1, max_length=60)
+    item_id: str = Field(min_length=1, max_length=64)
+
+
 class CvPreviewOut(BaseModel):
     html: str
     metrics: dict
