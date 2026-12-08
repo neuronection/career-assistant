@@ -13,7 +13,6 @@ export const SUPPORTED_LOCALES = ["en", "de", "el", "es", "fr", "zh-Hans"] as co
 export type AppLocale = (typeof SUPPORTED_LOCALES)[number];
 
 const STORAGE_KEY = "ca.locale";
-const EXPLICIT_KEY = "ca.localeExplicit";
 
 export function isSupportedLocale(value: string | null | undefined): value is AppLocale {
   return Boolean(value) && SUPPORTED_LOCALES.includes(value as AppLocale);
@@ -143,17 +142,8 @@ export const initI18n = async () => {
   applyHtmlLang(locale);
 };
 
-export function markLocaleExplicit(): void {
-  if (typeof window !== "undefined") window.localStorage.setItem(EXPLICIT_KEY, "1");
-}
-
-export function hasExplicitLocale(): boolean {
-  return typeof window !== "undefined" && window.localStorage.getItem(EXPLICIT_KEY) === "1";
-}
-
-export async function setAppLocale(locale: AppLocale, explicit = false): Promise<void> {
+export async function setAppLocale(locale: AppLocale): Promise<void> {
   window.localStorage.setItem(STORAGE_KEY, locale);
-  if (explicit) markLocaleExplicit();
   applyHtmlLang(locale);
   await i18next.changeLanguage(locale);
 }

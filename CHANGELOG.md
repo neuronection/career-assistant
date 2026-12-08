@@ -6,8 +6,7 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Added
 
-- **An explicit language choice made on the sign-in screen is kept after login.** The locale store no longer applies the server locale over a local explicit choice.
-- **Login and registration now use the shared AuthShell.** The sign-in surface carries the Career Assistant mark, interface-language selection, a link back to Neuronection, the app version and a small footer. Language choice made before sign-in is kept after login.
+- **Login and registration now use the shared AuthShell.** The sign-in surface carries the Career Assistant mark, interface-language selection, a link back to Neuronection, the app version and a small footer. The sign-in language selector previews the UI; after login the saved account preference, then the admin default, then English wins.
 - **The account menu carries the standard entries.** Profile, Settings, Notifications and About join the language switch, release notes and sign-out.
 
 ### Changed

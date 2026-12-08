@@ -33,7 +33,7 @@ export function LoginScreen({ onSignedIn }: { onSignedIn?: () => void }) {
 
   const chooseLocale = (next: string) => {
     setLocaleState(next as (typeof SUPPORTED_LOCALES)[number]);
-    void setAppLocale(next as (typeof SUPPORTED_LOCALES)[number], true);
+    void setAppLocale(next as (typeof SUPPORTED_LOCALES)[number]);
   };
 
   async function submitLogin(email: string, password: string) {

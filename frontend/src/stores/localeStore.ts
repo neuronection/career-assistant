@@ -8,7 +8,6 @@ import {
 } from "@/api/i18n";
 import {
   currentLocale,
-  hasExplicitLocale,
   isSupportedLocale,
   setAppLocale,
   type AppLocale,
@@ -51,7 +50,7 @@ export const useLocaleStore = create<LocaleState>((set, get) => ({
   load: async () => {
     try {
       const state = await fetchLocale();
-      if (isSupportedLocale(state.locale) && !hasExplicitLocale()) {
+      if (isSupportedLocale(state.locale)) {
         await setAppLocale(state.locale);
         set({ locale: state.locale });
       }
@@ -71,7 +70,7 @@ export const useLocaleStore = create<LocaleState>((set, get) => ({
         : isSupportedLocale(next)
           ? next
           : previous;
-      await setAppLocale(applied, true);
+      await setAppLocale(applied);
       set({ locale: applied, busy: false, error: null });
     } catch {
       // Keep the previous locale so a failed write never flips the UI.
