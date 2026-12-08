@@ -210,6 +210,51 @@ async def test_unknown_item_toggle_is_rejected(client, db, auth_headers):
     assert response.status_code == 400, response.text
 
 
+async def test_preloaded_cv_refreshes_under_the_lock(db, auth_headers):
+    """A pre-loaded CV must not overwrite a pin committed by another writer."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import update
+
+    from app.models.cv_model import CvDocument
+    from app.schemas.cv import CvContextSelection, CvDocumentCreate
+    from app.services.cv.cv_service import CvService
+
+    user_id = _uid_of(auth_headers)
+    item = await _item(db, user_id)
+    cv = await CvService(db).create(user_id, CvDocumentCreate(title="Preload CAS"))
+    cv_id = cv.id
+    stale = await CvService(db).get_owned(cv_id, user_id)
+    assert stale.context.get("synth_pins") == {}
+
+    pin_a = {"experience:preexisting": str(uuid.uuid4())}
+    committed = CvContextSelection(mode="all", include=[], exclude=[], synth_pins=pin_a).model_dump(
+        mode="json"
+    )
+    await db.execute(
+        update(CvDocument)
+        .where(CvDocument.id == cv_id)
+        .values(context=committed, updated_at=datetime.now(UTC))
+        .execution_options(synchronize_session=False)
+    )
+    await db.commit()
+    assert stale.context.get("synth_pins") == {}, "the identity map is still stale"
+
+    pin_key = f"experience:{item.id}"
+
+    async def add_pin(current):
+        selection = CvContextSelection.model_validate(current.context or {})
+        selection.synth_pins = {**selection.synth_pins, pin_key: str(uuid.uuid4())}
+        return {"context": selection.model_dump(mode="json")}
+
+    await CvService(db).mutate_locked_state(cv_id, user_id, add_pin)
+    fresh = await CvService(db).get_owned(cv_id, user_id)
+    pins = fresh.context["synth_pins"]
+    assert pins["experience:preexisting"] == pin_a["experience:preexisting"]
+    assert pin_key in pins
+    assert len(pins) == 2
+
+
 async def test_context_writers_are_cas_serialized(db, auth_headers):
     from app.core.errors import ConflictError
     from app.schemas.cv import CvContextRef, CvContextSelection, CvDocumentCreate

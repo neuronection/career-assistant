@@ -19,7 +19,9 @@ All notable changes to **Career Assistant** are documented here.
   variants in the section's `selected` list.
 - **Restore reproduces the saved document.** Versions now carry the full
   working content and context (text, order, pins, template), not only the
-  rendered blocks; a one-time migration folds existing versions.
+  rendered blocks; a one-time migration folds existing versions, and a
+  second one-way cleanup strips pre-gate override keys/caps from stored CV
+  state.
 - **Context edits never erase variant stars.** `PUT /cv/{id}/context` and
   `PATCH /cv/{id}` preserve pins, and a new per-item endpoint handles
   include/exclude transitions without rewriting the whole selection.

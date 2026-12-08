@@ -183,6 +183,7 @@ class CvService:
             )
             if dialect == "postgresql":
                 statement = statement.with_for_update()
+            statement = statement.execution_options(populate_existing=True)
             cv = (await self.db.execute(statement)).scalars().first()
             if cv is None:
                 raise NotFoundError("CV not found")
@@ -297,7 +298,7 @@ class CvService:
         allowlist so a `title` on `skills` or a `photo` on `basics` is
         refused before storage (plan 229 security pass S1).
         """
-        from app.services.cv.cv_override_rules import override_field_error
+        from app.services.cv.cv_override_rules import override_storage_error
 
         if overrides is None:
             return
@@ -310,7 +311,7 @@ class CvService:
             if not separator or not source_key or not item_id:
                 raise ValidationError(f"malformed override ref {ref!r}")
             for field in patch:
-                reason = override_field_error(source_key, field)
+                reason = override_storage_error(source_key, field)
                 if reason is not None:
                     raise ValidationError(f"{ref}: {reason}")
 

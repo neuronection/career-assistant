@@ -600,32 +600,34 @@ class CvSynthService:
         """
         if not rows or cv_id is None:
             return False
-        from app.schemas.cv import CvContextSelection
+        from app.services.cv.cv_service import CvService
 
-        owned = await self.db.execute(
-            select(CvDocument).where(CvDocument.user_id == user_id, CvDocument.id == cv_id)
-        )
-        cv = owned.scalars().first()
-        if cv is None:
+        async def mutate(cv: CvDocument) -> dict:
+            selection = CvContextSelection.model_validate(cv.context or {})
+            pins = dict(selection.synth_pins)
+            for row in rows:
+                for ref in row.source_refs or []:
+                    key = f"{ref['source_key']}:{ref['item_id']}"
+                    if key not in pins and len(pins) >= 100:
+                        raise ValidationError("a CV supports at most 100 pinned refs")
+                    pins[key] = str(row.id)
+            merged = CvContextSelection(
+                mode=selection.mode,
+                include=selection.include,
+                exclude=selection.exclude,
+                synth_pins=pins,
+            )
+            return {"context": merged.model_dump(mode="json")}
+
+        try:
+            await CvService(self.db).mutate_locked_state(
+                cv_id,
+                user_id,
+                mutate,
+                conflict_message="The CV context changed concurrently — retry the pin.",
+            )
+        except NotFoundError:
             return False
-        selection = CvContextSelection.model_validate(cv.context or {})
-        pins = dict(selection.synth_pins)
-        for row in rows:
-            for ref in row.source_refs or []:
-                key = f"{ref['source_key']}:{ref['item_id']}"
-                pins[key] = str(row.id)
-        # Direct surgical write: the selection keys are preserved and only
-        # the pins change (plan 229 S0.5 — no endpoint whole-replaces
-        # `context`).
-        merged = CvContextSelection(
-            mode=selection.mode,
-            include=selection.include,
-            exclude=selection.exclude,
-            synth_pins=pins,
-        )
-        cv.context = merged.model_dump(mode="json")
-        flag_modified(cv, "context")
-        await self.db.commit()
         await self.mark_used([row.id for row in rows])
         return True
 

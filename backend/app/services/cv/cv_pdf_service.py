@@ -260,6 +260,18 @@ def _render_url_allowed(url: str) -> bool:
     return str(url or "").startswith(("data:", "about:"))
 
 
+async def _install_no_network(page) -> None:
+    """Block every non-inline request the printed document could make."""
+
+    async def _no_network(route, request):
+        if _render_url_allowed(request.url):
+            await route.continue_()
+        else:
+            await route.abort()
+
+    await page.route("**/*", _no_network)
+
+
 async def _render_page(html: str) -> bytes:
     """Print one HTML document to PDF bytes through the persistent browser."""
     p = await _get_playwright()
@@ -268,17 +280,7 @@ async def _render_page(html: str) -> bytes:
     try:
         page = await browser.new_page()
         try:
-
-            async def _no_network(route, request):
-                # The renderer promises zero external assets; enforce it at
-                # the engine boundary too (user overrides cannot make the
-                # server fetch an arbitrary origin).
-                if _render_url_allowed(request.url):
-                    await route.continue_()
-                else:
-                    await route.abort()
-
-            await page.route("**/*", _no_network)
+            await _install_no_network(page)
             await page.set_content(html, wait_until="load")
             with contextlib.suppress(Exception):
                 await page.evaluate("document.fonts && document.fonts.ready")

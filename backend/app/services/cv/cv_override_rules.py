@@ -15,9 +15,9 @@ from app.schemas.cv_synth import CvSynthPayload
 OVERRIDE_FIELDS: dict[str, set[str]] = {
     "basics": {"name", "headline", "email", "phone", "location", "links"},
     "summary": {"summary"},
-    "experience": {"title", "org", "start", "end", "description", "skills", "links"},
-    "projects": {"title", "org", "start", "end", "description", "skills", "links"},
-    "volunteer": {"title", "org", "start", "end", "description", "skills", "links"},
+    "experience": {"kind", "title", "org", "start", "end", "description", "skills", "links"},
+    "projects": {"kind", "title", "org", "start", "end", "description", "skills", "links"},
+    "volunteer": {"kind", "title", "org", "start", "end", "description", "skills", "links"},
     "education": {"title", "org", "start", "end", "description"},
     "certifications": {"title", "org", "start", "end"},
     "achievements": {"title", "issuer", "date", "kind"},
@@ -27,7 +27,25 @@ OVERRIDE_FIELDS: dict[str, set[str]] = {
 }
 ACHIEVEMENT_FIELD = "achievements"
 
+# Storage accepts the canonical achievements list (written by `set_bullets`
+# and carried in the full-map autosave); `set_override` still refuses it.
+STORAGE_FIELDS: dict[str, set[str]] = {
+    source: set(fields) for source, fields in OVERRIDE_FIELDS.items()
+}
+for _source in ("experience", "projects", "volunteer"):
+    STORAGE_FIELDS[_source].add(ACHIEVEMENT_FIELD)
+
 PIN_EDIT_REASON = "this item is pinned — edit the version or unpin it"
+
+
+def override_storage_error(source_key: str, field: str) -> str | None:
+    """Reason a stored override field is refused (achievements allowed)."""
+    allowed = STORAGE_FIELDS.get(source_key)
+    if allowed is None:
+        return f"unknown context source {source_key!r}"
+    if field not in allowed:
+        return f"{source_key}.{field} is not renderable on a CV"
+    return None
 
 
 def override_field_error(source_key: str, field: str) -> str | None:

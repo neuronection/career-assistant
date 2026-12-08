@@ -6,7 +6,7 @@ from io import BytesIO
 
 from app.schemas.cv_template import DesignTokens, TemplateContent
 from app.services.cv.cv_export_service import to_docx
-from app.services.cv.cv_pdf_service import _render_url_allowed
+from app.services.cv.cv_pdf_service import _install_no_network, _render_url_allowed
 from app.services.cv.cv_renderer import render_cv
 
 PHOTO_OK = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
@@ -49,6 +49,43 @@ def test_print_engine_allows_only_inline_urls():
     assert not _render_url_allowed("file:///etc/passwd")
 
 
+async def test_print_engine_route_aborts_an_http_image():
+    class _Route:
+        def __init__(self):
+            self.continued = False
+            self.aborted = False
+
+        async def continue_(self):
+            self.continued = True
+
+        async def abort(self):
+            self.aborted = True
+
+    class _Request:
+        def __init__(self, url):
+            self.url = url
+
+    class _Page:
+        def __init__(self):
+            self.handler = None
+
+        async def route(self, pattern, handler):
+            assert pattern == "**/*"
+            self.handler = handler
+
+    page = _Page()
+    await _install_no_network(page)
+    assert page.handler is not None
+
+    http_route = _Route()
+    await page.handler(http_route, _Request("http://169.254.169.254/latest"))
+    assert http_route.aborted and not http_route.continued
+
+    data_route = _Route()
+    await page.handler(data_route, _Request("data:image/png;base64,abc"))
+    assert data_route.continued and not data_route.aborted
+
+
 async def test_patch_refuses_a_non_allowlisted_override(client, db, auth_headers):
     created = await client.post(
         "/api/v1/cv", json={"title": "Gate CV", "kind": "resume"}, headers=auth_headers
@@ -84,6 +121,31 @@ async def test_patch_refuses_a_non_allowlisted_override(client, db, auth_headers
         headers=auth_headers,
     )
     assert unrendered_language_field.status_code == 400, unrendered_language_field.text
+
+
+async def test_patch_accepts_the_canonical_bullet_override(client, db, auth_headers):
+    created = await client.post(
+        "/api/v1/cv", json={"title": "Bullets CV", "kind": "resume"}, headers=auth_headers
+    )
+    cv = created.json()
+    response = await client.patch(
+        f"/api/v1/cv/{cv['id']}",
+        json={
+            "working_content": {
+                "overrides": {
+                    "experience:e1": {
+                        "description": "Local text",
+                        "achievements": [{"text": "Local bullet"}],
+                    }
+                }
+            }
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["working_content"]["overrides"]["experience:e1"]["achievements"] == [
+        {"text": "Local bullet"}
+    ]
 
 
 async def test_patch_refuses_oversized_override_and_bad_blocks(client, db, auth_headers):

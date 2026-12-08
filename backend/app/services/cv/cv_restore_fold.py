@@ -12,15 +12,22 @@ down-revision removes the added payload ONLY from marked rows, so a version
 compiled after the upgrade keeps its restorable state.
 """
 
+from app.services.cv.cv_override_rules import STORAGE_FIELDS
+
 SCALAR_SOURCES = {"basics", "summary"}
 FOLD_MARKER = "0023"
 INCLUDE_CAP = 500
 PIN_CAP = 100
 
 
-def _item_fields(row: dict) -> dict:
-    """Every printed field of one snapshot row (drops bookkeeping keys)."""
-    return {key: value for key, value in row.items() if key not in ("id", "stale", "photo")}
+def _item_fields(row: dict, source_key: str) -> dict:
+    """Printed fields that the write gate also accepts for this source."""
+    allowed = STORAGE_FIELDS.get(source_key, set())
+    return {
+        key: value
+        for key, value in row.items()
+        if key not in ("id", "stale", "photo") and key in allowed
+    }
 
 
 def is_folded_version(content: dict) -> bool:
@@ -48,7 +55,7 @@ def fold_prechange_version(content: dict, context_resolution: dict) -> dict:
         if key in SCALAR_SOURCES:
             if isinstance(rows, dict) and rows:
                 item_id = ids[0] if ids else ("summary" if key == "summary" else "basics")
-                overrides[f"{key}:{item_id}"] = dict(rows)
+                overrides[f"{key}:{item_id}"] = _item_fields(rows, source_key)
                 include.append({"source_key": source_key, "item_id": item_id})
             continue
         if not isinstance(rows, list):
@@ -57,7 +64,7 @@ def fold_prechange_version(content: dict, context_resolution: dict) -> dict:
             if position >= len(rows) or not isinstance(rows[position], dict):
                 continue
             row = rows[position]
-            overrides[f"{key}:{item_id}"] = _item_fields(row)
+            overrides[f"{key}:{item_id}"] = _item_fields(row, source_key)
             include.append({"source_key": source_key, "item_id": item_id})
     synth_applied = {}
     if isinstance(context_resolution, dict):

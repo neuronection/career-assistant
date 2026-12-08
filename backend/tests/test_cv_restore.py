@@ -252,6 +252,268 @@ def test_fold_truncates_selection_and_pins_to_model_caps():
     assert len(folded["context"]["synth_pins"]) == 100
 
 
+def test_fold_only_writes_fields_the_write_gate_accepts():
+    from app.services.cv.cv_override_rules import override_storage_error
+    from app.services.cv.cv_restore_fold import fold_prechange_version
+
+    content = {
+        "blocks": BLOCKS,
+        "snapshot": {
+            "basics": {
+                "name": "Alex",
+                "email": "alex@example.com",
+                "photo": "http://169.254.169.254/",
+            },
+            "experience": [
+                {
+                    "id": "e1",
+                    "kind": "internship",
+                    "title": "Backend Intern",
+                    "org": "Acme",
+                    "start": "2024-06",
+                    "end": "",
+                    "description": "Printed",
+                    "achievements": [{"text": "Printed bullet"}],
+                    "skills": ["Python"],
+                    "links": [{"label": "repo", "url": "https://example.com"}],
+                }
+            ],
+            "education": [
+                {
+                    "id": "e2",
+                    "title": "BSc",
+                    "org": "University",
+                    "department": "CS",
+                    "level": "bachelor",
+                    "start": "2022-09",
+                    "end": "2026-06",
+                    "description": "",
+                }
+            ],
+            "certifications": [
+                {
+                    "id": "c1",
+                    "title": "Cert",
+                    "org": "Issuer",
+                    "language_code": "en",
+                }
+            ],
+            "languages": [{"code": "en", "cefr": "C1", "label": "English", "level": "advanced"}],
+        },
+        "snapshot_index": {
+            "basics": ["basics"],
+            "experience": ["e1"],
+            "education": ["e2"],
+            "certifications": ["c1"],
+            "languages": ["en"],
+        },
+    }
+    folded = fold_prechange_version(content, {})
+    overrides = folded["working_content"]["overrides"]
+    for ref, patch in overrides.items():
+        source_key = ref.split(":", 1)[0]
+        for field in patch:
+            assert override_storage_error(source_key, field) is None, (ref, field)
+    assert "photo" not in overrides["basics:basics"]
+    assert overrides["experience:e1"]["kind"] == "internship"
+    assert "department" not in overrides["education:e2"]
+    assert "level" not in overrides["education:e2"]
+    assert "language_code" not in overrides["certifications:c1"]
+    assert "code" not in overrides["languages:en"]
+    assert "cefr" not in overrides["languages:en"]
+
+
+def test_0023_batches_and_preserves_postchange_rows(tmp_path, monkeypatch):
+    """More than one batch of folded rows; post-change rows survive downgrade."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from app.core.config import settings
+    from app.models.cv_model import CvDocument, CvVersion
+    from app.models.user_model import User
+    from app.services.cv.cv_restore_fold import is_folded_version
+
+    db_path = tmp_path / "batch.db"
+    db_url = f"sqlite+aiosqlite:///{db_path}"
+    monkeypatch.setenv("CAREER_DATABASE_URL", db_url)
+    monkeypatch.setattr(settings, "database_url", db_url, raising=False)
+    config = Config("alembic.ini")
+    command.upgrade(config, "0022")
+
+    old_content = {
+        "blocks": BLOCKS,
+        "snapshot": {"experience": [{"id": "e1", "title": "Backend", "description": "x"}]},
+        "snapshot_index": {"experience": ["e1"]},
+    }
+    post_content = {
+        "blocks": BLOCKS,
+        "working_content": {
+            "blocks": BLOCKS,
+            "overrides": {"basics:basics": {"photo": "http://169.254.169.254/"}},
+        },
+        "context": {"mode": "all", "include": [], "exclude": [], "synth_pins": {}},
+    }
+
+    async def seed() -> None:
+        engine = create_async_engine(db_url)
+        session = async_sessionmaker(engine, expire_on_commit=False)
+        async with session() as db:
+            user = User(email="batch@example.com", password_hash="$2b$12$batchplaceholder")
+            db.add(user)
+            await db.flush()
+            cv = CvDocument(user_id=user.id, title="Batch CV")
+            db.add(cv)
+            await db.flush()
+            for version in range(1, 206):
+                db.add(
+                    CvVersion(
+                        cv_document_id=cv.id,
+                        version=version,
+                        content=old_content,
+                        context_resolution={},
+                        content_hash=f"old-{version}",
+                        created_by=CvVersionCreator.USER_SAVE.value,
+                    )
+                )
+            db.add(
+                CvVersion(
+                    cv_document_id=cv.id,
+                    version=206,
+                    content=post_content,
+                    context_resolution={},
+                    content_hash="post",
+                    created_by=CvVersionCreator.USER_SAVE.value,
+                )
+            )
+            await db.commit()
+        await engine.dispose()
+
+    asyncio.run(seed())
+    command.upgrade(config, "0023")
+    con = __import__("sqlite3").connect(db_path)
+    try:
+        rows = con.execute("SELECT version, content FROM cv_versions ORDER BY version").fetchall()
+    finally:
+        con.close()
+    first = json.loads(rows[0][1])
+    last_old = json.loads(rows[204][1])
+    post = json.loads(rows[205][1])
+    assert is_folded_version(first) and is_folded_version(last_old)
+    assert post == post_content, "a post-change row is never folded"
+
+    command.upgrade(config, "0024")
+    con = __import__("sqlite3").connect(db_path)
+    try:
+        post = json.loads(
+            con.execute("SELECT content FROM cv_versions WHERE version = 206").fetchone()[0]
+        )
+    finally:
+        con.close()
+    assert all("photo" not in patch for patch in post["working_content"]["overrides"].values())
+
+    command.downgrade(config, "0022")
+    con = __import__("sqlite3").connect(db_path)
+    try:
+        first = json.loads(
+            con.execute("SELECT content FROM cv_versions WHERE version = 1").fetchone()[0]
+        )
+        post = json.loads(
+            con.execute("SELECT content FROM cv_versions WHERE version = 206").fetchone()[0]
+        )
+    finally:
+        con.close()
+    assert "working_content" not in first and "context" not in first
+    assert "working_content" in post and "context" in post
+
+
+def test_0024_sanitizes_legacy_documents_and_versions(tmp_path, monkeypatch):
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from app.core.config import settings
+    from app.models.cv_model import CvDocument, CvVersion
+    from app.models.user_model import User
+
+    db_path = tmp_path / "sanitize.db"
+    db_url = f"sqlite+aiosqlite:///{db_path}"
+    monkeypatch.setenv("CAREER_DATABASE_URL", db_url)
+    monkeypatch.setattr(settings, "database_url", db_url, raising=False)
+    config = Config("alembic.ini")
+    command.upgrade(config, "0023")
+
+    pins = {f"experience:{n}": str(uuid.uuid4()) for n in range(150)}
+    include = [{"source_key": "experience", "item_id": str(n)} for n in range(600)]
+
+    async def seed() -> None:
+        engine = create_async_engine(db_url)
+        session = async_sessionmaker(engine, expire_on_commit=False)
+        async with session() as db:
+            user = User(email="sanitize@example.com", password_hash="$2b$12$sanitplace")
+            db.add(user)
+            await db.flush()
+            cv = CvDocument(
+                user_id=user.id,
+                title="Sanitize CV",
+                working_content={
+                    "blocks": BLOCKS,
+                    "overrides": {
+                        "basics:basics": {
+                            "photo": "http://169.254.169.254/",
+                            "name": "Alex",
+                        },
+                        "languages:en": {"code": "fr", "level": "advanced"},
+                    },
+                },
+                context={
+                    "mode": "custom",
+                    "include": include,
+                    "exclude": [],
+                    "synth_pins": pins,
+                },
+            )
+            db.add(cv)
+            await db.flush()
+            db.add(
+                CvVersion(
+                    cv_document_id=cv.id,
+                    version=1,
+                    content={
+                        "blocks": BLOCKS,
+                        "working_content": {
+                            "blocks": BLOCKS,
+                            "overrides": {"basics:basics": {"photo": "http://169.254.169.254/"}},
+                        },
+                        "context": {"mode": "all", "synth_pins": pins},
+                    },
+                    context_resolution={},
+                    content_hash="legacy",
+                    created_by=CvVersionCreator.USER_SAVE.value,
+                )
+            )
+            await db.commit()
+        await engine.dispose()
+
+    asyncio.run(seed())
+    command.upgrade(config, "0024")
+
+    con = __import__("sqlite3").connect(db_path)
+    try:
+        doc = con.execute("SELECT working_content, context FROM cv_documents").fetchone()
+        version = con.execute("SELECT content FROM cv_versions").fetchone()
+    finally:
+        con.close()
+    working = json.loads(doc[0])
+    context = json.loads(doc[1])
+    assert working["overrides"] == {
+        "basics:basics": {"name": "Alex"},
+        "languages:en": {"level": "advanced"},
+    }
+    assert len(context["include"]) == 500
+    assert len(context["synth_pins"]) == 100
+    assert all(
+        "photo" not in patch
+        for patch in json.loads(version[0])["working_content"]["overrides"].values()
+    )
+
+
 def test_0023_upgrades_and_downgrades_a_seeded_sqlite_row(tmp_path, monkeypatch):
     """The real migration folds a stored row and its down-revision un-folds it."""
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine

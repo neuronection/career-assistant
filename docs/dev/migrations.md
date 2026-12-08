@@ -163,6 +163,14 @@ below starts at `0004`.
   `ai_generations` (residue maps to `unknown`; no users exist).
 - `0014` — removes stored v1 job proposals, retired backfill jobs and the
   old first-boot marker (no users exist; downgrade is intentionally empty).
+- `0023_fold_cv_version_restore_payload` — folds pre-229 `cv_versions`
+  rows into a restorable `working_content`/`context` payload (marked
+  `_restore_fold: "0023"`; downgrade un-folds only marked rows).
+- `0024_sanitize_cv_documents` — one-way cleanup of stored CV state
+  written before the write gate: strips non-renderable override keys and
+  clamps `context.include`/`exclude`/`synth_pins` in `cv_documents` and
+  folded `cv_versions`. The downgrade is an intentional no-op (the removed
+  keys were never renderable and cannot be reconstructed).
 
 Round-trip tests exist for each revision's upgrade; only `0004`, `0006`,
 `0007`, `0009`, `0010`, `0011` and `0012` are exercised by the migration
