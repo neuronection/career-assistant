@@ -5662,7 +5662,9 @@
     "quietFrom": "免打扰开始时间",
     "quietUntil": "免打扰结束时间",
     "fitAlerts": "匹配提醒",
-    "notifyFromFit": "匹配度达到 {{score}}/10 时通知"
+    "notifyFromFit": "匹配度达到 {{score}}/10 时通知",
+    "unreadCount": "{{count}} 条未读",
+    "viewAll": "查看全部通知"
   },
   "postingCard": {
     "salaryBasis": {
@@ -7741,5 +7743,8 @@
     "adminNotice": "{{bank}}尚未加载——请应用官方参考库包以填充此区域。",
     "memberBody": "{{bank}}尚未加载。请联系管理员应用官方参考库包。",
     "openProviders": "数据提供商"
+  },
+  "notificationsPage": {
+    "preferences": "偏好设置"
   }
 }

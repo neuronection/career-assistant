@@ -5826,7 +5826,9 @@
     "quietFrom": "Silenciar a partir de",
     "quietUntil": "Silenciar hasta",
     "fitAlerts": "Alertas de compatibilidad",
-    "notifyFromFit": "Avisarme a partir de {{score}}/10 de compatibilidad"
+    "notifyFromFit": "Avisarme a partir de {{score}}/10 de compatibilidad",
+    "unreadCount": "{{count}} sin leer",
+    "viewAll": "Ver todas las notificaciones"
   },
   "postingCard": {
     "hideTitle": "Ocultar de la pestaña En directo",
@@ -7905,5 +7907,8 @@
     "adminNotice": "El banco {{bank}} no está cargado; aplique el paquete oficial de bancos de referencia para completar esta sección.",
     "memberBody": "El banco {{bank}} no está cargado. Pida al administrador que aplique el paquete oficial de bancos de referencia.",
     "openProviders": "Proveedores de datos"
+  },
+  "notificationsPage": {
+    "preferences": "Preferencias"
   }
 }

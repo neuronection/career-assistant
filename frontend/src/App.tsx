@@ -16,6 +16,7 @@ import { ToolsConfig } from "@/pages/settings/ToolsConfig";
 import { Users } from "@/pages/settings/Users";
 import { SchedulerSettings } from "@/pages/settings/SchedulerSettings";
 import { Notifications } from "@/pages/settings/Notifications";
+import { NotificationsInbox } from "@/pages/NotificationsInbox";
 import { Storage } from "@/pages/settings/Storage";
 import { Experience } from "@/features/profile/pages/Experience";
 import { Education } from "@/features/profile/pages/Education";
@@ -113,6 +114,7 @@ export function App() {
           <Route path="/extensions/:extensionId" element={<ExtensionSurfacePage />} />
           <Route path="/sources/:sourceId" element={<SourceDetailPage />} />
           <Route path="/profile" element={<ProfileEdit />} />
+          <Route path="/notifications" element={<NotificationsInbox />} />
           <Route path="/profile/import" element={<ProfileImport />} />
           <Route path="/profile/import/:documentId" element={<ProfileImport />} />
           <Route path="/profile/experience" element={<Experience />} />

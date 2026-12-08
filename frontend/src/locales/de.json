@@ -4231,7 +4231,9 @@
     "quietFrom": "Stille ab",
     "quietUntil": "Stille bis",
     "fitAlerts": "Alerts",
-    "notifyFromFit": "Benachrichtigen von {{score}}/10"
+    "notifyFromFit": "Benachrichtigen von {{score}}/10",
+    "unreadCount": "{{count}} ungelesen",
+    "viewAll": "Alle Benachrichtigungen anzeigen"
   },
   "desktop": {
     "trayPromptTitle": "Im Hintergrund weiterarbeiten?",
@@ -7830,5 +7832,8 @@
     "adminNotice": "Die {{bank}} ist nicht geladen — wende das offizielle Reference-Banks-Paket an, um diese Oberfläche zu füllen.",
     "memberBody": "Die {{bank}} ist nicht geladen. Bitte deine Administration, das offizielle Reference-Banks-Paket anzuwenden.",
     "openProviders": "Datenquellen"
+  },
+  "notificationsPage": {
+    "preferences": "Einstellungen"
   }
 }

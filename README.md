@@ -123,6 +123,7 @@ fails when a claim here drifts from the code.
 | CV Studio | `/cv` | on | [user/cv-studio.md](docs/user/cv-studio.md) |
 | Market guide | `/guides/market` | on | [user/market-guide.md](docs/user/market-guide.md) |
 | Profile | `/profile` | on | [user/onboarding-and-profile.md](docs/user/onboarding-and-profile.md) |
+| Notifications | `/notifications` | on | [user/notifications-and-scheduler.md](docs/user/notifications-and-scheduler.md) |
 | Skill pages | `/skills` | on | [user/skills.md](docs/user/skills.md) |
 | Source management | `/sources` | on | [user/add-a-job-source.md](docs/user/add-a-job-source.md) |
 | Extension surfaces | `/extensions` | on | [user/add-a-job-source.md](docs/user/add-a-job-source.md) |

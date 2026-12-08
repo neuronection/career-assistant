@@ -4231,7 +4231,9 @@
     "quietFrom": "Απενεργοποίηση από",
     "quietUntil": "Απενεργοποίηση μέχρι",
     "fitAlerts": "Ειδοποιήσεις από το Fit",
-    "notifyFromFit": "Ειδοποιήστε από το Fit {{score}}/10"
+    "notifyFromFit": "Ειδοποιήστε από το Fit {{score}}/10",
+    "unreadCount": "{{count}} μη αναγνωσμένα",
+    "viewAll": "Προβολή όλων των ειδοποιήσεων"
   },
   "desktop": {
     "trayPromptTitle": "Συνέχιση της εργασίας στο παρασκήνιο;",
@@ -7830,5 +7832,8 @@
     "adminNotice": "Η {{bank}} δεν έχει φορτωθεί — εφάρμοσε το επίσημο πακέτο reference banks για να γεμίσει αυτή η επιφάνεια.",
     "memberBody": "Η {{bank}} δεν έχει φορτωθεί. Ζήτησε από τον διαχειριστή να εφαρμόσει το επίσημο πακέτο reference banks.",
     "openProviders": "Πηγές δεδομένων"
+  },
+  "notificationsPage": {
+    "preferences": "Ρυθμίσεις"
   }
 }
