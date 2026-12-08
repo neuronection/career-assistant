@@ -245,7 +245,8 @@ async def test_custom_text_inline_markup_is_escaped():
     html = render_cv(content, SAMPLE_SNAPSHOT).html
     assert "<strong>bold</strong>" in html
     assert "<em>italic</em>" in html
-    assert "&lt;script&gt;" in html and "<script>" not in html
+    assert "<script>" not in html
+    assert "x</p>" in html, "raw tags are stripped by the write gate, not escaped"
 
 
 def test_custom_text_paragraphs_bullets_and_links():
@@ -277,7 +278,7 @@ def test_custom_text_paragraphs_bullets_and_links():
     assert '<li>Loves <a href="https://python.org">Python</a></li></ul>' in html
     assert '<a href="mailto:me@mail.com">me@mail.com</a>' in html
     assert 'href="javascript:' not in html
-    assert "No [x](javascript:alert(1)) injection" in html
+    assert "No x injection" in html, "an unsafe link degrades to its label"
 
 
 def test_custom_text_blank_is_skipped_and_validates_empty():
