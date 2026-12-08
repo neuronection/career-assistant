@@ -28,7 +28,6 @@ from typing import cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm.attributes import flag_modified
 
 from app.ai.gateway import RunRef
 from app.core.errors import NotFoundError, ValidationError
@@ -310,6 +309,18 @@ class CvSynthService:
         content hashes refresh and `stale` clears unless the source
         drifts again afterwards."""
         row = await self.get_owned(item_id, user_id)
+        if (
+            payload.status == CvSynthStatus.ARCHIVED.value
+            and row.status != CvSynthStatus.ARCHIVED.value
+        ):
+            # Plan 229 S0.4: a PATCH archive must strip stars exactly like
+            # bulk archive does — a retired row never dangles. Strip through
+            # the locked CAS writer BEFORE editing the row, so an early
+            # commit cannot leave this update half-applied.
+            await self._strip_pins_for_user(user_id, {str(row.id)})
+            # The strip commits (and expires this row); reload before the
+            # payload edit below reads its refs.
+            await self.db.refresh(row)
         if payload.payload is not None:
             row.payload = payload.payload.model_dump(mode="json")
             await self._refresh_source_state(row)
@@ -321,19 +332,6 @@ class CvSynthService:
             # Per-CV usage stays single via the pin (`synth_pins`): the
             # star decides what actually renders, and the pin-priority
             # block in `match_for_user` beats every fallback.
-            if (
-                payload.status == CvSynthStatus.ARCHIVED.value
-                and row.status != CvSynthStatus.ARCHIVED.value
-            ):
-                # Plan 229 S0.4: a PATCH archive must strip stars exactly
-                # like bulk archive does — a retired row never dangles.
-                cvs = await self.db.execute(
-                    select(CvDocument).where(
-                        CvDocument.user_id == user_id,
-                        CvDocument.context.isnot(None),
-                    )
-                )
-                self._strip_pins(cvs.scalars().all(), {str(row.id)})
             row.status = payload.status
         await self.db.commit()
         await self.db.refresh(row)
@@ -358,13 +356,7 @@ class CvSynthService:
 
     async def delete(self, item_id: uuid.UUID, user_id: uuid.UUID) -> None:
         row = await self.get_owned(item_id, user_id)
-        cvs = await self.db.execute(
-            select(CvDocument).where(
-                CvDocument.user_id == user_id,
-                CvDocument.context.isnot(None),
-            )
-        )
-        self._strip_pins(cvs.scalars().all(), {str(item_id)})
+        await self._strip_pins_for_user(user_id, {str(item_id)})
         await self.db.delete(row)
         await self.db.commit()
 
@@ -445,11 +437,9 @@ class CvSynthService:
         if ":" in item_id:
             raise ValidationError(f"malformed item id: {item_id!r}")
         pin_key = f"{source_key}:{item_id}"
-        stored = CvContextSelection.model_validate(cv.context or {})
-        synth_id = stored.synth_pins.get(pin_key)
-        if not synth_id:
-            return cv
         cv_id = cv.id
+        from app.services.cv.cv_override_rules import override_storage_error
+        from app.services.cv.cv_state_sanitize import normalize_override_patch
 
         async def mutate(current: CvDocument) -> dict:
             selection = CvContextSelection.model_validate(current.context or {})
@@ -464,26 +454,35 @@ class CvSynthService:
                 return {"context": selection.model_dump(mode="json")}
             owned = typed_override_fields(row.payload)
             payload = row.payload or {}
+            materialized: dict = {}
+            if "description" in owned and override_storage_error(source_key, "description") is None:
+                materialized["description"] = str(payload.get("description") or "")
+            if "summary" in owned and override_storage_error(source_key, "summary") is None:
+                materialized["summary"] = str(payload.get("summary") or "")
+            if (
+                "achievements" in owned
+                and override_storage_error(source_key, "achievements") is None
+            ):
+                materialized["achievements"] = [
+                    {"text": str(entry.get("text") or "")}
+                    for entry in payload.get("achievements") or []
+                    if isinstance(entry, dict)
+                ]
+            if not materialized:
+                raise ValidationError("this pinned source has no text fields a CV can detach")
             working = dict(current.working_content or {})
             overrides = {
                 key: dict(value)
                 for key, value in (working.get("overrides") or {}).items()
                 if isinstance(value, dict)
             }
-            patch = dict(overrides.get(pin_key) or {})
-            if "description" in owned:
-                patch["description"] = str(payload.get("description") or "")
-            if "summary" in owned:
-                patch["summary"] = str(payload.get("summary") or "")
-            if "achievements" in owned:
-                patch["achievements"] = [
-                    {"text": str(entry.get("text") or "")}
-                    for entry in payload.get("achievements") or []
-                    if isinstance(entry, dict)
-                ]
-            if patch:
-                overrides[pin_key] = patch
-                working["overrides"] = overrides
+            patch = normalize_override_patch(
+                source_key, {**(overrides.get(pin_key) or {}), **materialized}
+            )
+            if not patch:
+                raise ValidationError("this pinned source has no text fields a CV can detach")
+            overrides[pin_key] = patch
+            working["overrides"] = overrides
             pins.pop(pin_key, None)
             selection.synth_pins = pins
             return {
@@ -532,21 +531,13 @@ class CvSynthService:
         id_set = {str(item_id) for item_id in ids}
         affected: list[uuid.UUID] = []
         deleted: list[uuid.UUID] = []
-        cvs = await self.db.execute(
-            select(CvDocument).where(
-                CvDocument.user_id == user_id,
-                CvDocument.context.isnot(None),
-            )
-        )
-        cv_rows = cvs.scalars().all()
         if action == "archive":
-            for row in found:
-                if row.status == CvSynthStatus.ARCHIVED.value:
-                    continue
-                row.status = CvSynthStatus.ARCHIVED.value
-                affected.append(row.id)
+            to_archive = [row for row in found if row.status != CvSynthStatus.ARCHIVED.value]
+            affected = [row.id for row in to_archive]
             if affected:
-                self._strip_pins(cv_rows, {str(i) for i in affected})
+                await self._strip_pins_for_user(user_id, {str(i) for i in affected})
+            for row in to_archive:
+                row.status = CvSynthStatus.ARCHIVED.value
         elif action == "unarchive":
             # Back to draft — restoring N rows of one slot must NOT
             # cascade-supersede each other (a loop of activations would
@@ -557,25 +548,41 @@ class CvSynthService:
                     row.status = CvSynthStatus.DRAFT.value
                     affected.append(row.id)
         else:
-            for cv in cv_rows:
-                self._strip_pins([cv], id_set)
+            await self._strip_pins_for_user(user_id, id_set)
             for row in found:
                 await self.db.delete(row)
             deleted = list(ids)
         await self.db.commit()
         return affected, deleted
 
-    @staticmethod
-    def _strip_pins(cv_rows, doomed: set[str]) -> None:
-        """Drop `synth_pins` keys whose star points at a doomed row id."""
-        for cv in cv_rows:
-            pins = (cv.context or {}).get("synth_pins")
+    async def _strip_pins_for_user(self, user_id: uuid.UUID, doomed: set[str]) -> None:
+        """Drop stars pointing at doomed rows through the locked CAS writer."""
+        from app.services.cv.cv_service import CvService
+
+        rows = await self.db.execute(
+            select(CvDocument).where(
+                CvDocument.user_id == user_id,
+                CvDocument.context.isnot(None),
+            )
+        )
+
+        async def mutate(current: CvDocument) -> dict:
+            context = dict(current.context or {})
+            pins = context.get("synth_pins")
             if not isinstance(pins, dict) or not pins:
-                continue
+                return {}
             keep = {key: value for key, value in pins.items() if str(value) not in doomed}
-            if len(keep) != len(pins):
-                (cv.context or {})["synth_pins"] = keep
-                flag_modified(cv, "context")
+            if len(keep) == len(pins):
+                return {}
+            context["synth_pins"] = keep
+            return {"context": context}
+
+        for cv_id in [cv.id for cv in rows.scalars().all()]:
+            try:
+                await CvService(self.db).mutate_locked_state(cv_id, user_id, mutate)
+            except NotFoundError:
+                # The CV vanished under the caller — there is no pin to strip.
+                continue
 
     async def mark_used(self, ids: list[uuid.UUID]) -> None:
         """Stamp `last_used_at` on the applying rows (resolver hook)."""

@@ -12,7 +12,7 @@ down-revision removes the added payload ONLY from marked rows, so a version
 compiled after the upgrade keeps its restorable state.
 """
 
-from app.services.cv.cv_override_rules import STORAGE_FIELDS
+from app.services.cv.cv_state_sanitize import normalize_override_patch
 
 SCALAR_SOURCES = {"basics", "summary"}
 FOLD_MARKER = "0023"
@@ -21,13 +21,11 @@ PIN_CAP = 100
 
 
 def _item_fields(row: dict, source_key: str) -> dict:
-    """Printed fields that the write gate also accepts for this source."""
-    allowed = STORAGE_FIELDS.get(source_key, set())
-    return {
-        key: value
-        for key, value in row.items()
-        if key not in ("id", "stale", "photo") and key in allowed
-    }
+    """Printed fields that the write gate accepts, with bounded values."""
+    return normalize_override_patch(
+        source_key,
+        {key: value for key, value in row.items() if key not in ("id", "stale", "photo")},
+    )
 
 
 def is_folded_version(content: dict) -> bool:

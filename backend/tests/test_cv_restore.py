@@ -274,8 +274,10 @@ def test_fold_only_writes_fields_the_write_gate_accepts():
                     "end": "",
                     "description": "Printed",
                     "achievements": [{"text": "Printed bullet"}],
-                    "skills": ["Python"],
-                    "links": [{"label": "repo", "url": "https://example.com"}],
+                    "skills": [f"Skill {n}" for n in range(250)],
+                    "links": [
+                        {"label": f"l{n}", "url": f"https://example.com/{n}"} for n in range(8)
+                    ],
                 }
             ],
             "education": [
@@ -316,6 +318,8 @@ def test_fold_only_writes_fields_the_write_gate_accepts():
             assert override_storage_error(source_key, field) is None, (ref, field)
     assert "photo" not in overrides["basics:basics"]
     assert overrides["experience:e1"]["kind"] == "internship"
+    assert len(overrides["experience:e1"]["links"]) == 3
+    assert len(overrides["experience:e1"]["skills"]) == 200
     assert "department" not in overrides["education:e2"]
     assert "level" not in overrides["education:e2"]
     assert "language_code" not in overrides["certifications:c1"]
@@ -440,6 +444,8 @@ def test_0024_sanitizes_legacy_documents_and_versions(tmp_path, monkeypatch):
     command.upgrade(config, "0023")
 
     pins = {f"experience:{n}": str(uuid.uuid4()) for n in range(150)}
+    pins["badkey"] = "x"
+    pins["experience:bad"] = "x" * 65
     include = [{"source_key": "experience", "item_id": str(n)} for n in range(600)]
 
     async def seed() -> None:
@@ -453,13 +459,20 @@ def test_0024_sanitizes_legacy_documents_and_versions(tmp_path, monkeypatch):
                 user_id=user.id,
                 title="Sanitize CV",
                 working_content={
-                    "blocks": BLOCKS,
+                    "blocks": [{"kind": "header"} for _ in range(30)],
                     "overrides": {
                         "basics:basics": {
                             "photo": "http://169.254.169.254/",
                             "name": "Alex",
                         },
                         "languages:en": {"code": "fr", "level": "advanced"},
+                        "experience:e1": {
+                            "skills": [f"Skill {n}" for n in range(250)],
+                            "links": [
+                                {"label": f"l{n}", "url": f"https://example.com/{n}"}
+                                for n in range(8)
+                            ],
+                        },
                     },
                 },
                 context={
@@ -505,9 +518,16 @@ def test_0024_sanitizes_legacy_documents_and_versions(tmp_path, monkeypatch):
     assert working["overrides"] == {
         "basics:basics": {"name": "Alex"},
         "languages:en": {"level": "advanced"},
+        "experience:e1": {
+            "skills": [f"Skill {n}" for n in range(200)],
+            "links": [{"label": f"l{n}", "url": f"https://example.com/{n}"} for n in range(3)],
+        },
     }
     assert len(context["include"]) == 500
     assert len(context["synth_pins"]) == 100
+    assert "badkey" not in context["synth_pins"]
+    assert "experience:bad" not in context["synth_pins"]
+    assert len(working["blocks"]) == 25
     assert all(
         "photo" not in patch
         for patch in json.loads(version[0])["working_content"]["overrides"].values()

@@ -80,7 +80,9 @@ def upgrade() -> None:
         if not rows:
             return
         for row in rows:
-            content = dict(row.content or {})
+            if not isinstance(row.content, dict):
+                continue
+            content = dict(row.content)
             if not isinstance(content.get("working_content"), dict):
                 continue
             working, context, changed = sanitize_cv_state(

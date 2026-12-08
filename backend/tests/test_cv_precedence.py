@@ -185,6 +185,45 @@ async def test_detach_materializes_every_pinned_field_then_unpins(db, auth_heade
     ]
 
 
+async def test_detach_refuses_a_source_with_no_detachable_text(db, auth_headers, client):
+    from app.core.errors import ValidationError
+    from app.schemas.cv_synth import CvSynthItemCreate, CvSynthPayload, CvSynthVoice
+
+    user = await _auth_user(db)
+    cv = await _cv(db, user)
+    variant = await CvSynthService(db).create_manual(
+        user.id,
+        CvSynthItemCreate(
+            refs=[{"source_key": "skills", "item_id": "s1"}],
+            payload=CvSynthPayload(description="Not printable for a skill"),
+            voice=CvSynthVoice(language="en"),
+        ),
+    )
+    cv.context = {
+        "mode": "all",
+        "include": [],
+        "exclude": [],
+        "synth_pins": {"skills:s1": str(variant.id)},
+    }
+    await db.commit()
+    cv_id = cv.id
+
+    try:
+        await CvSynthService(db).detach_pin(cv, user.id, "skills", "s1")
+    except ValidationError as exc:
+        assert "no text fields" in str(exc)
+    else:
+        raise AssertionError("a non-text pinned source has nothing to detach")
+
+    # The failed detach must leave a document the full-map autosave accepts.
+    saved = await client.patch(
+        f"/api/v1/cv/{cv_id}",
+        json={"working_content": {"blocks": [], "overrides": {}}},
+        headers=auth_headers,
+    )
+    assert saved.status_code == 200, saved.text
+
+
 async def test_detach_materializes_a_pinned_summary(db, auth_headers):
     from app.schemas.cv_synth import CvSynthItemCreate, CvSynthPayload, CvSynthVoice
 

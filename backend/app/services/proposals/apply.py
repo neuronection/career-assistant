@@ -1,5 +1,6 @@
 """Apply plumbing: dispatch to the form services + loaders (plan 123.1)."""
 
+import logging
 import uuid
 from datetime import UTC, date, datetime
 from typing import Any, overload
@@ -36,6 +37,8 @@ from app.services.proposals.kinds import (
     KIND_SPECS,
     SECTION_NAMES,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @overload
@@ -273,7 +276,17 @@ class ApplyMixin(DiffMixin):
             except ValueError:
                 cv_id_parsed = None
             if cv_id_parsed is not None:
-                pinned_now = await service.pin_variants_on_cv(user_id, cv_id_parsed, activated)
+                try:
+                    pinned_now = await service.pin_variants_on_cv(user_id, cv_id_parsed, activated)
+                except Exception:
+                    # The variants are already active in the library; a cap
+                    # or a concurrent writer must not leave the card ambiguous.
+                    logger.exception("cv_synth pin-on-cv failed during apply")
+                    applied["pin_error"] = (
+                        "variants are active in the library but could not be pinned "
+                        "on the CV (pin limit or concurrent edit)"
+                    )
+                    pinned_now = False
                 if pinned_now:
                     applied["pinned_cv_id"] = str(cv_id_parsed)
         return applied

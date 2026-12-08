@@ -767,6 +767,83 @@ async def test_patch_archive_clears_the_pin(client, db, auth_headers):
     )
 
 
+async def test_archive_strips_the_star_from_every_cv(client, db, auth_headers):
+    uid = _uid_of(auth_headers)
+    item = await _make_item(db, uid)
+    variant = await _variant(client, auth_headers, item, variant_key="default", text="x")
+    first = await _cv(client, auth_headers)
+    second = await _cv(client, auth_headers)
+    for cv in (first, second):
+        await _pin(
+            client,
+            auth_headers,
+            cv,
+            source_key="experience",
+            item_id=str(item.id),
+            synth_id=str(variant["id"]),
+        )
+
+    archived = await client.patch(
+        f"/api/v1/cv/synth/{variant['id']}",
+        json={"status": "archived"},
+        headers=auth_headers,
+    )
+    assert archived.status_code == 200, archived.text
+
+    for cv in (first, second):
+        refreshed = await client.get(f"/api/v1/cv/{cv['id']}", headers=auth_headers)
+        assert refreshed.json()["context"].get("synth_pins") == {}
+
+
+async def test_archive_strips_its_pin_under_a_concurrent_writer(client, db, auth_headers):
+    """A stale pre-load must not erase a pin another writer just committed."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import update
+
+    from app.models.cv_model import CvDocument
+    from app.schemas.cv_synth import CvSynthItemUpdate, CvSynthPayload
+    from app.services.cv.cv_synth_service import CvSynthService
+
+    uid = _uid_of(auth_headers)
+    item = await _make_item(db, uid)
+    variant = await _variant(client, auth_headers, item, variant_key="default", text="x")
+    cv = await _cv(client, auth_headers)
+    preloaded = await db.get(CvDocument, uuid.UUID(cv["id"]))
+    assert (preloaded.context or {}).get("synth_pins", {}) == {}
+
+    pin_for_variant = f"experience:{item.id}"
+    other_pin = {"experience:concurrent": str(uuid.uuid4())}
+    committed_context = {
+        "mode": "all",
+        "include": [],
+        "exclude": [],
+        "synth_pins": {pin_for_variant: str(variant["id"]), **other_pin},
+    }
+    await db.execute(
+        update(CvDocument)
+        .where(CvDocument.id == preloaded.id)
+        .values(context=committed_context, updated_at=datetime.now(UTC))
+        .execution_options(synchronize_session=False)
+    )
+    await db.commit()
+    assert (preloaded.context or {}).get("synth_pins", {}) == {}, "identity map stayed stale"
+
+    service = CvSynthService(db)
+    await service.update(
+        uuid.UUID(variant["id"]),
+        uuid.UUID(uid),
+        CvSynthItemUpdate(status="archived", payload=CvSynthPayload(description="Archived edit")),
+    )
+
+    refreshed = await client.get(f"/api/v1/cv/{cv['id']}", headers=auth_headers)
+    pins = refreshed.json()["context"]["synth_pins"]
+    assert pin_for_variant not in pins, "archive must strip its own star"
+    assert pins == other_pin, "the concurrent pin must survive the strip"
+    stored = await service.get_owned(uuid.UUID(variant["id"]), uuid.UUID(uid))
+    assert stored.payload["description"] == "Archived edit"
+
+
 async def test_pin_on_a_deleted_item_is_a_fail(client, db, auth_headers):
     uid = _uid_of(auth_headers)
     item = await _make_item(db, uid)
@@ -789,6 +866,73 @@ async def test_pin_on_a_deleted_item_is_a_fail(client, db, auth_headers):
     checks = {check["id"]: check for check in lint.json()["checks"]}
     assert checks["synth_pin_inactive"]["level"] == "fail"
     assert "no longer exists" in checks["synth_pin_inactive"]["message"]
+
+
+async def test_pin_variants_on_cv_refreshes_a_preloaded_cv(client, db, auth_headers):
+    from datetime import UTC, datetime
+
+    from sqlalchemy import update
+
+    from app.models.cv_model import CvDocument
+    from app.services.cv.cv_service import CvService
+    from app.services.cv.cv_synth_service import CvSynthService
+
+    uid = _uid_of(auth_headers)
+    item = await _make_item(db, uid)
+    variant = await _variant(client, auth_headers, item, variant_key="default", text="x")
+    cv = await _cv(client, auth_headers)
+    preloaded = await db.get(CvDocument, uuid.UUID(cv["id"]))
+    assert preloaded.context.get("synth_pins") == {}
+
+    pin_a = {"experience:preexisting": str(uuid.uuid4())}
+    await db.execute(
+        update(CvDocument)
+        .where(CvDocument.id == preloaded.id)
+        .values(
+            context={
+                "mode": "all",
+                "include": [],
+                "exclude": [],
+                "synth_pins": pin_a,
+            },
+            updated_at=datetime.now(UTC),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    await db.commit()
+
+    row = await CvSynthService(db).get_owned(uuid.UUID(variant["id"]), uid)
+    assert await CvSynthService(db).pin_variants_on_cv(uid, preloaded.id, [row])
+    fresh = await CvService(db).get_owned(preloaded.id, uid)
+    pins = fresh.context["synth_pins"]
+    assert pins["experience:preexisting"] == pin_a["experience:preexisting"]
+    assert f"experience:{item.id}" in pins
+    assert len(pins) == 2
+
+
+async def test_pin_variants_on_cv_refuses_the_101st_pin(client, db, auth_headers):
+    from app.models.cv_model import CvDocument
+    from app.services.cv.cv_synth_service import CvSynthService
+
+    uid = _uid_of(auth_headers)
+    item = await _make_item(db, uid)
+    variant = await _variant(client, auth_headers, item, variant_key="default", text="x")
+    cv = await _cv(client, auth_headers)
+    model = await db.get(CvDocument, uuid.UUID(cv["id"]))
+    model.context = {
+        "mode": "all",
+        "include": [],
+        "exclude": [],
+        "synth_pins": {f"experience:{uuid.uuid4()}": str(uuid.uuid4()) for _ in range(100)},
+    }
+    await db.commit()
+    row = await CvSynthService(db).get_owned(uuid.UUID(variant["id"]), uid)
+    import pytest
+
+    from app.core.errors import ValidationError
+
+    with pytest.raises(ValidationError, match="at most 100"):
+        await CvSynthService(db).pin_variants_on_cv(uid, model.id, [row])
 
 
 async def test_highlights_list_only_explicitly_selected_variants(client, db, auth_headers):
