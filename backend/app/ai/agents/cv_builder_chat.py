@@ -1060,8 +1060,7 @@ async def apply_operation(db: AsyncSession, cv, op, styled_slot: dict | None = N
             dropped = max(0, len(op.bullets) - cap)
             count = len(op.bullets)
             detail = (
-                f"{count} bullet{'s' if count != 1 else ''} set on "
-                f"{op.source_key}:{op.item_id}"
+                f"{count} bullet{'s' if count != 1 else ''} set on {op.source_key}:{op.item_id}"
             )
             if dropped:
                 detail += f" ({dropped} more than the section shows)"
