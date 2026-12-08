@@ -190,7 +190,6 @@ async def test_detach_materializes_a_pinned_summary(db, auth_headers):
 
     user = await _auth_user(db)
     cv = await _cv(db, user)
-    item = await _experience(db, user)
     variant = await CvSynthService(db).create_manual(
         user.id,
         CvSynthItemCreate(
