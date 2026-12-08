@@ -245,6 +245,23 @@ model ⇄ baseline drift check.
 | `cv_synth_items` | `cv_synth_model.py` | The variant library (typed source refs + content hashes) |
 | `cv_parse_drafts`, `cv_intake_applied` | `cv_intake_model.py` | Intake drafts and the applied ledger |
 
+JSONB shapes (plan 229 contract):
+
+- `cv_documents.working_content`: `{"blocks": [...], "overrides": {}}` plus
+  optional provenance keys (`generated_by`, `run_id`). `overrides` is keyed
+  `"{source_key}:{item_id}"`; each typed patch carries `description` /
+  `summary` and the canonical `achievements: [{"text"}]` bullet list. New
+  writes are strict; stored rows read tolerantly (unknown keys ride along).
+- `cv_documents.context`: `{"mode": "all|none|custom", "include": [...],
+  "exclude": [...], "synth_pins": {"{source}:{id}": "<synth uuid>"}}`.
+  Context PUT/PATCH writes preserve `synth_pins`; per-item toggles are a
+  surgical `PUT /cv/{id}/context/item`.
+- `cv_versions.content`: the compiled payload (`blocks`, `design`, `pages`,
+  `snapshot`, `snapshot_index`, `template_id`) **plus** the full
+  `working_content` and `context` it was compiled from. Restore writes those
+  keys back; a one-time migration (`0023`) folds pre-change rows into this
+  shape.
+
 ## Chat, proposals and AI
 
 | Table(s) | Model | Holds |

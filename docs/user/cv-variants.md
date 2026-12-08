@@ -39,9 +39,11 @@ badges tell you the variant no longer reflects its source.
   variant jumps in** — the star never lies silently. The UI marks it amber
   "not rendering".
 
-Precedence on a CV is always **override > variant > source**. Bullets are
-strictly two-layer: a bullets-only variant replaces the achievement list while
-the description keeps rendering.
+Precedence on a CV is always **pin > override > profile source**, per field.
+Bullets are a CV-local `achievements` override: a bullet edit changes only
+this CV and the description keeps rendering. A variant can still carry
+achievements (field presence), but a pinned variant owns that field — edit
+the version or detach the pin before writing a local bullet list.
 
 ## The variant editor
 

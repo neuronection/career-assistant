@@ -91,7 +91,7 @@
       "status": "shipped",
       "proofs": [
         "Exports to PDF, DOCX, Markdown, JSON and ATS text; the PDF is the page-count truth",
-        "Versions carry diff, image-diff and one-click restore for every AI edit",
+        "Versions compare the saved version with the current document in two frames and restore in one click",
         "Parser view shows what our own extractor reads from the printed PDF - text, order and contact - never a vendor simulation",
         "Live ATS lint and a page-count meter run inside the builder",
         "The posting kit reuses your documents: requirement report, deterministic prep and the measured checklist before you apply"
@@ -836,7 +836,7 @@
       "links": [
         {
           "kind": "guide",
-          "href": "docs/career/user/cv-variants"
+          "href": "docs/career/user/cv-studio"
         }
       ],
       "platforms": [

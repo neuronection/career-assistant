@@ -93,16 +93,16 @@ centered `max-w-7xl` column:
   always visible, never hover-reveal, and the CV-specific variant
   actions stay in their sub-row. Experience-kind rows add a fourth
   affordance, the **Bullets editor** (`context-bullets-…` →
-  `ItemBulletsEditorModal`): the two-layer bullets model — saving
-  creates/patches a scope-`bullets` VARIANT pinned via the item's ONE
-  `synth_pins["{source}:{id}"]` slot (the old
-  `:bullets` suffix is gone; the plain key is the only form, no CV-local
-  override for achievements),
-  with the resolved snapshot list as base, an "Edited for this CV"
-  chip, Reset-to-profile (unpin), a resolved
-  "on the CV now" head, and AI bullets landing as ephemeral
+  `ItemBulletsEditorModal`): saving writes the CV-local typed
+  `achievements` override (`working_content.overrides["{source}:{id}"]`,
+  canonical `[{"text"}]`; `set_bullets` caps at 12 and each section applies
+  its own `max_bullets`), with the resolved snapshot list as base, an
+  "Edited for this CV" chip, Reset-to-profile (drops the override), a
+  resolved "on the CV now" head, and AI bullets landing as ephemeral
   keep/discard chips (never auto-applied; generate-fill rides the
-  bullet action with the dirty-guard). The modal hosts the
+  bullet action with the dirty-guard). A field owned by a pinned variant is
+  edited on the version or detached first — precedence is
+  `pin > override > source` per field. The modal hosts the
   real workspace
   editors (one source, no re-rolled forms); saves bump the
   live-sync channel with a `local` origin, which refreshes context

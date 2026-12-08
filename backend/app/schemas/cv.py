@@ -28,7 +28,7 @@ class CvBullet(BaseModel):
 
 
 def _tolerant_bullets(value):
-    """Stored rows may carry legacy bullet shapes; never 500 on read."""
+    """Stored rows may carry older bullet shapes; never 500 on read."""
     if value is None or not isinstance(value, list):
         return None
     cleaned = []

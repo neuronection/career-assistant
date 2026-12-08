@@ -4,6 +4,30 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **CV Studio has one truthful content contract.** The preview and every
+  export (PDF/DOCX/Markdown/ATS) now share one projection — section order,
+  `show_*` switches, date formats, skills display and bullet caps can no
+  longer drift between what you see and what you download. Item bullets cap
+  per section (`max_bullets`, default 8) and the editor reports the rest.
+- **CV bullet edits are CV-local.** Saving bullets writes a typed
+  per-CV `achievements` override instead of a pinned bullets variant; the
+  profile item never changes and a pinned version still wins per field.
+- **Highlights list only explicitly selected variants.** The automatic
+  all-candidates listing is gone until the Wave-2 UX defines it; choose the
+  variants in the section's `selected` list.
+- **Restore reproduces the saved document.** Versions now carry the full
+  working content and context (text, order, pins, template), not only the
+  rendered blocks; a one-time migration folds existing versions.
+- **Context edits never erase variant stars.** `PUT /cv/{id}/context` and
+  `PATCH /cv/{id}` preserve pins, and a new per-item endpoint handles
+  include/exclude transitions without rewriting the whole selection.
+- **CV saves support compare-and-swap.** `PATCH /cv/{id}` accepts
+  `expected_updated_at`; a stale token answers 409 with the current document.
+  Preview/status reads no longer stamp variant `last_used_at` — compile and
+  export do.
+
 ### Added
 
 - **The notifications inbox has its own page.** The bell now links to `/notifications`, which lists persisted notifications, marks all read, dismisses rows and follows app links; preferences stay at `/settings/notifications`. The account menu uses the inbox route.

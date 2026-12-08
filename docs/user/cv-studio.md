@@ -51,13 +51,16 @@ renderer snapshot carries per-item traceability, and AI writing (summaries,
 bullet rewrites, tailor-to-posting with must-have coverage, translate-assist)
 **only sees what you included**.
 
-Precedence is always:
+Precedence is always, **per field**:
 
-**override > variant > source**
+**pin > override > profile source**
 
-- **Bullets are strictly two-layer:** per-item bullets variants replace an
-  item's achievement list; overrides never carry achievements. See
-  [Variant library](cv-variants.md).
+- **Bullets are one CV-local layer.** A bullet edit writes the CV's typed
+  `achievements` override; the profile item is untouched. Each section prints
+  at most its `max_bullets` (default 8, set per section) and the rest wait —
+  edit the section or raise its cap. Pinned variants are the exception: a
+  field a pinned version owns is edited on the version (or detached first).
+  See [Variant library](cv-variants.md).
 - **Check bullets** in the bullets editor runs a deterministic coach (no
   AI): it flags a missing number, a duty-phrase opening ("responsible
   for…"), passive voice, an over-long or very short line, and two bullets
@@ -90,7 +93,9 @@ the import workspace, not here.
   message as the PDF export.
 - **Page-count meter** with over-budget warnings. The **printed PDF is the
   page-count truth** (measured by a real print engine), not an estimate.
-- **Versions** with text diff, image diff and restore.
+- **Versions** compare the saved version with the current document in two
+  frames and restore in one click; restore reproduces the text, order,
+  context and pins of that version for items still in your profile.
 - **Exports** to PDF, DOCX, Markdown, JSON and ATS text.
 
 Drafts announce "review before exporting" — the app never pretends an
