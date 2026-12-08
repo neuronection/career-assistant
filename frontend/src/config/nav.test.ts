@@ -80,6 +80,7 @@ describe("resolveActiveId", () => {
       "/guides/market",
       "/interviews",
       "/jobs",
+      "/notifications",
       "/onboarding",
       "/onboarding/express",
       "/onboarding/setup",
