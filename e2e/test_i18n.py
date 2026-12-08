@@ -21,7 +21,7 @@ def _set_locale(page, locale: str) -> None:
 
 def test_language_switch_and_overlay_review(page) -> None:
     page.goto(f"{BASE_URL}/settings/general")
-    page.get_by_test_id("account-appearance").wait_for(state="visible")
+    page.get_by_test_id("general-page").wait_for(state="visible")
 
     try:
         # The account menu is the single quick switch (plan 82 H1); the
