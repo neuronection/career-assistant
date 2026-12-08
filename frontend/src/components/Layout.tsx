@@ -33,9 +33,11 @@ import { FirstRunSetupGate } from "@/features/profile/components/onboarding/Firs
 import { AiMockChip } from "@/components/ai/AiSetupPrompt";
 import { useMainScrollRestoration } from "@/hooks/useMainScrollRestoration";
 
-const LANGUAGE_ROWS = localeOptions([...SUPPORTED_LOCALES]).map(({ value, label }) => ({
+const LANGUAGE_ROWS = localeOptions([...SUPPORTED_LOCALES]).map(({ value, label, description, ariaLabel }) => ({
   id: value,
   label,
+  description,
+  ariaLabel,
 }));
 
 export function Layout() {
