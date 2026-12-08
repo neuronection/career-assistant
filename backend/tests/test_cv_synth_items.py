@@ -52,11 +52,18 @@ async def _cv(client, auth_headers, *, pins: dict | None = None) -> dict:
             headers=auth_headers,
         )
     ).json()
-    await client.put(
-        f"/api/v1/cv/{cv['id']}/context",
-        json={"mode": "all", "synth_pins": pins or {}},
-        headers=auth_headers,
-    )
+    for ref_key, synth_id in (pins or {}).items():
+        source_key, _, item_id = ref_key.partition(":")
+        pinned = await client.put(
+            f"/api/v1/cv/{cv['id']}/context/pin",
+            json={
+                "source_key": source_key,
+                "item_id": item_id,
+                "synth_id": synth_id,
+            },
+            headers=auth_headers,
+        )
+        assert pinned.status_code == 200, pinned.text
     return cv
 
 

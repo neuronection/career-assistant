@@ -291,11 +291,21 @@ async def _pinned_project_variant(client, db, auth_headers, uid) -> tuple[object
         json={
             "mode": "custom",
             "include": [{"source_key": "projects", "item_id": str(item.id)}],
-            "synth_pins": {f"projects:{item.id}": variant_id},
+            "exclude": [],
         },
         headers=auth_headers,
     )
     assert saved.status_code == 200, saved.text
+    pinned = await client.put(
+        f"/api/v1/cv/{cv.id}/context/pin",
+        json={
+            "source_key": "projects",
+            "item_id": str(item.id),
+            "synth_id": variant_id,
+        },
+        headers=auth_headers,
+    )
+    assert pinned.status_code == 200, pinned.text
     fresh = await CvService(db).get_owned(cv.id, cv.user_id)
     await db.refresh(fresh)
     return fresh, item

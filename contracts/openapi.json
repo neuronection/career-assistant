@@ -6140,6 +6140,34 @@
         "title": "CvContextItemRef",
         "type": "object"
       },
+      "CvContextItemToggleIn": {
+        "description": "One surgical include/exclude toggle (per-mode transitions server-side).",
+        "properties": {
+          "included": {
+            "title": "Included",
+            "type": "boolean"
+          },
+          "item_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Item Id",
+            "type": "string"
+          },
+          "source_key": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Source Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_key",
+          "item_id",
+          "included"
+        ],
+        "title": "CvContextItemToggleIn",
+        "type": "object"
+      },
       "CvContextRef": {
         "description": "A typed context item reference.",
         "properties": {
@@ -6286,6 +6314,39 @@
           "stale"
         ],
         "title": "CvContextStatusOut",
+        "type": "object"
+      },
+      "CvContextUpdate": {
+        "description": "PUT /cv/{id}/context body: selection only, never the pins.\n\nThe endpoint reads the stored context and replaces these three keys;\n`synth_pins` survive every context write (plan 229 S0.5).",
+        "properties": {
+          "exclude": {
+            "items": {
+              "$ref": "#/components/schemas/CvContextRef"
+            },
+            "maxItems": 500,
+            "title": "Exclude",
+            "type": "array"
+          },
+          "include": {
+            "items": {
+              "$ref": "#/components/schemas/CvContextRef"
+            },
+            "maxItems": 500,
+            "title": "Include",
+            "type": "array"
+          },
+          "mode": {
+            "default": "all",
+            "enum": [
+              "all",
+              "none",
+              "custom"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "title": "CvContextUpdate",
         "type": "object"
       },
       "CvDesignOut": {
@@ -50485,7 +50546,7 @@
         ]
       },
       "put": {
-        "description": "Replace the per-CV context selection (all-minus / none-plus / custom).",
+        "description": "Replace the per-CV selection; pinned variants always survive.",
         "operationId": "set_context_api_v1_cv__cv_id__context_put",
         "parameters": [
           {
@@ -50503,7 +50564,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CvContextSelection"
+                "$ref": "#/components/schemas/CvContextUpdate"
               }
             }
           },
@@ -50532,6 +50593,60 @@
           }
         },
         "summary": "Set Context",
+        "tags": [
+          "cv"
+        ]
+      }
+    },
+    "/api/v1/cv/{cv_id}/context/item": {
+      "put": {
+        "description": "Surgical per-item include/exclude toggle (never a whole rewrite).\n\nPer-mode transitions live in `CvService.set_context_item`; pins and\nthe other dimension survive, so the Skills manager and the Context\nrow can write the same truth.",
+        "operationId": "set_context_item_api_v1_cv__cv_id__context_item_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cv_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cv Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CvContextItemToggleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CvDocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Context Item",
         "tags": [
           "cv"
         ]

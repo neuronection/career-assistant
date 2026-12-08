@@ -171,6 +171,25 @@ class CvContextSelection(BaseModel):
         return pins
 
 
+class CvContextUpdate(BaseModel):
+    """PUT /cv/{id}/context body: selection only, never the pins.
+
+    The endpoint reads the stored context and replaces these three keys;
+    `synth_pins` survive every context write (plan 229 S0.5)."""
+
+    mode: Literal["all", "none", "custom"] = "all"
+    include: list[CvContextRef] = Field(default_factory=list, max_length=500)
+    exclude: list[CvContextRef] = Field(default_factory=list, max_length=500)
+
+
+class CvContextItemToggleIn(BaseModel):
+    """One surgical include/exclude toggle (per-mode transitions server-side)."""
+
+    source_key: str = Field(min_length=1, max_length=60)
+    item_id: str = Field(min_length=1, max_length=64)
+    included: bool
+
+
 class CvDocumentCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     kind: CvKind = CvKind.RESUME

@@ -14,7 +14,13 @@ from sqlalchemy.orm.attributes import flag_modified
 from app.core.errors import NotFoundError, ValidationError
 from app.models.cv_model import CvDocument, CvVersion
 from app.models.enums import CvVersionCreator
-from app.schemas.cv import CvContextSelection, CvDocumentCreate, CvDocumentUpdate
+from app.schemas.cv import (
+    CvContextRef,
+    CvContextSelection,
+    CvContextUpdate,
+    CvDocumentCreate,
+    CvDocumentUpdate,
+)
 from app.services.postings.engagement_service import canonical_hash
 
 
@@ -96,11 +102,106 @@ class CvService:
             cv.working_content = working
             flag_modified(cv, "working_content")
         if data.get("context") is not None:
-            CvContextSelection.model_validate(data["context"])
-            cv.context = data["context"]
+            # No endpoint may whole-replace `context`: pins always survive
+            # a PATCH (plan 229 S0.5).
+            stored = CvContextSelection.model_validate(cv.context or {})
+            incoming = CvContextSelection.model_validate(data["context"])
+            merged = CvContextSelection(
+                mode=incoming.mode,
+                include=incoming.include,
+                exclude=incoming.exclude,
+                synth_pins=stored.synth_pins,
+            )
+            cv.context = merged.model_dump(mode="json")
+            flag_modified(cv, "context")
         await self.db.commit()
         await self.db.refresh(cv)
         return cv
+
+    async def replace_context(
+        self, cv_id: uuid.UUID, user_id: uuid.UUID, payload: CvContextUpdate
+    ) -> CvDocument:
+        """Replace the selection keys, preserving stored synth pins."""
+        cv = await self.get_owned(cv_id, user_id)
+        stored = CvContextSelection.model_validate(cv.context or {})
+        selection = CvContextSelection(
+            mode=payload.mode,
+            include=payload.include,
+            exclude=payload.exclude,
+            synth_pins=stored.synth_pins,
+        )
+        await self._require_non_empty(cv, selection)
+        cv.context = selection.model_dump(mode="json")
+        flag_modified(cv, "context")
+        await self.db.commit()
+        await self.db.refresh(cv)
+        return cv
+
+    async def set_context_item(
+        self,
+        cv_id: uuid.UUID,
+        user_id: uuid.UUID,
+        source_key: str,
+        item_id: str,
+        included: bool,
+    ) -> CvDocument:
+        """One surgical per-mode include/exclude toggle (plan 229 S0.5).
+
+        `all`: add/remove the exclude entry; `none`: add/remove the
+        include entry; `custom`: inclusion adds to `include` and removes
+        from `exclude`, exclusion does the reverse. Pins and the other
+        dimension are preserved — this is never a whole-selection write.
+        """
+        from app.services.cv.cv_context_service import resolve_sources
+
+        cv = await self.get_owned(cv_id, user_id)
+        resolved = await resolve_sources(self.db, user_id)
+        if not any(item.item_id == item_id for item in resolved.get(source_key) or []):
+            raise ValidationError(f"{source_key}:{item_id} is not a profile item")
+        selection = CvContextSelection.model_validate(cv.context or {})
+        include = {(ref.source_key, ref.item_id): ref for ref in selection.include}
+        exclude = {(ref.source_key, ref.item_id): ref for ref in selection.exclude}
+        key = (source_key, item_id)
+        if selection.mode == "all":
+            if included:
+                exclude.pop(key, None)
+            else:
+                exclude[key] = CvContextRef(source_key=source_key, item_id=item_id)
+        elif selection.mode == "none":
+            if included:
+                include[key] = CvContextRef(source_key=source_key, item_id=item_id)
+            else:
+                include.pop(key, None)
+        else:
+            if included:
+                include[key] = CvContextRef(source_key=source_key, item_id=item_id)
+                exclude.pop(key, None)
+            else:
+                exclude[key] = CvContextRef(source_key=source_key, item_id=item_id)
+                include.pop(key, None)
+        updated = CvContextSelection(
+            mode=selection.mode,
+            include=list(include.values()),
+            exclude=list(exclude.values()),
+            synth_pins=selection.synth_pins,
+        )
+        await self._require_non_empty(cv, updated)
+        cv.context = updated.model_dump(mode="json")
+        flag_modified(cv, "context")
+        await self.db.commit()
+        await self.db.refresh(cv)
+        return cv
+
+    async def _require_non_empty(self, cv: CvDocument, selection: CvContextSelection) -> None:
+        """Reuse the op's empty-outcome guard on the write endpoints."""
+        from app.services.cv.cv_context_service import resolve_sources, select_items
+
+        resolved = await resolve_sources(self.db, cv.user_id)
+        kept = select_items(resolved, selection)
+        if not any(kept.values()):
+            raise ValidationError(
+                "Refusing to deselect everything — the CV's context would be empty."
+            )
 
     async def delete(self, cv_id: uuid.UUID, user_id: uuid.UUID) -> None:
         """Delete the CV; versions cascade, nothing else is touched."""

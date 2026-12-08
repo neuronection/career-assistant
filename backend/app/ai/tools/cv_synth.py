@@ -288,8 +288,6 @@ async def _pin_variant(db, ctx: ToolContext, args: VariantPinInput):
     The rest of the context selection (mode/include/exclude) is
     preserved."""
     from app.core.errors import ValidationError
-    from app.schemas.cv import CvDocumentUpdate
-    from app.services.cv.cv_service import CvService
     from app.services.cv.cv_synth_service import CvSynthService
 
     if ctx.user_id is None:
@@ -343,18 +341,16 @@ async def _pin_variant(db, ctx: ToolContext, args: VariantPinInput):
             "this CV and swaps in at render time."
         )
         removed = []
-    await CvService(db).update(
-        cv.id,
-        user_id,
-        CvDocumentUpdate(
-            context=CvContextSelection(
-                mode=selection.mode,
-                include=selection.include,
-                exclude=selection.exclude,
-                synth_pins=pins,
-            )
-        ),
-    )
+    cv.context = CvContextSelection(
+        mode=selection.mode,
+        include=selection.include,
+        exclude=selection.exclude,
+        synth_pins=pins,
+    ).model_dump(mode="json")
+    from sqlalchemy.orm.attributes import flag_modified
+
+    flag_modified(cv, "context")
+    await db.commit()
     return {
         "cv_id": str(cv.id),
         "pinned": {} if args.unpin else pinned,

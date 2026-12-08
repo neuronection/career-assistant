@@ -6543,9 +6543,33 @@ export interface paths {
         get: operations["get_context_api_v1_cv__cv_id__context_get"];
         /**
          * Set Context
-         * @description Replace the per-CV context selection (all-minus / none-plus / custom).
+         * @description Replace the per-CV selection; pinned variants always survive.
          */
         put: operations["set_context_api_v1_cv__cv_id__context_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cv/{cv_id}/context/item": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Context Item
+         * @description Surgical per-item include/exclude toggle (never a whole rewrite).
+         *
+         *     Per-mode transitions live in `CvService.set_context_item`; pins and
+         *     the other dimension survive, so the Skills manager and the Context
+         *     row can write the same truth.
+         */
+        put: operations["set_context_item_api_v1_cv__cv_id__context_item_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -14132,6 +14156,18 @@ export interface components {
             updated_at?: string | null;
         };
         /**
+         * CvContextItemToggleIn
+         * @description One surgical include/exclude toggle (per-mode transitions server-side).
+         */
+        CvContextItemToggleIn: {
+            /** Included */
+            included: boolean;
+            /** Item Id */
+            item_id: string;
+            /** Source Key */
+            source_key: string;
+        };
+        /**
          * CvContextRef
          * @description A typed context item reference.
          */
@@ -14194,6 +14230,25 @@ export interface components {
             removed?: components["schemas"]["CvContextItemRef"][];
             /** Stale */
             stale: boolean;
+        };
+        /**
+         * CvContextUpdate
+         * @description PUT /cv/{id}/context body: selection only, never the pins.
+         *
+         *     The endpoint reads the stored context and replaces these three keys;
+         *     `synth_pins` survive every context write (plan 229 S0.5).
+         */
+        CvContextUpdate: {
+            /** Exclude */
+            exclude?: components["schemas"]["CvContextRef"][];
+            /** Include */
+            include?: components["schemas"]["CvContextRef"][];
+            /**
+             * Mode
+             * @default all
+             * @enum {string}
+             */
+            mode: "all" | "none" | "custom";
         };
         /**
          * CvDesignOut
@@ -36150,7 +36205,42 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CvContextSelection"];
+                "application/json": components["schemas"]["CvContextUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CvDocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_context_item_api_v1_cv__cv_id__context_item_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cv_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CvContextItemToggleIn"];
             };
         };
         responses: {

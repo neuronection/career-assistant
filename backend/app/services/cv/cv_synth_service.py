@@ -573,8 +573,7 @@ class CvSynthService:
         """
         if not rows or cv_id is None:
             return False
-        from app.schemas.cv import CvContextSelection, CvDocumentUpdate
-        from app.services.cv.cv_service import CvService
+        from app.schemas.cv import CvContextSelection
 
         owned = await self.db.execute(
             select(CvDocument).where(CvDocument.user_id == user_id, CvDocument.id == cv_id)
@@ -588,18 +587,18 @@ class CvSynthService:
             for ref in row.source_refs or []:
                 key = f"{ref['source_key']}:{ref['item_id']}"
                 pins[key] = str(row.id)
-        await CvService(self.db).update(
-            cv.id,
-            user_id,
-            CvDocumentUpdate(
-                context=CvContextSelection(
-                    mode=selection.mode,
-                    include=selection.include,
-                    exclude=selection.exclude,
-                    synth_pins=pins,
-                )
-            ),
+        # Direct surgical write: the selection keys are preserved and only
+        # the pins change (plan 229 S0.5 — no endpoint whole-replaces
+        # `context`).
+        merged = CvContextSelection(
+            mode=selection.mode,
+            include=selection.include,
+            exclude=selection.exclude,
+            synth_pins=pins,
         )
+        cv.context = merged.model_dump(mode="json")
+        flag_modified(cv, "context")
+        await self.db.commit()
         await self.mark_used([row.id for row in rows])
         return True
 

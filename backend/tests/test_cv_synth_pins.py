@@ -52,19 +52,33 @@ async def _cv(client, auth_headers) -> dict:
 
 
 async def _set_context(client, auth_headers, cv: dict, **context) -> None:
+    pins = context.pop("synth_pins", None) or {}
     response = await client.put(
         f"/api/v1/cv/{cv['id']}/context",
-        json={"mode": "all", "synth_mode": "prefer", **context},
+        json={"mode": "all", **context},
         headers=auth_headers,
     )
     assert response.status_code == 200, response.text
+    for ref_key, synth_id in pins.items():
+        source_key, _, item_id = ref_key.partition(":")
+        pinned = await _pin(
+            client,
+            auth_headers,
+            cv,
+            source_key=source_key,
+            item_id=item_id,
+            synth_id=synth_id,
+        )
+        assert pinned.status_code == 200, pinned.text
 
 
-async def _variant(client, auth_headers, item, *, variant_key: str, text: str) -> dict:
+async def _variant(
+    client, auth_headers, item, *, variant_key: str, text: str, source_key: str = "experience"
+) -> dict:
     response = await client.post(
         "/api/v1/cv/synth",
         json={
-            "refs": [{"source_key": "experience", "item_id": str(item.id)}],
+            "refs": [{"source_key": source_key, "item_id": str(item.id)}],
             "payload": {"description": text},
             "variant_key": variant_key,
             "voice": {"language": "en"},
@@ -236,13 +250,16 @@ async def test_unknown_pin_id_never_cross_lists_the_winner(client, db, auth_head
     item = await _make_item(db, uid)
     await _variant(client, auth_headers, item, variant_key="default", text="Winner text")
     cv = await _cv(client, auth_headers)
-    await _set_context(
-        client,
-        auth_headers,
-        cv,
-        synth_mode="off",
-        synth_pins={"experience:" + str(item.id): "ffffffff-0000-0000-0000-000000000001"},
-    )
+    from app.models.cv_model import CvDocument
+
+    model = await db.get(CvDocument, uuid.UUID(cv["id"]))
+    model.context = {
+        "mode": "all",
+        "include": [],
+        "exclude": [],
+        "synth_pins": {"experience:" + str(item.id): "ffffffff-0000-0000-0000-000000000001"},
+    }
+    await db.commit()
     await client.patch(
         f"/api/v1/cv/{cv['id']}",
         json={
@@ -328,6 +345,7 @@ async def test_pin_applies_for_project_items(client, db, auth_headers):
         item,
         variant_key="default",
         text="Synthesized project description",
+        source_key="projects",
     )
     import json as _json
 
