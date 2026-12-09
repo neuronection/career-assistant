@@ -173,30 +173,127 @@ export function tryRefreshSession(): Promise<boolean> {
   return refreshInFlight;
 }
 
+/** The exact backend detail for a missing/stale CSRF double-submit echo. */
+const CSRF_DETAIL = "CSRF token missing or invalid";
+
+/** Explicit app-auth storage keys. Never user data, preferences or the
+ * active profile id — those survive an unrecoverable auth failure. */
+const APP_AUTH_LOCAL_KEYS = ["career_auth", "nx_auth"] as const;
+
+/** Clear only this app's auth artifacts: readable `career_*`/`nx_*`
+ * cookies, the desktop shell secret and the explicit auth keys above.
+ * HttpOnly cookies must be expired by the server; `localStorage.clear()`
+ * and `ca-profile-id` are deliberately never touched. */
+export function clearAppAuthStorage(): void {
+  try {
+    const names = document.cookie
+      .split("; ")
+      .map((part) => part.split("=")[0])
+      .filter(Boolean);
+    for (const name of names) {
+      if (!/^(career_|nx_)/.test(name)) continue;
+      document.cookie = `${name}=; Max-Age=0; path=/`;
+      document.cookie = `${name}=; Max-Age=0; path=/api/v1/auth`;
+    }
+  } catch {
+    // storage may be unavailable in hardened shells; best-effort only
+  }
+  try {
+    sessionStorage.removeItem("nx_shell");
+  } catch {
+    // best-effort
+  }
+  try {
+    for (const key of APP_AUTH_LOCAL_KEYS) localStorage.removeItem(key);
+  } catch {
+    // best-effort
+  }
+}
+
+function errorDetail(error: unknown): string {
+  const detail = (
+    error as { response?: { data?: { detail?: unknown } } }
+  )?.response?.data?.detail;
+  return typeof detail === "string" ? detail : "";
+}
+
+let csrfRecovery: Promise<boolean> | null = null;
+
+/** Recover a CSRF-missing session once, deduplicated across concurrent
+ * 403s. Desktop exchanges the per-boot shell secret for a fresh cookie
+ * pair; web (404) rotates the refresh cookie instead. */
+function recoverCsrfSession(): Promise<boolean> {
+  if (csrfRecovery === null) {
+    csrfRecovery = (async () => {
+      try {
+        await api.post("/auth/desktop/exchange");
+        return true;
+      } catch {
+        return tryRefreshSession();
+      }
+    })().finally(() => {
+      csrfRecovery = null;
+    });
+  }
+  return csrfRecovery;
+}
+
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const response = error.response;
-    const config = error.config as (InternalAxiosRequestConfig & { retried?: boolean }) | undefined;
+    const config = error.config as
+      | (InternalAxiosRequestConfig & {
+          retried?: boolean;
+          csrfRetried?: boolean;
+        })
+      | undefined;
     const url = String(config?.url ?? "");
-    const isAuthFlow = url.startsWith("/auth/") || url.startsWith("/api/v1/auth/");
-    if (!config || response?.status !== 401 || config.retried || isAuthFlow) {
-      if (response?.status === 401 && config && !isAuthFlow) {
-        window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
+    const isAuthFlow =
+      url.startsWith("/auth/") || url.startsWith("/api/v1/auth/");
+    if (!config) return Promise.reject(error);
+    const status = response?.status;
+
+    // Desktop/open dev: a readable CSRF cookie can go missing while the
+    // HttpOnly session survives. Exchange/refresh once, then replay the
+    // request. A failed replay is unrecoverable — clear only app auth.
+    if (
+      status === 403 &&
+      !isAuthFlow &&
+      !config.csrfRetried &&
+      errorDetail(error) === CSRF_DETAIL
+    ) {
+      if (await recoverCsrfSession()) {
+        config.csrfRetried = true;
+        try {
+          return await api.request(config);
+        } catch (retryError) {
+          clearAppAuthStorage();
+          window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
+          return Promise.reject(retryError);
+        }
       }
+      clearAppAuthStorage();
+      window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
       return Promise.reject(error);
     }
-    // Expired access with a live refresh cookie: rotate + retry once.
-    if (await tryRefreshSession()) {
-      config.retried = true;
-      try {
-        return await api.request(config);
-      } catch (retryError) {
-        window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
-        return Promise.reject(retryError);
+
+    if (status === 401 && !isAuthFlow) {
+      if (!config.retried && (await tryRefreshSession())) {
+        config.retried = true;
+        try {
+          return await api.request(config);
+        } catch (retryError) {
+          clearAppAuthStorage();
+          window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
+          return Promise.reject(retryError);
+        }
       }
+      clearAppAuthStorage();
+      window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
+      return Promise.reject(error);
     }
-    window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
+
     return Promise.reject(error);
   },
 );
