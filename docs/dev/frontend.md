@@ -87,7 +87,18 @@ mode and no hidden unlock — see
   own transport: `api/chatStream.ts` (SSE) and `api/notificationStream.ts`.
 - **Previews are fetched authenticated and rendered in a sandboxed iframe**
   (`srcDoc` + `sandbox=""`) — iframes cannot carry the Bearer token, so the
-  app fetches the HTML itself. Never weaken the CSP.
+  app fetches the HTML itself. Never weaken the CSP. The CV canvas is the
+  reference: preview-only, sandboxed, and labelled "Preview is print-exact;
+  edit in the list" — the section list and item drawer are the editors.
+- **A stale CSRF cookie recovers once.** Non-safe requests echo
+  `career_csrf` in `X-CSRF-Token`. On a `403` whose detail is exactly
+  `"CSRF token missing or invalid"`, the response interceptor deduplicates
+  concurrent failures, exchanges the desktop shell secret
+  (`POST /auth/desktop/exchange`) or rotates the refresh cookie, and replays
+  the request once. If recovery fails, `clearAppAuthStorage()` clears only
+  this app's auth artifacts (`career_*`/`nx_*` readable cookies, `nx_shell`,
+  `career_auth`/`nx_auth` local keys) — never `localStorage.clear()`,
+  preferences or the `ca-profile-id`. See [security.md](security.md).
 
 ## The shared UI library
 
@@ -118,6 +129,12 @@ while `de-AT` still falls back to `de`. Number and currency formatting goes
 through `lib/format.ts`; relative/absolute dates go through `lib/time.ts`
 (`formatAbsolute`, `formatDay`) so `Intl` follows the same locale. Use those
 helpers rather than a bare `toLocaleDateString()` for new date labels.
+CV surfaces follow the same rule: the builder's CV dates, template editor,
+studio card and status use `lib/time.ts` (`formatAbsolute`/`formatDay`) so the
+six locales agree, and new counts use CLDR plural categories (`_many` for
+`es`/`fr`, `_other` only for `zh-Hans`). The CV editing keys live under
+`cvBuilder.*` (`drawer`, `skills`, `sections`, `conflict`) and are audited by
+`i18n-audit.test.ts` like every other catalog key.
 
 Three gates keep coverage measurable:
 

@@ -295,7 +295,10 @@ hidden scoring branches.
 
 Career Assistant is not just a CV builder, but this is its most mature
 surface: a complete CV workspace where every AI action is grounded in your
-structured profile.
+structured profile. Start with the [CV Studio overview](cv-studio.md), then
+[Editing a CV](cv-builder-editing.md), [Context and precedence](cv-context-and-precedence.md),
+[Templates and design](cv-design-and-templates.md) and the
+[Variant library](cv-variants.md).
 
 - **Three ways to a CV** — build from **templates**: a versioned template bank
   rendered by one deterministic engine; start from an **existing CV**: upload
@@ -319,6 +322,13 @@ structured profile.
   translate-assist) only sees what you included. Precedence is
   **pin > override > profile source**, per field — and bullets are a
   CV-local `achievements` override (a pinned version still wins its fields).
+- **One editing workspace** — each section card lists the items it prints with
+  drag/keyboard ordering, remove-from-this-CV and one Edit action into a single
+  item drawer (title, org, dates, description, bullets) with per-field
+  Profile / This CV / Saved version badges and per-field reset; the Skills card
+  is the one place to include, uncheck and order skills; saves are
+  CV-local by default, pinned edits detach a copy, and stale tabs show a
+  reload conflict instead of losing edits.
 - **Deep UI/template customization** — full design-token editor (colors,
   typography with embedded fonts, spacing per area, page margins, two-column
   newspaper flow, section heading icons, photo shapes, skill bars, grouped

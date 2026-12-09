@@ -48,15 +48,27 @@ Because the printed PDF is the page-count truth, the Design tab includes a
 approximation. Live page-break rules in the canvas keep headings and units
 from splitting badly (`break-inside: avoid`, `break-after: avoid`).
 
-## Blocks
+## Sections, templates and the editor
 
-The CV is composed of **registered block kinds** — a kind binds a props schema
-and renderer behaviour. This is why templates can offer a coherent set of
-sections and why exports (PDF, DOCX, Markdown, ATS) stay consistent with the
-preview. See the [CV engine](../dev/cv-engine.md) for the developer view.
+A template ships a coherent set of **section kinds** and design tokens, so the
+preview and every export (PDF, DOCX, Markdown, ATS) print the same content in
+the same order. Which sections exist, what each one prints, and how you edit
+its items are covered in [Editing a CV](cv-builder-editing.md); how inclusion
+and profile-versus-CV ownership work is in
+[Context and precedence](cv-context-and-precedence.md). The developer view of
+block kinds and rendering is in the [CV engine](../dev/cv-engine.md).
+
+The Design tab's template trigger is a compact card — first-page thumbnail,
+template name, bank-or-your-copy and ATS-safe meta, and a chevron — that opens
+the gallery. The gallery previews **with your own data**; each card keeps a
+**Customize** action into the template editor. Controls such as heading icons,
+date formats, skills display and item kinds use **visual selects** that show a
+glyph or sample rather than a bare label.
 
 ## Related
 
 - [CV Studio overview](cv-studio.md)
+- [Editing a CV](cv-builder-editing.md) — sections, items and saves
+- [Context and precedence](cv-context-and-precedence.md) — what prints
 - [Variant library](cv-variants.md) — change the words, not the design
 - [Feature catalog](features.md#cv-studio) — the full design surface

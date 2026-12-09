@@ -6,6 +6,14 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Changed
 
+- **CV Studio docs are split into an overview, editing and precedence.** The
+  user guide now has [Editing a CV](docs/user/cv-builder-editing.md) and
+  [Context and precedence](docs/user/cv-context-and-precedence.md), the
+  developer guide has [CV builder](docs/dev/cv-builder.md), and the variants
+  and templates pages link into them. The docs state the real limits: the
+  canvas is a sandboxed preview with no row highlight, a new blank CV has no
+  default starter skeleton yet, and a saved version is content-read-only in
+  Context while keeping its explicit Use/unpin star.
 - **CV Studio recovery and discoverability.** A stale CSRF cookie now
   recovers once through the desktop exchange or refresh rotation, and an
   unrecoverable auth failure clears only app auth artifacts (never user data,

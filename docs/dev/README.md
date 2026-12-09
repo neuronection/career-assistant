@@ -21,6 +21,7 @@ Read this page for the map, then jump into the page you need. The
 | Writing a posting source | [the Connector SDK docs](sdk/overview.md) |
 | Working on periodic work or notifications | [scheduler-and-jobs.md](scheduler-and-jobs.md) |
 | Operating the vector index (reindex, cutover, maintenance) | [retrieval-ops.md](retrieval-ops.md) |
+| Working on CV editing, endpoints, caps or precedence | [cv-builder.md](cv-builder.md) |
 | Working on CV generation, rendering or templates | [cv-engine.md](cv-engine.md) |
 | Building UI | [frontend.md](frontend.md) and [ui-conventions.md](ui-conventions.md) |
 | Writing or fixing tests | [testing.md](testing.md) |
@@ -42,7 +43,8 @@ Read this page for the map, then jump into the page you need. The
 | [Connector SDK docs (`sdk/`)](sdk/overview.md) | The ten-chapter SDK doc set: quickstart, core concepts, authoring, recipes, reference — the extension home |
 | [scheduler-and-jobs.md](scheduler-and-jobs.md) | Job queue, job types, triggers, misfire policies, the notification funnel |
 | [retrieval-ops.md](retrieval-ops.md) | Vector-index operations: surfaces, reindex, space cutover, maintenance, locks, alerts, troubleshooting |
-| [cv-engine.md](cv-engine.md) | Block kinds, renderer, context/variants, PDF measurement, the polish loop |
+| [cv-builder.md](cv-builder.md) | CV editing: five layers, BuilderOp vocabulary, endpoints and CAS conflict, caps, restore, tests |
+| [cv-engine.md](cv-engine.md) | Block kinds, renderer, generation and the polish loop, PDF measurement, the parser view |
 | [frontend.md](frontend.md) | Routing, stores, API client, assistant-ui, theming, i18n |
 | [ui-conventions.md](ui-conventions.md) | Workspace pattern, primitives, tokens, motion, drag, previews, testids |
 | [security.md](security.md) | Secrets, auth, the AI trust boundary, SSRF/uploads, rate limiting |
