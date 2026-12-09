@@ -9213,6 +9213,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get My Profile
+         * @description Read-only family user-profile envelope for the caller's Default profile.
+         *
+         *     `/me` is profile-binding exempt, so this works without `X-Profile-Id`;
+         *     the endpoint ignores any header (own or foreign) and never borrows
+         *     the active profile. A missing Default row (data bug) falls back to
+         *     the account identity in memory and omits `details.profileId` — this
+         *     GET never writes or provisions. Career's rich `/profile` editor and
+         *     `/settings/account` remain the write surfaces.
+         */
+        get: operations["get_my_profile_api_v1_me_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/profile-proposals": {
         parameters: {
             query?: never;
@@ -9512,6 +9539,32 @@ export interface paths {
         get: operations["list_my_sessions_api_v1_me_sessions_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sessions/revoke-others": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke Other Sessions
+         * @description Sign out every family **except** the caller's (health's semantics).
+         *
+         *     Unlike `POST /auth/logout-all` this keeps the current family live and
+         *     does not bump `users.token_version`, so a user who suspects a lost
+         *     device does not have to sign in again on the device they are holding.
+         *     Each revoked family's refresh chain dies immediately and the sweep is
+         *     audited (`auth.session_revoke_others`).
+         */
+        post: operations["revoke_other_sessions_api_v1_me_sessions_revoke_others_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12478,8 +12531,11 @@ export interface components {
          *
          *     `timezone` is the IANA zone quiet hours (36), digests/check-ins (29)
          *     and misfire scheduling resolve against — never a UTC offset string.
-         *     Contact fields (full_name/email/phone/headline/links) land with;
-         *     `full_name` mirrors the account's display name.
+         *     `None` means the user has not chosen a zone: computations fall back to
+         *     UTC at dispatch time, but the unset value is preserved (never written
+         *     as `"UTC"` on the user's behalf). Contact fields
+         *     (full_name/email/phone/headline/links) land with; `full_name` mirrors
+         *     the account's display name.
          */
         BasicSection: {
             /** Birth Year */
@@ -12522,11 +12578,8 @@ export interface components {
              * @default
              */
             phone: string;
-            /**
-             * Timezone
-             * @default UTC
-             */
-            timezone: string;
+            /** Timezone */
+            timezone?: string | null;
             /** Work Authorization */
             work_authorization?: ("citizen" | "permanent_resident" | "student_visa" | "needs_sponsorship" | "other") | null;
         };
@@ -24204,6 +24257,68 @@ export interface components {
              * @default false
              */
             worldwide: boolean;
+        };
+        /**
+         * UserProfileEnvelope
+         * @description The family user-profile envelope (`schemaVersion: 1`).
+         *
+         *     `userId`/`email` are account identity; `fullName`/`bio`/`timezone`/
+         *     `links` come from career's Default profile; `details` is career-owned.
+         */
+        UserProfileEnvelope: {
+            /** Avatarurl */
+            avatarUrl?: string | null;
+            /**
+             * Bio
+             * @default
+             */
+            bio: string;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+            /** Displayname */
+            displayName: string;
+            /** Email */
+            email: string;
+            /**
+             * Fullname
+             * @default
+             */
+            fullName: string;
+            /** Links */
+            links?: components["schemas"]["UserProfileLinkOut"][];
+            /**
+             * Schemaversion
+             * @default 1
+             * @constant
+             */
+            schemaVersion: 1;
+            /** Timezone */
+            timezone?: string | null;
+            /** Updatedat */
+            updatedAt: string;
+            /** Userid */
+            userId: string;
+        };
+        /**
+         * UserProfileLinkOut
+         * @description One ordered profile link; bounds mirror the family schema.
+         */
+        UserProfileLinkOut: {
+            /**
+             * Kind
+             * @default other
+             * @enum {string}
+             */
+            kind: "linkedin" | "github" | "portfolio" | "website" | "other";
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /** Url */
+            url: string;
         };
         /** UserProviderDetailOut */
         UserProviderDetailOut: {
@@ -41160,6 +41275,26 @@ export interface operations {
             };
         };
     };
+    get_my_profile_api_v1_me_profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProfileEnvelope"];
+                };
+            };
+        };
+    };
     list_profile_proposals_api_v1_me_profile_proposals_get: {
         parameters: {
             query?: {
@@ -41779,6 +41914,28 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     }[];
+                };
+            };
+        };
+    };
+    revoke_other_sessions_api_v1_me_sessions_revoke_others_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
                 };
             };
         };

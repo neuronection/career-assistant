@@ -40,6 +40,7 @@ class ProfileService:
         Fit-relevant section changes trigger a deterministic refit.
         """
         profile = await self.get(user_id)
+        basics_fields_set = set(data.basics.model_fields_set) if data.basics is not None else set()
         payload = data.model_dump(exclude_none=True, exclude_defaults=False)
         interests = payload.pop("interests", None)
         if interests is not None:
@@ -63,6 +64,11 @@ class ProfileService:
             if section in payload and payload[section] is not None:
                 if section == "basics":
                     payload[section] = self._preserve_path(profile.basics or {}, payload[section])
+                    payload[section] = self._preserve_timezone(
+                        profile.basics or {},
+                        payload[section],
+                        "timezone" in basics_fields_set,
+                    )
                 setattr(profile, section, payload[section])
                 if section != "hobbies":
                     fit_relevant = True
@@ -114,6 +120,22 @@ class ProfileService:
         if path and "onboarding_path" not in incoming:
             return {**incoming, "onboarding_path": path}
         return incoming
+
+    @staticmethod
+    def _preserve_timezone(stored: dict, incoming: dict, explicitly_set: bool) -> dict:
+        """A partial basics write must not erase a chosen IANA zone.
+
+        `model_dump(exclude_none=True)` drops an unset/cleared `timezone`,
+        so without this a PATCH-style save from a surface that omits the
+        key would wipe the stored zone. An explicit write (including an
+        explicit `None`, which clears) always wins.
+        """
+        if explicitly_set or "timezone" not in stored:
+            return incoming
+        stored_zone = stored.get("timezone")
+        if not stored_zone:
+            return incoming
+        return {**incoming, "timezone": stored_zone}
 
     async def strip_student_fields(self, profile: Profile) -> None:
         """grade is student-only — non-student stages never carry it."""

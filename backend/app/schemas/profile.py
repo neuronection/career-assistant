@@ -39,8 +39,11 @@ class BasicSection(BaseModel):
 
     `timezone` is the IANA zone quiet hours (36), digests/check-ins (29)
     and misfire scheduling resolve against — never a UTC offset string.
-    Contact fields (full_name/email/phone/headline/links) land with;
-    `full_name` mirrors the account's display name.
+    `None` means the user has not chosen a zone: computations fall back to
+    UTC at dispatch time, but the unset value is preserved (never written
+    as `"UTC"` on the user's behalf). Contact fields
+    (full_name/email/phone/headline/links) land with; `full_name` mirrors
+    the account's display name.
     """
 
     birth_year: int | None = Field(default=None, ge=1950, le=max_birth_year())
@@ -60,7 +63,7 @@ class BasicSection(BaseModel):
     onboarding_path: OnboardingPath | None = None
     country: str = Field(default="", max_length=80)
     city: str = Field(default="", max_length=80)
-    timezone: str = Field(default="UTC", max_length=60)
+    timezone: str | None = Field(default=None, max_length=60)
     full_name: str = Field(default="", max_length=160)
     email: str = Field(default="", max_length=200)
     phone: str = Field(default="", max_length=40)
@@ -69,7 +72,9 @@ class BasicSection(BaseModel):
 
     @field_validator("timezone")
     @classmethod
-    def _valid_iana_zone(cls, value: str) -> str:
+    def _valid_iana_zone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         from zoneinfo import ZoneInfo
 
         try:

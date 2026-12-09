@@ -4,6 +4,11 @@
 # classified (the repo runs the gate in transition mode) and are covered
 # by a follow-up sweep. Every table added from here on lands with its row
 # in the same commit.
+# plan 86d.1: auth_sessions carries device facts (ip, user_agent,
+# last_seen_at) with a session lifetime — the kit clears ip/user_agent on
+# revoke and the row is prunable once the family is dead. Transient, never
+# a retained record.
+auth_sessions :: transient
 geo_regions :: record
 geo_region_aliases :: operational
 econ_packs :: record

@@ -4,7 +4,22 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Sessions now show device facts.** The family auth kit is pinned at its session-facts release: the device list carries IP, user agent and last-seen, supports signing out every other device, and refuses to delete the last admin.
+- **A read-only user-profile envelope is available at `GET /api/v1/me/profile`.** It projects the account identity and the user's Default profile (name, headline, timezone, links) onto the family user-profile contract; the rich profile editor and account settings remain the write surfaces.
+- **The notifications inbox has its own page.** The bell now links to `/notifications`, which lists persisted notifications, marks all read, dismisses rows and follows app links; preferences stay at `/settings/notifications`. The account menu uses the inbox route.
+
+### Added
+
+- **Login and registration now use the shared AuthShell.** The sign-in surface carries the Career Assistant mark, interface-language selection, a link back to Neuronection, the app version and a small footer. The sign-in language selector previews the UI; after login the saved account preference, then the admin default, then English wins.
+- **The account menu carries the standard entries.** Profile, Settings, Notifications and About join the language switch, release notes and sign-out.
+
 ### Changed
+
+- **An unset profile timezone now stays unset.** New profiles no longer default to `"UTC"`; the profile editor shows "Not set" and prompts for an IANA zone. Schedules and quiet hours compute in UTC until the user chooses, and a stored `"UTC"` is left untouched because an old default cannot be told apart from a deliberate choice.
+
+- **The account-menu language rows show the English name and a complete accessible name.** The family language label contract now renders the faint secondary line and `English — native` name; the visible label stays flag + native.
 
 - **CV Studio has one truthful content contract.** The preview and every
   export (PDF/DOCX/Markdown/ATS) now share one projection — section order
@@ -30,19 +45,6 @@ All notable changes to **Career Assistant** are documented here.
   `expected_updated_at`; a stale token answers 409 with the current document.
   Preview/status reads no longer stamp variant `last_used_at` — compile and
   export do.
-
-### Added
-
-- **The notifications inbox has its own page.** The bell now links to `/notifications`, which lists persisted notifications, marks all read, dismisses rows and follows app links; preferences stay at `/settings/notifications`. The account menu uses the inbox route.
-
-### Added
-
-- **Login and registration now use the shared AuthShell.** The sign-in surface carries the Career Assistant mark, interface-language selection, a link back to Neuronection, the app version and a small footer. The sign-in language selector previews the UI; after login the saved account preference, then the admin default, then English wins.
-- **The account menu carries the standard entries.** Profile, Settings, Notifications and About join the language switch, release notes and sign-out.
-
-### Changed
-
-- **The account-menu language rows show the English name and a complete accessible name.** The family language label contract now renders the faint secondary line and `English — native` name; the visible label stays flag + native.
 
 ### Added
 

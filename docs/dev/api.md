@@ -80,6 +80,12 @@ only; messages exclude the URI, sync error, policy and version ledger, and
 presets are filtered to `state=active AND enabled`. Follow/hide overlays are
 a later increment; nothing here creates a `job_sources` row.
 
+Account profile (`/api/v1/me/profile`): `GET` returns the read-only family
+user-profile envelope (schema 1) built from the account identity and the user's
+**Default** profile. It is user-scoped, needs no `X-Profile-Id` (an active or
+foreign header is ignored), and never writes; the rich `GET/PUT
+/api/v1/profile` editor remains the write surface.
+
 User preferences (`/api/v1/me`): `GET/PUT/DELETE
 /provider-subscriptions/{provider_id}` (enabled, mode all/selected,
 collections, filters) and `GET/PUT/DELETE /source-prefs/{source_id}` (hidden,

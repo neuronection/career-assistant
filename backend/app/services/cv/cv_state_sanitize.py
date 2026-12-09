@@ -4,7 +4,7 @@ Existing `cv_documents` rows may carry override keys the renderer cannot
 print (`basics.photo`, `languages.code`, …) or a `context` above the model
 caps. `CvDocumentOut` re-validates `context` on every response, so a
 pre-gate >100-pin row would 500 on GET; a full-map autosave would 400 on a
-non-allowlisted override. Revision 0024 normalizes those rows once.
+non-allowlisted override. Revision 0025 normalizes those rows once.
 """
 
 from pydantic import ValidationError as PydanticValidationError
@@ -40,7 +40,7 @@ def normalize_override_patch(source_key: str, patch: dict) -> dict:
     except PydanticValidationError:
         # A pre-gate value can still violate one scalar bound. Keep every
         # field that validates on its own instead of dropping the whole
-        # patch — revision 0024 is irreversible, so a printable sibling
+        # patch — revision 0025 is irreversible, so a printable sibling
         # (e.g. a valid `description` beside an oversized `title`) must
         # survive.
         kept: dict = {}

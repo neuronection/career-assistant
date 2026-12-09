@@ -96,6 +96,27 @@ async def list_profiles(db: AsyncSession, user_id: str | UUID) -> list[Profile]:
     return list(rows.scalars().all())
 
 
+async def get_default_profile(db: AsyncSession, user_id: str | UUID) -> Profile | None:
+    """The user's Default profile row — a read-only lookup (§6).
+
+    Unlike `ensure_default_profile`/`get_or_create_default`, this never
+    writes and never honours a request-bound active profile. The family
+    user-profile envelope is account-scoped and always reflects the
+    Default profile, so a missing row is returned as `None` (the caller
+    falls back in memory) rather than provisioned on a GET.
+    """
+    key = _norm(user_id)
+    if key is None:
+        return None
+    rows = await db.execute(
+        select(Profile)
+        .where(Profile.user_id == key, Profile.is_default.is_(True))
+        .order_by(Profile.created_at, Profile.id)
+        .limit(1)
+    )
+    return rows.scalars().first()
+
+
 async def get_or_create_default(db: AsyncSession, user_id: str | UUID) -> Profile:
     rows = await db.execute(
         select(Profile)
