@@ -6,6 +6,7 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Added
 
+- **Sessions now show device facts.** The family auth kit is pinned at its session-facts release: the device list carries IP, user agent and last-seen, supports signing out every other device, and refuses to delete the last admin.
 - **A read-only user-profile envelope is available at `GET /api/v1/me/profile`.** It projects the account identity and the user's Default profile (name, headline, timezone, links) onto the family user-profile contract; the rich profile editor and account settings remain the write surfaces.
 - **The notifications inbox has its own page.** The bell now links to `/notifications`, which lists persisted notifications, marks all read, dismisses rows and follows app links; preferences stay at `/settings/notifications`. The account menu uses the inbox route.
 
