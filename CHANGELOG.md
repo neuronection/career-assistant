@@ -4,6 +4,8 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
+## [v0.22.0-rc.3] - 2026-12-09
+
 ### Added
 
 - **Sessions now show device facts.** The family auth kit is pinned at its session-facts release: the device list carries IP, user agent and last-seen, supports signing out every other device, and refuses to delete the last admin.
