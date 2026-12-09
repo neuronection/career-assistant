@@ -1,0 +1,185 @@
+"""Career's read-only family user-profile envelope (plan 85, §5.2/§7.3).
+
+`GET /api/v1/me/profile` maps the account identity plus the user's
+**Default** profile onto the vendored `user-profile.schema.json` envelope.
+These tests pin the mapping, the vendored schema, and the deliberate
+header behaviour: no `X-Profile-Id`, a foreign one, and an active profile
+different from Default all return the caller's own Default envelope — a
+future accidental `get_profile_id`/`ensure_default_profile` would fail
+here. There is no PATCH and nothing is written on GET.
+"""
+
+import json
+from datetime import datetime
+from pathlib import Path
+
+import jsonschema
+
+from tests.conftest import (
+    auth_kit,
+    register_user,
+    user_id_from_headers,
+)
+
+REPO = Path(__file__).resolve().parents[2]
+SCHEMA = json.loads((REPO / "contracts" / "user-profile.schema.json").read_text(encoding="utf-8"))
+
+
+def _validate(doc: dict) -> None:
+    jsonschema.Draft202012Validator(SCHEMA).validate(doc)
+
+
+def _strip_profile(headers: dict) -> dict:
+    return {k: v for k, v in headers.items() if k.lower() != "x-profile-id"}
+
+
+async def _set_basics(client, headers: dict, **basics) -> None:
+    response = await client.put("/api/v1/profile", json={"basics": basics}, headers=headers)
+    assert response.status_code == 200, response.text
+
+
+async def _get_envelope(client, headers: dict) -> dict:
+    response = await client.get("/api/v1/me/profile", headers=headers)
+    assert response.status_code == 200, response.text
+    doc = response.json()
+    _validate(doc)
+    return doc
+
+
+async def test_default_profile_maps_to_contract(client, auth_headers):
+    links = [
+        {"kind": "github", "url": "HTTPS://github.com/samrivera", "label": "GitHub"},
+        {"kind": "linkedin", "url": "https://www.linkedin.com/in/samrivera", "label": ""},
+    ]
+    await _set_basics(
+        client,
+        auth_headers,
+        full_name="Sam Rivera",
+        headline="Backend engineer moving into platform work.",
+        timezone="Europe/Athens",
+        links=links,
+    )
+
+    response = await client.get("/api/v1/me/profile", headers=auth_headers)
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == "private, no-store"
+    doc = response.json()
+    _validate(doc)
+
+    profile_id = auth_headers["X-Profile-Id"]
+    assert doc["schemaVersion"] == 1
+    assert doc["userId"] == user_id_from_headers(auth_headers)
+    assert doc["email"] == "student@example.com"
+    assert doc["displayName"] == "Sam Rivera"
+    assert doc["fullName"] == "Sam Rivera"
+    assert doc["avatarUrl"] is None
+    assert doc["bio"] == "Backend engineer moving into platform work."
+    assert doc["timezone"] == "Europe/Athens"
+    assert doc["links"] == links
+    assert doc["details"] == {
+        "schemaVersion": 1,
+        "product": "career",
+        "profileId": profile_id,
+    }
+    # ISO 8601 date-time, timezone-aware (`...Z`/offset).
+    datetime.fromisoformat(doc["updatedAt"].replace("Z", "+00:00"))
+
+    # The rich write surface is untouched by the read-only mapping.
+    rich = await client.get("/api/v1/profile", headers=auth_headers)
+    assert rich.status_code == 200, rich.text
+    assert rich.json()["basics"]["full_name"] == "Sam Rivera"
+    assert rich.json()["basics"]["headline"] == doc["bio"]
+
+
+async def test_header_matrix_always_returns_the_default_profile(client, auth_headers):
+    await _set_basics(
+        client,
+        auth_headers,
+        full_name="Default Name",
+        headline="default bio",
+        timezone="UTC",
+    )
+    default_id = auth_headers["X-Profile-Id"]
+    baseline = await _get_envelope(client, auth_headers)
+
+    # No X-Profile-Id: /me is profile-binding exempt, so this is a 200.
+    no_header = await _get_envelope(client, _strip_profile(auth_headers))
+    assert no_header["details"]["profileId"] == default_id
+    assert no_header["userId"] == baseline["userId"]
+
+    # A foreign header is ignored (exempt path), never a 400/403.
+    foreign = await register_user(client, "foreign-envelope@example.com")
+    foreign_headers = {**auth_headers, "X-Profile-Id": foreign["X-Profile-Id"]}
+    foreign_doc = await _get_envelope(client, foreign_headers)
+    assert foreign_doc["details"]["profileId"] == default_id
+    assert foreign_doc["userId"] == baseline["userId"]
+
+    # An owned non-Default profile bound via the header must not leak in:
+    # the envelope still reads the Default row (not the active profile).
+    created = await client.post("/api/v1/profiles", json={"name": "Active"}, headers=auth_headers)
+    assert created.status_code == 201, created.text
+    active_id = created.json()["id"]
+    active_headers = {**auth_headers, "X-Profile-Id": active_id}
+    await _set_basics(
+        client,
+        active_headers,
+        full_name="Active Name",
+        headline="active bio",
+        timezone="UTC",
+    )
+    active_doc = await _get_envelope(client, active_headers)
+    assert active_doc["details"]["profileId"] == default_id
+    assert active_doc["details"]["profileId"] != active_id
+    assert active_doc["displayName"] == "Default Name"
+    assert active_doc["bio"] == "default bio"
+
+
+async def test_blank_full_name_falls_back_to_email_local_part(client):
+    headers = await register_user(client, "blank.name@example.com", full_name="")
+    doc = await _get_envelope(client, headers)
+    assert doc["fullName"] == ""
+    assert doc["displayName"] == "blank.name"
+    assert doc["displayName"]  # the schema's minLength: 1
+
+
+async def test_missing_default_profile_falls_back_without_writing(client, auth_headers, db):
+    from uuid import UUID
+
+    from sqlalchemy import delete, select
+
+    from app.models.user_model import Profile
+
+    await db.execute(delete(Profile).where(Profile.id == UUID(auth_headers["X-Profile-Id"])))
+    await db.commit()
+
+    doc = await _get_envelope(client, auth_headers)
+    # Data-bug fallback: the account identity in memory, no profile detail.
+    assert doc["displayName"] == "Test Student"
+    assert doc["fullName"] == "Test Student"
+    assert doc["bio"] == ""
+    assert doc["timezone"] is None
+    assert doc["links"] == []
+    assert "profileId" not in doc["details"]
+    # Nothing was provisioned from the read.
+    user_id = UUID(user_id_from_headers(auth_headers))
+    assert (await db.scalar(select(Profile).where(Profile.user_id == user_id))) is None
+
+
+async def test_failed_login_does_not_move_updated_at(client, auth_headers):
+    before = await _get_envelope(client, auth_headers)
+    # Login-failure bookkeeping writes users.updated_at and nothing on the
+    # profile row; the envelope must keep the Default profile timestamp.
+    auth_kit().users.set_login_failures(user_id_from_headers(auth_headers), 1, None)
+    after = await _get_envelope(client, auth_headers)
+    assert after["updatedAt"] == before["updatedAt"]
+    assert after["details"] == before["details"]
+
+
+async def test_no_patch_surface(client, auth_headers):
+    response = await client.patch(
+        "/api/v1/me/profile",
+        json={"displayName": "Nope"},
+        headers=auth_headers,
+    )
+    # Career's envelope is read-only: no PATCH route is registered.
+    assert response.status_code in {404, 405}, response.text

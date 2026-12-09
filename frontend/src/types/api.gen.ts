@@ -9165,6 +9165,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get My Profile
+         * @description Read-only family user-profile envelope for the caller's Default profile.
+         *
+         *     `/me` is profile-binding exempt, so this works without `X-Profile-Id`;
+         *     the endpoint ignores any header (own or foreign) and never borrows
+         *     the active profile. A missing Default row (data bug) falls back to
+         *     the account identity in memory and omits `details.profileId` — this
+         *     GET never writes or provisions. Career's rich `/profile` editor and
+         *     `/settings/account` remain the write surfaces.
+         */
+        get: operations["get_my_profile_api_v1_me_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/profile-proposals": {
         parameters: {
             query?: never;
@@ -24003,6 +24030,68 @@ export interface components {
              * @default false
              */
             worldwide: boolean;
+        };
+        /**
+         * UserProfileEnvelope
+         * @description The family user-profile envelope (`schemaVersion: 1`).
+         *
+         *     `userId`/`email` are account identity; `fullName`/`bio`/`timezone`/
+         *     `links` come from career's Default profile; `details` is career-owned.
+         */
+        UserProfileEnvelope: {
+            /** Avatarurl */
+            avatarUrl?: string | null;
+            /**
+             * Bio
+             * @default
+             */
+            bio: string;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+            /** Displayname */
+            displayName: string;
+            /** Email */
+            email: string;
+            /**
+             * Fullname
+             * @default
+             */
+            fullName: string;
+            /** Links */
+            links?: components["schemas"]["UserProfileLinkOut"][];
+            /**
+             * Schemaversion
+             * @default 1
+             * @constant
+             */
+            schemaVersion: 1;
+            /** Timezone */
+            timezone?: string | null;
+            /** Updatedat */
+            updatedAt: string;
+            /** Userid */
+            userId: string;
+        };
+        /**
+         * UserProfileLinkOut
+         * @description One ordered profile link; bounds mirror the family schema.
+         */
+        UserProfileLinkOut: {
+            /**
+             * Kind
+             * @default other
+             * @enum {string}
+             */
+            kind: "linkedin" | "github" | "portfolio" | "website" | "other";
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /** Url */
+            url: string;
         };
         /** UserProviderDetailOut */
         UserProviderDetailOut: {
@@ -40885,6 +40974,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_my_profile_api_v1_me_profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProfileEnvelope"];
                 };
             };
         };

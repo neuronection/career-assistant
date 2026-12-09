@@ -1,6 +1,8 @@
+import re
+from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +13,7 @@ from app.schemas.background_job import EnqueueResponse
 from app.schemas.bootstrap import BootstrapOut
 from app.schemas.i18n import LocaleIn, MeLocaleStateOut
 from app.schemas.radar import RadarIn, RadarOut
+from app.schemas.user_profile_envelope import UserProfileEnvelope, UserProfileLinkOut
 from app.services.deps import get_current_user, get_profile_id
 from app.services.postings.radar_service import get_radar, upsert_radar
 from app.services.profile.account_service import request_export
@@ -194,6 +197,107 @@ async def _bootstrap_payload(db, profile) -> dict:
             )
         ).payload(),
     }
+
+
+_LINK_KINDS = {"linkedin", "github", "portfolio", "website", "other"}
+# The family schema's timezone pattern: `UTC` or an `Area/City` IANA zone.
+# Career's editor accepts any `ZoneInfo` name, so the read path keeps the
+# envelope schema-valid by dropping a zone the contract cannot express.
+_TIMEZONE_PATTERN = re.compile(r"^(?:UTC|[A-Za-z0-9_+\-]+(?:/[A-Za-z0-9_+\-]+)+)$")
+
+
+def _iso_utc(value: datetime) -> str:
+    """UTC ISO 8601 (`...Z`) — the family envelope's date-time shape."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _envelope_links(raw_links) -> list[UserProfileLinkOut]:
+    """Project career's stored links onto the bounded family shape.
+
+    `BasicSection` already validates http(s) and max 8; this guards the
+    read path against legacy rows so the response is always schema-valid.
+    """
+    links: list[UserProfileLinkOut] = []
+    for raw in raw_links or []:
+        if not isinstance(raw, dict):
+            continue
+        url = str(raw.get("url") or "").strip()
+        if not re.match(r"^https?://", url, re.IGNORECASE):
+            continue
+        kind = raw.get("kind")
+        links.append(
+            UserProfileLinkOut(
+                kind=kind if kind in _LINK_KINDS else "other",
+                url=url[:500],
+                label=str(raw.get("label") or "")[:120],
+            )
+        )
+        if len(links) == 8:
+            break
+    return links
+
+
+def _profile_envelope(user, profile) -> UserProfileEnvelope:
+    """Map the account + Default profile onto the family envelope (§5.2)."""
+    basics = (profile.basics or {}) if profile is not None else {}
+    account_name = (user.full_name or "").strip()
+    profile_name = str(basics.get("full_name") or "").strip()
+    email = user.email or ""
+    local_part = email.split("@", 1)[0].strip() if email else ""
+    # Effective display name: Default basics → users.full_name → email
+    # local-part; always non-empty and truncated to the contract bound.
+    display_name = (profile_name or account_name or local_part or email or "user")[:160]
+    full_name = (profile_name or account_name)[:200]
+    timezone = basics.get("timezone")
+    if isinstance(timezone, str):
+        timezone = timezone.strip()[:64]
+        if not _TIMEZONE_PATTERN.match(timezone):
+            timezone = None
+    else:
+        timezone = None
+    details: dict = {"schemaVersion": 1, "product": "career"}
+    if profile is not None:
+        details["profileId"] = str(profile.id)
+    # Only the Default profile's timestamp is profile-relevant; users
+    # .updated_at moves on login-failure bookkeeping, so it is used only
+    # in the degenerate missing-Default fallback.
+    updated_at = profile.updated_at if profile is not None else user.updated_at
+    return UserProfileEnvelope(
+        user_id=str(user.id),
+        display_name=display_name,
+        full_name=full_name,
+        email=email,
+        avatar_url=None,
+        bio=str(basics.get("headline") or "")[:2000],
+        timezone=timezone,
+        links=_envelope_links(basics.get("links")),
+        details=details,
+        updated_at=_iso_utc(updated_at),
+    )
+
+
+@router.get("/profile", response_model=UserProfileEnvelope)
+async def get_my_profile(
+    response: Response,
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> UserProfileEnvelope:
+    """Read-only family user-profile envelope for the caller's Default profile.
+
+    `/me` is profile-binding exempt, so this works without `X-Profile-Id`;
+    the endpoint ignores any header (own or foreign) and never borrows
+    the active profile. A missing Default row (data bug) falls back to
+    the account identity in memory and omits `details.profileId` — this
+    GET never writes or provisions. Career's rich `/profile` editor and
+    `/settings/account` remain the write surfaces.
+    """
+    from app.services.profile.profiles_service import get_default_profile
+
+    profile = await get_default_profile(db, user.id)
+    response.headers["Cache-Control"] = "private, no-store"
+    return _profile_envelope(user, profile)
 
 
 @router.get("/locale", response_model=MeLocaleStateOut)
