@@ -332,6 +332,18 @@ def test_cv_edit_skills_manager_include_and_order_agree(page) -> None:
 
     analysis = skill_ids["data-analysis"]
     programming = skill_ids["programming"]
+
+    # 280px inspector rail: the label column keeps a floor instead of
+    # shrinking into word fragments ("Organiz ation &").
+    label = page.get_by_test_id(f"skills-label-{programming}")
+    expect(label).to_be_visible(timeout=15_000)
+    label_wrap = page.locator(
+        f'[data-testid="skills-row-{programming}"] .ca-list-label'
+    )
+    label_box = label_wrap.bounding_box()
+    assert label_box is not None
+    assert label_box["width"] >= 90
+
     check = page.get_by_test_id(f"skills-check-{analysis}")
     expect(check).to_be_checked()
     check.uncheck()

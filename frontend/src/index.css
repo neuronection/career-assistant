@@ -24,13 +24,15 @@ body {
 }
 
 .ca-skills-manager .ca-list-row {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 0.25rem;
   padding-block: 0.25rem;
 }
 
 .ca-skills-manager .ca-list-label {
-  min-width: 0;
+  min-width: 6rem;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
 /* CV-intake review pills: extraction-confidence tone. */

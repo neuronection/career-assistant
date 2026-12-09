@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
@@ -95,5 +97,20 @@ describe("SkillsManager — plan 230 U3", () => {
       screen.getByTestId("skills-row-python").querySelector(".ca-list-label")
     ).toBeInTheDocument();
     expect(screen.getByTestId("skills-order-python")).toBeInTheDocument();
+  });
+
+  it("keeps a label floor and wraps the order cluster instead of shrinking", () => {
+    const css = readFileSync(join(__dirname, "..", "index.css"), "utf8");
+    const labelRule = css.match(
+      /\.ca-skills-manager \.ca-list-label\s*\{[^}]*\}/s
+    )?.[0];
+    expect(labelRule).toContain("min-width: 6rem");
+    expect(labelRule).toContain("word-break: normal");
+    expect(labelRule).toContain("overflow-wrap: break-word");
+    const rowRule = css.match(
+      /\.ca-skills-manager \.ca-list-row\s*\{[^}]*\}/s
+    )?.[0];
+    expect(rowRule).toContain("flex-wrap: wrap");
+    expect(rowRule).not.toContain("flex-wrap: nowrap");
   });
 });
