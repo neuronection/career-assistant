@@ -34,7 +34,15 @@ if not os.path.isfile(os.path.join(FRONTEND_DIST, "index.html")):
 ENTRY = os.path.join(ROOT, "backend", "careerassistant", "__main__.py")
 RUNTIME_HOOK = os.path.join(SPEC_DIR, "runtime_hook.py")
 
-hiddenimports = ["aiosqlite"]
+hiddenimports = [
+    "aiosqlite",
+    # Alembic migration modules ship as DATA and are loaded at runtime, so
+    # PyInstaller never walks their imports. An app module imported only by
+    # a migration is therefore invisible to the import graph and must be
+    # named here, or the frozen upgrade dies with ModuleNotFoundError.
+    # Guarded by tests/test_packaging_data.py.
+    "app.services.cv.cv_restore_fold",
+]
 GI_REPOSITORIES = ["GLib", "GObject", "Gio", "Gdk", "Gtk", "Pango", "cairo", "WebKit2"]
 if IS_LINUX:
     hiddenimports += [

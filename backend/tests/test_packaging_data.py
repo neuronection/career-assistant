@@ -9,12 +9,19 @@ does not collect sibling data files, so the spec adds them through
 from __future__ import annotations
 
 import importlib.util
+import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PACKAGING = REPO_ROOT / "packaging"
 BUILTIN = REPO_ROOT / "backend" / "app" / "extensions" / "builtin"
 SPEC = PACKAGING / "career-assistant.spec"
+APP = REPO_ROOT / "backend" / "app"
+MIGRATIONS = REPO_ROOT / "backend" / "alembic" / "versions"
+_MIGRATION_APP_IMPORT = re.compile(
+    r"^\s*(?:from\s+(app(?:\.[A-Za-z0-9_]+)+)\s+import|import\s+(app(?:\.[A-Za-z0-9_]+)+))",
+    re.MULTILINE,
+)
 
 
 def _bundle_data():
@@ -64,3 +71,36 @@ def test_official_index_snapshot_ships_under_the_packaged_data_dir():
     assert not (SEED_DATA / "bundled").exists()
     text = SPEC.read_text(encoding="utf-8")
     assert 'os.path.join(ROOT, "backend", "app", "data"), "app/data"' in text
+
+
+def _migration_only_app_modules() -> dict[str, list[str]]:
+    runtime = "\n".join(
+        path.read_text(encoding="utf-8", errors="ignore") for path in APP.rglob("*.py")
+    )
+    found: dict[str, list[str]] = {}
+    for path in sorted(MIGRATIONS.glob("*.py")):
+        for match in _MIGRATION_APP_IMPORT.finditer(path.read_text(encoding="utf-8")):
+            module = match.group(1) or match.group(2)
+            if module not in runtime:
+                found.setdefault(module, []).append(path.name)
+    return found
+
+
+def test_every_migration_only_app_module_is_a_hidden_import():
+    """Migrations ship as data, so PyInstaller cannot follow their imports.
+
+    A frozen upgrade imports each migration module by path; an app module
+    that only a migration imports never enters the import graph and crashes
+    the bundled `upgrade head` with ModuleNotFoundError. Every such module
+    must be named in the spec's ``hiddenimports``.
+    """
+    spec_text = SPEC.read_text(encoding="utf-8")
+    missing = [
+        f"{module} (imported by {', '.join(files)})"
+        for module, files in _migration_only_app_modules().items()
+        if f'"{module}"' not in spec_text
+    ]
+    assert not missing, (
+        "app modules imported only by an Alembic migration are outside PyInstaller's "
+        f"import graph and must be listed in the spec's hiddenimports: {missing}"
+    )
