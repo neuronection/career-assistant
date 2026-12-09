@@ -298,35 +298,35 @@
         "mobile"
       ],
       "files": {
-        "compact": "cv-builder-edit-narrow-compact--skills.png",
-        "mobile": "cv-builder-edit-narrow-mobile--skills.png"
+        "compact": "cv-builder-edit-narrow-compact--drawer.png",
+        "mobile": "cv-builder-edit-narrow-mobile--drawer.png"
       },
       "frames": [
         {
           "viewport": "compact",
-          "id": "drawer",
-          "file": "cv-builder-edit-narrow-compact--drawer.png",
-          "caption": "The item drawer at a narrow width — the one content editor.",
+          "id": "skills",
+          "file": "cv-builder-edit-narrow-compact--skills.png",
+          "caption": "The Sections outline at a narrow width — Add section and the suggested profile sections.",
           "holdMs": 2500
         },
         {
           "viewport": "compact",
-          "id": "skills",
-          "file": "cv-builder-edit-narrow-compact--skills.png",
-          "caption": "The Skills manager in the inspector pane."
-        },
-        {
-          "viewport": "mobile",
           "id": "drawer",
-          "file": "cv-builder-edit-narrow-mobile--drawer.png",
-          "caption": "The item drawer at a narrow width — the one content editor.",
-          "holdMs": 2500
+          "file": "cv-builder-edit-narrow-compact--drawer.png",
+          "caption": "The item drawer at a narrow width — the one content editor, full screen on a phone."
         },
         {
           "viewport": "mobile",
           "id": "skills",
           "file": "cv-builder-edit-narrow-mobile--skills.png",
-          "caption": "The Skills manager in the inspector pane."
+          "caption": "The Sections outline at a narrow width — Add section and the suggested profile sections.",
+          "holdMs": 2500
+        },
+        {
+          "viewport": "mobile",
+          "id": "drawer",
+          "file": "cv-builder-edit-narrow-mobile--drawer.png",
+          "caption": "The item drawer at a narrow width — the one content editor, full screen on a phone."
         }
       ]
     },

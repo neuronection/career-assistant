@@ -142,19 +142,19 @@ _2 frames in order._
 
 _CV editing at 640×480 and on a phone — the same drawer and Skills manager in the inspector pane._
 
-![cv-builder-edit-narrow — CV editing at 640×480 and on a phone — the same drawer and Skills manager in the inspector pane.](images/cv-builder-edit-narrow-compact--skills.png)
+![cv-builder-edit-narrow — CV editing at 640×480 and on a phone — the same drawer and Skills manager in the inspector pane.](images/cv-builder-edit-narrow-compact--drawer.png)
 
 #### Storyboard
 
 _2 frames in order._
 
-**The item drawer at a narrow width — the one content editor.**
+**The Sections outline at a narrow width — Add section and the suggested profile sections.**
 
-![cv-builder-edit-narrow — The item drawer at a narrow width — the one content editor.](images/cv-builder-edit-narrow-compact--drawer.png)
+![cv-builder-edit-narrow — The Sections outline at a narrow width — Add section and the suggested profile sections.](images/cv-builder-edit-narrow-compact--skills.png)
 
-**The Skills manager in the inspector pane.**
+**The item drawer at a narrow width — the one content editor, full screen on a phone.**
 
-![cv-builder-edit-narrow — The Skills manager in the inspector pane.](images/cv-builder-edit-narrow-compact--skills.png)
+![cv-builder-edit-narrow — The item drawer at a narrow width — the one content editor, full screen on a phone.](images/cv-builder-edit-narrow-compact--drawer.png)
 
 ## Your profile
 

@@ -273,24 +273,23 @@ export const scenes = [
     path: "/cv/{cvId}",
     beats: [
       {
-        id: "drawer",
-        caption: "The item drawer at a narrow width — the one content editor.",
-        waitForSelector: "[data-testid='item-drawer']",
+        id: "skills",
+        caption: "The Sections outline at a narrow width — Add section and the suggested profile sections.",
         actions: [
+          { action: "waitFor", selector: "[data-testid='pane-switcher']", timeout: 20000 },
           { action: "click", selector: "[data-testid='pane-inspector']" },
-          { action: "click", selector: "[data-testid^='section-item-'][data-testid*='-edit-']" },
-          { action: "waitFor", selector: "[data-testid='item-drawer-input-title']", timeout: 20000 },
+          { action: "waitFor", selector: "[data-testid='skills-manager']", timeout: 20000 },
           { action: "wait", ms: 800 },
         ],
         holdMs: 2500,
       },
       {
-        id: "skills",
-        caption: "The Skills manager in the inspector pane.",
+        id: "drawer",
+        caption: "The item drawer at a narrow width — the one content editor, full screen on a phone.",
+        waitForSelector: "[data-testid='item-drawer']",
         actions: [
-          { action: "click", selector: "[data-testid='item-drawer-cancel']" },
-          { action: "wait", ms: 400 },
-          { action: "click", selector: "[data-testid^='skills-handle-']" },
+          { action: "click", selector: "[data-testid^='section-item-'][data-testid*='-edit-']" },
+          { action: "waitFor", selector: "[data-testid='item-drawer-input-title']", timeout: 20000 },
           { action: "wait", ms: 800 },
         ],
       },
