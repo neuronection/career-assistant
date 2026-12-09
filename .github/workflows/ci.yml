@@ -746,6 +746,8 @@ jobs:
       CAREER_SCHEDULER_ENABLED: "false"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 26
@@ -761,16 +763,44 @@ jobs:
       - name: Install frontend deps
         working-directory: frontend
         run: npm ci
+      - name: Select e2e specs (PR only)
+        if: github.event_name == 'pull_request'
+        run: |
+          specs="$(python3 scripts/e2e_select.py --base "origin/${{ github.base_ref }}")"
+          echo "E2E_SPECS=$specs" >> "$GITHUB_ENV"
+          echo "e2e selection: $specs" >> "$GITHUB_STEP_SUMMARY"
       - name: Run E2E smoke
-        run: bash scripts/run-e2e.sh
+        run: |
+          if [[ "${{ github.event_name }}" != "pull_request" && -n "${E2E_SPECS:-}" ]]; then
+            echo "E2E_SPECS is PR-only; refusing a non-PR subset" >&2
+            exit 1
+          fi
+          bash scripts/run-e2e.sh
+      - name: Flake report
+        if: always()
+        run: |
+          if [[ -f test-results/e2e.xml ]]; then
+            python3 scripts/flake-report.py --junit test-results/e2e.xml \
+              --out test-results/flake-report.md
+          fi
       - name: Upload failure artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: e2e-artifacts
+          name: e2e-failure
           path: |
             /tmp/career-e2e-server.log
-            test-results/
+            test-results/*.xml
+            test-results/*.png
+          if-no-files-found: ignore
+      - name: Upload flake report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-report
+          path: |
+            test-results/flake-report.md
+            /tmp/career-e2e-server.log
           if-no-files-found: ignore
 
   docs-sync:
