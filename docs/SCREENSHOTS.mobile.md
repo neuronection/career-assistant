@@ -44,11 +44,15 @@ _CV editing at 640×480 and on a phone — the same drawer and Skills manager in
 
 #### Storyboard
 
-_2 frames in order._
+_3 frames in order._
 
 **The Sections outline at a narrow width — Add section and the suggested profile sections.**
 
 ![cv-builder-edit-narrow — The Sections outline at a narrow width — Add section and the suggested profile sections.](images/cv-builder-edit-narrow-mobile--skills.png)
+
+**Section item rows — edit, order and remove wrap under the label instead of clipping at phone width.**
+
+![cv-builder-edit-narrow — Section item rows — edit, order and remove wrap under the label instead of clipping at phone width.](images/cv-builder-edit-narrow-mobile--items.png)
 
 **The item drawer at a narrow width — the one content editor, full screen on a phone.**
 

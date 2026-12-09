@@ -311,6 +311,12 @@
         },
         {
           "viewport": "compact",
+          "id": "items",
+          "file": "cv-builder-edit-narrow-compact--items.png",
+          "caption": "Section item rows — edit, order and remove wrap under the label instead of clipping at phone width."
+        },
+        {
+          "viewport": "compact",
           "id": "drawer",
           "file": "cv-builder-edit-narrow-compact--drawer.png",
           "caption": "The item drawer at a narrow width — the one content editor, full screen on a phone."
@@ -321,6 +327,12 @@
           "file": "cv-builder-edit-narrow-mobile--skills.png",
           "caption": "The Sections outline at a narrow width — Add section and the suggested profile sections.",
           "holdMs": 2500
+        },
+        {
+          "viewport": "mobile",
+          "id": "items",
+          "file": "cv-builder-edit-narrow-mobile--items.png",
+          "caption": "Section item rows — edit, order and remove wrap under the label instead of clipping at phone width."
         },
         {
           "viewport": "mobile",

@@ -284,6 +284,14 @@ export const scenes = [
         holdMs: 2500,
       },
       {
+        id: "items",
+        caption: "Section item rows — edit, order and remove wrap under the label instead of clipping at phone width.",
+        actions: [
+          { action: "click", selector: "[data-testid^='section-item-'][data-testid*='-label-']" },
+          { action: "wait", ms: 600 },
+        ],
+      },
+      {
         id: "drawer",
         caption: "The item drawer at a narrow width — the one content editor, full screen on a phone.",
         waitForSelector: "[data-testid='item-drawer']",
