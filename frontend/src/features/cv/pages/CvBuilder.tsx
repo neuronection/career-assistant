@@ -11,6 +11,7 @@ import {
   compileCv,
   createCoverLetter,
   createSynthItem,
+  detachSynthPin,
   draftCoverLetter,
   duplicateCv,
   exportCv,
@@ -31,10 +32,11 @@ import {
   previewCv,
   refreshSynthSourceState,
   restoreVersion,
-  setContext,
+  setContextItem,
   setSynthPin,
 } from "@/api/cv";
 import { useToastStore } from "@/stores/toastStore";
+import { formatAbsolute } from "@/lib/time";
 import { fetchTemplates } from "@/api/cvTemplates";
 import { fetchPostings } from "@/api/postings";
 import { fetchPhotoGallery, uploadGalleryPhoto, type GalleryPhoto } from "@/api/mePhoto";
@@ -45,6 +47,7 @@ import { RunsPanelModal } from "@/features/cv/components/cv/RunsPanel";
 import { AiToolbarCluster } from "@/features/cv/components/cv/AiToolbarCluster";
 import { CritiqueCard } from "@/features/cv/components/cv/CritiqueCard";
 import { openCvChat } from "@/features/chat/components/chat/cvChatLink";
+import { contextSourceLink } from "@/lib/entityLinks";
 import { useCvBuilderLink } from "@/stores/cvBuilderLinkStore";
 import type { CvAssistantCritique, CvAssistantState } from "@/types/cvAssistant";
 import { BLOCK_TYPES } from "@/features/cv/components/cv/blockTypes";
@@ -53,6 +56,8 @@ import { EntityEditorModal } from "@/features/profile/components/profile/EntityE
 import { ItemBulletsEditorModal } from "@/features/cv/components/cv/ItemBulletsEditorModal";
 import { VariantEditor, type VariantEditorBody } from "@/features/cv/components/cv/VariantEditor";
 import { InspectorPanel, type InspectorTab } from "@/features/cv/components/cv/InspectorPanel";
+import { ItemDrawer } from "@/features/cv/components/cv/ItemDrawer";
+import { isDrawerSource } from "@/features/cv/components/cv/itemFields";
 import { PreviewCanvas } from "@/features/cv/components/cv/PreviewCanvas";
 import { TemplateGallery } from "@/features/cv/components/cv/TemplateGallery";
 import { CommandPalette, type CommandItem } from "@/features/cv/components/cv/CommandPalette";
@@ -66,6 +71,7 @@ import type {
   CoverLetterBriefOut,
   CoverLetterSuggestionOut,
   CvBlock,
+  CvContextSelection,
   CvContextSourceOut,
   CvDocumentOut,
   CvLintReport,
@@ -85,6 +91,46 @@ function toBackendLength(length?: string): "short" | "medium" | "long" {
   if (length === "concise") return "short";
   if (length === "detailed") return "long";
   return "medium";
+}
+
+interface BuilderSnapshot {
+  blocks: CvBlock[];
+  overrides: Record<string, CvOverridePatch>;
+  context?: Partial<CvContextSelection>;
+}
+
+type PendingSave =
+  | { kind: "working"; snapshot: BuilderSnapshot }
+  | {
+      kind: "override";
+      sourceKey: string;
+      itemId: string;
+      patch: CvOverridePatch;
+      detach: boolean;
+    }
+  | {
+      kind: "reset";
+      sourceKey: string;
+      itemId: string;
+      field: string;
+    };
+
+interface NoticeState {
+  message: string;
+  undo?: () => void;
+}
+
+function conflictDocFrom(error: unknown): CvDocumentOut | null {
+  const response = (
+    error as { response?: { status?: number; data?: { detail?: unknown } } }
+  )?.response;
+  if (!response || response.status !== 409) return null;
+  const detail = response.data?.detail;
+  if (!detail || typeof detail !== "object") return null;
+  const current = (detail as { current?: unknown }).current;
+  return current && typeof current === "object"
+    ? (current as CvDocumentOut)
+    : null;
 }
 
 export function CvBuilder() {
@@ -152,10 +198,17 @@ export function CvBuilder() {
   const [previewLoading, setPreviewLoading] = useState(true);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [history, setHistory] = useState<{
-    past: { blocks: CvBlock[]; overrides: Record<string, CvOverridePatch> }[];
-    future: { blocks: CvBlock[]; overrides: Record<string, CvOverridePatch> }[];
+    past: BuilderSnapshot[];
+    future: BuilderSnapshot[];
   }>({ past: [], future: [] });
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<NoticeState | null>(null);
+  const [itemDrawer, setItemDrawer] = useState<{
+    open: boolean;
+    sourceKey: string;
+    itemId: string;
+  }>({ open: false, sourceKey: "", itemId: "" });
+  const [conflict, setConflict] = useState<CvDocumentOut | null>(null);
+  const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
   const [critique, setCritique] = useState<CvAssistantCritique | null>(null);
   const [critiqueDismissed, setCritiqueDismissed] = useState(false);
   const [snapshotRows, setSnapshotRows] = useState<Record<string, unknown>>({});
@@ -192,10 +245,24 @@ export function CvBuilder() {
   const isLetter = cv?.kind === "cover_letter";
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragIndex = useRef<number | null>(null);
+  const cvRef = useRef<CvDocumentOut | null>(null);
+  const blocksRef = useRef<CvBlock[]>([]);
+  const overridesRef = useRef<Record<string, CvOverridePatch>>({});
+  const lastHistoryKey = useRef<{ key: string; at: number } | null>(null);
   const undoRef = useRef<() => void>(() => {});
   const redoRef = useRef<() => void>(() => {});
   undoRef.current = undo;
   redoRef.current = redo;
+
+  useEffect(() => {
+    cvRef.current = cv;
+  }, [cv]);
+  useEffect(() => {
+    blocksRef.current = blocks;
+  }, [blocks]);
+  useEffect(() => {
+    overridesRef.current = overrides;
+  }, [overrides]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -239,6 +306,7 @@ export function CvBuilder() {
     ) as
       | {
           title?: string;
+          org?: string;
           org_name?: string;
           description?: string;
           achievements?: CvSynthBullet[];
@@ -250,14 +318,20 @@ export function CvBuilder() {
       synthItems.find(
         (item) => item.id === pinnedId && item.payload.achievements,
       ) ?? null;
+    const patch = overrides[key];
+    const overrideBullets = Array.isArray(patch?.achievements)
+      ? (patch?.achievements as CvSynthBullet[])
+      : null;
     return {
-      head: { title: row?.title ?? "", org: row?.org_name ?? "" },
-      base: row?.achievements ?? [],
-      override: variant ? (variant.payload.achievements ?? []) : null,
+      head: { title: row?.title ?? "", org: row?.org ?? row?.org_name ?? "" },
+      base: variant
+        ? variant.payload.achievements ?? []
+        : row?.achievements ?? [],
+      override: overrideBullets,
       variantId: variant?.id ?? null,
       text: String(row?.description ?? ""),
     };
-  }, [bulletsEditor, snapshotRows, synthPins, synthItems]);
+  }, [bulletsEditor, snapshotRows, synthPins, synthItems, overrides]);
 
   const closeBulletsEditor = useCallback(() => {
     setBulletsEditor({ open: false, sourceKey: "", itemId: "" });
@@ -297,7 +371,10 @@ export function CvBuilder() {
     const seq = ++docSeq.current;
     try {
       const document = await fetchCv(id);
-      if (seq === docSeq.current) setCv(document);
+      if (seq === docSeq.current) {
+        cvRef.current = document;
+        setCv(document);
+      }
     } catch {
       // best-effort: the writer paths surface their own errors
     }
@@ -364,12 +441,19 @@ export function CvBuilder() {
       setDesignSaved(out.state.design ?? designState);
       setHtml(out.state.html);
       setMetrics(out.state.metrics as CvRenderMetrics);
-      setBlocks(out.state.blocks ?? []);
-      if (out.state.document.template_id) {
-        setCv((prev) =>
-          prev ? ({ ...prev, template_id: out.state.document.template_id } as CvDocumentOut) : prev
-        );
+      const nextBlocks = out.state.blocks ?? [];
+      setBlocks(nextBlocks);
+      blocksRef.current = nextBlocks;
+      if (out.state.document?.id) {
+        setCv((prev) => {
+          const next = prev
+            ? ({ ...prev, ...out.state.document } as CvDocumentOut)
+            : prev;
+          if (next) cvRef.current = next;
+          return next;
+        });
       }
+      void refreshDocument();
       void refreshMeta();
     } catch (err) {
       setError(apiDetail(err));
@@ -387,7 +471,16 @@ export function CvBuilder() {
       const out = await applyCvOps(id, [{ op: "set_doc_options", ...patch }]);
       setHtml(out.state.html);
       setMetrics(out.state.metrics as CvRenderMetrics);
-      setCv((prev) => (prev ? ({ ...prev, ...patch } as CvDocumentOut) : prev));
+      if (out.state.document?.id) {
+        setCv((prev) => {
+          const next = prev
+            ? ({ ...prev, ...out.state.document } as CvDocumentOut)
+            : prev;
+          if (next) cvRef.current = next;
+          return next;
+        });
+      }
+      void refreshDocument();
     } catch (err) {
       setError(apiDetail(err));
     }
@@ -398,7 +491,19 @@ export function CvBuilder() {
       const out = await applyCvOps(id, [{ op: "update_design", design: fixes }]);
       setHtml(out.state.html);
       setMetrics(out.state.metrics as CvRenderMetrics);
-      setBlocks(out.state.blocks ?? []);
+      const nextBlocks = out.state.blocks ?? [];
+      setBlocks(nextBlocks);
+      blocksRef.current = nextBlocks;
+      if (out.state.document?.id) {
+        setCv((prev) => {
+          const next = prev
+            ? ({ ...prev, ...out.state.document } as CvDocumentOut)
+            : prev;
+          if (next) cvRef.current = next;
+          return next;
+        });
+      }
+      void refreshDocument();
       setCritique(null);
       void refreshMeta();
     } catch (err) {
@@ -457,68 +562,231 @@ export function CvBuilder() {
     };
   }, [id, refreshPreview, refreshMeta]);
 
+  const snapshotOf = useCallback(
+    (): BuilderSnapshot => ({
+      blocks: blocksRef.current,
+      overrides: overridesRef.current,
+      context: cvRef.current?.context,
+    }),
+    []
+  );
+
+  const pushHistory = useCallback((historyKey?: string) => {
+    const now = Date.now();
+    if (
+      historyKey &&
+      lastHistoryKey.current?.key === historyKey &&
+      now - lastHistoryKey.current.at < 1500
+    ) {
+      lastHistoryKey.current = { key: historyKey, at: now };
+      return;
+    }
+    lastHistoryKey.current = historyKey ? { key: historyKey, at: now } : null;
+    const snapshot = {
+      blocks: blocksRef.current,
+      overrides: overridesRef.current,
+      context: cvRef.current?.context,
+    };
+    setHistory((h) => ({
+      past: [...h.past.slice(-19), snapshot],
+      future: [],
+    }));
+  }, []);
+
+  const sendWorking = useCallback(
+    async (snapshot: BuilderSnapshot) => {
+      const expected = cvRef.current?.updated_at;
+      const updated = await patchCv(id, {
+        working_content: {
+          blocks: snapshot.blocks,
+          overrides: snapshot.overrides,
+        },
+        ...(expected ? { expected_updated_at: expected } : {}),
+      });
+      if (updated?.id) {
+        cvRef.current = updated;
+        setCv(updated);
+      }
+      return updated;
+    },
+    [id]
+  );
+
+  const handleSaveFailure = useCallback((err: unknown, pending: PendingSave) => {
+    const current = conflictDocFrom(err);
+    setSaveState("error");
+    setPendingSave(pending);
+    if (current) {
+      // Keep the local edits; the banner lets the user reload deliberately.
+      setConflict(current);
+      return;
+    }
+    setError(apiDetail(err));
+  }, []);
+
+  const replayContext = useCallback(
+    async (target?: Partial<CvContextSelection>) => {
+      if (!target) return;
+      const current = cvRef.current?.context ?? {};
+      const currentMode = current.mode ?? "all";
+      const targetMode = target.mode ?? "custom";
+      if (currentMode !== targetMode) return;
+      const keyOf = (ref: { source_key: string; item_id: string }) =>
+        `${ref.source_key}:${ref.item_id}`;
+      const currentInclude = new Set((current.include ?? []).map(keyOf));
+      const currentExclude = new Set((current.exclude ?? []).map(keyOf));
+      const targetInclude = new Set((target.include ?? []).map(keyOf));
+      const targetExclude = new Set((target.exclude ?? []).map(keyOf));
+      const includedIn = (
+        mode: string,
+        include: Set<string>,
+        exclude: Set<string>,
+        key: string
+      ) =>
+        mode === "all"
+          ? !exclude.has(key)
+          : mode === "none"
+            ? include.has(key)
+            : include.has(key) && !exclude.has(key);
+      const keys = new Set([
+        ...currentInclude,
+        ...currentExclude,
+        ...targetInclude,
+        ...targetExclude,
+      ]);
+      try {
+        for (const key of keys) {
+          const separator = key.indexOf(":");
+          const sourceKey = key.slice(0, separator);
+          const itemId = key.slice(separator + 1);
+          const was = includedIn(
+            currentMode,
+            currentInclude,
+            currentExclude,
+            key
+          );
+          const should = includedIn(
+            targetMode,
+            targetInclude,
+            targetExclude,
+            key
+          );
+          if (was !== should) {
+            const updated = await setContextItem(id, sourceKey, itemId, should);
+            if (updated?.id) {
+              cvRef.current = updated;
+              setCv(updated);
+            }
+          }
+        }
+        const currentPins = current.synth_pins ?? {};
+        const targetPins = target.synth_pins ?? {};
+        for (const key of new Set([
+          ...Object.keys(currentPins),
+          ...Object.keys(targetPins),
+        ])) {
+          if (currentPins[key] === targetPins[key]) continue;
+          const separator = key.indexOf(":");
+          const sourceKey = key.slice(0, separator);
+          const itemId = key.slice(separator + 1);
+          const updated = await setSynthPin(
+            id,
+            sourceKey,
+            itemId,
+            targetPins[key] ?? null
+          );
+          if (updated?.id) {
+            cvRef.current = updated;
+            setCv(updated);
+          }
+        }
+        await refreshPreview();
+      } catch (err) {
+        setError(apiDetail(err));
+        void refreshDocument();
+      }
+    },
+    [id, refreshPreview, refreshDocument]
+  );
+
   const persistWorking = useCallback(
-    (next: { blocks: CvBlock[]; overrides: Record<string, CvOverridePatch> }, immediate = false) => {
-      setHistory((h) => ({
-        past: [...h.past.slice(-19), { blocks, overrides }],
-        future: [],
-      }));
+    (next: BuilderSnapshot, immediate = false, historyKey?: string) => {
+      pushHistory(historyKey);
       setBlocks(next.blocks);
       setOverrides(next.overrides);
+      blocksRef.current = next.blocks;
+      overridesRef.current = next.overrides;
       if (saveTimer.current) clearTimeout(saveTimer.current);
+      saveTimer.current = null;
       const run = async () => {
+        setSaveState("saving");
         try {
-          setSaveState("saving");
-          await patchCv(id, { working_content: { blocks: next.blocks, overrides: next.overrides } });
+          await sendWorking(next);
           await refreshPreview();
           setSaveState("saved");
+          setPendingSave(null);
         } catch (err) {
-          setSaveState("error");
-          setError(apiDetail(err));
+          handleSaveFailure(err, { kind: "working", snapshot: next });
         }
       };
       if (immediate) void run();
       else saveTimer.current = setTimeout(run, 500);
     },
-    [id, refreshPreview, blocks, overrides]
+    [handleSaveFailure, pushHistory, refreshPreview, sendWorking]
   );
 
   const commitWorking = useCallback(
-    async (snapshot: { blocks: CvBlock[]; overrides: Record<string, CvOverridePatch> }) => {
+    async (snapshot: BuilderSnapshot) => {
+      if (saveTimer.current) {
+        clearTimeout(saveTimer.current);
+        saveTimer.current = null;
+      }
       setBlocks(snapshot.blocks);
       setOverrides(snapshot.overrides);
+      blocksRef.current = snapshot.blocks;
+      overridesRef.current = snapshot.overrides;
       try {
         setSaveState("saving");
-        await patchCv(id, { working_content: snapshot });
+        await sendWorking(snapshot);
         await refreshPreview();
         setSaveState("saved");
+        setPendingSave(null);
       } catch (err) {
-        setSaveState("error");
-        setError(apiDetail(err));
+        handleSaveFailure(err, { kind: "working", snapshot });
       }
     },
-    [id, refreshPreview]
+    [handleSaveFailure, refreshPreview, sendWorking]
   );
 
   function undo() {
     const previous = history.past[history.past.length - 1];
     if (!previous) return;
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
     setHistory((h) => ({
       past: h.past.slice(0, -1),
-      future: [...h.future, { blocks, overrides }],
+      future: [...h.future, snapshotOf()],
     }));
     setNotice(null);
-    void commitWorking(previous);
+    void (async () => {
+      await replayContext(previous.context);
+      await commitWorking(previous);
+    })();
   }
 
   function redo() {
     const next = history.future[history.future.length - 1];
     if (!next) return;
     setHistory((h) => ({
-      past: [...h.past, { blocks, overrides }],
+      past: [...h.past, snapshotOf()],
       future: h.future.slice(0, -1),
     }));
-    void commitWorking(next);
+    void (async () => {
+      await replayContext(next.context);
+      await commitWorking(next);
+    })();
   }
 
   useEffect(() => {
@@ -527,28 +795,27 @@ export function CvBuilder() {
     };
   }, []);
 
-  const commitContext = useCallback(
-    async (next: Set<string>) => {
-      const include = [...next].map((value) => {
-        const [source, item] = value.split(":");
-        return { source_key: source, item_id: item };
-      });
+  const commitContextItem = useCallback(
+    async (
+      sourceKey: string,
+      itemId: string,
+      included: boolean,
+      refresh = true
+    ) => {
       try {
         const seq = ++docSeq.current;
-        const updated = await setContext(id, {
-          mode: "custom",
-          include,
-          exclude: [],
-          synth_pins: synthPins,
-        });
-        if (seq === docSeq.current) setCv(updated);
-        await refreshPreview();
+        const updated = await setContextItem(id, sourceKey, itemId, included);
+        if (seq === docSeq.current) {
+          cvRef.current = updated;
+          setCv(updated);
+        }
+        if (refresh) await refreshPreview();
       } catch (err) {
         setError(apiDetail(err));
         void refreshDocument();
       }
     },
-    [id, synthPins, refreshPreview, refreshDocument]
+    [id, refreshPreview, refreshDocument]
   );
 
   const activateVariant = useCallback(
@@ -556,7 +823,7 @@ export function CvBuilder() {
       try {
         await patchSynthItem(variant.id, { status: "active" });
         setAllVariants(await fetchSynthItems());
-        setNotice(t("cvSynth.activated"));
+        setNotice({ message: t("cvSynth.activated") });
         await refreshPreview();
       } catch (err) {
         setError(apiDetail(err));
@@ -588,7 +855,7 @@ export function CvBuilder() {
         setVariantEditor({ open: false, initial: null, sourceKey: "" });
         await refreshDocument();
         await refreshPreview();
-        setNotice(t("cvSynth.deleted", { defaultValue: "Variant deleted" }));
+        setNotice({ message: t("cvSynth.deleted", { defaultValue: "Variant deleted" }) });
       } catch (err) {
         setError(apiDetail(err));
       }
@@ -637,59 +904,6 @@ export function CvBuilder() {
   // Plan-106 rework (two-layer model): the bullets editor writes a
   // bullets VARIANT (scope "bullets"), not a CV-local override — the
   // profile stays the base, the pinned variant owns the shown list.
-  const saveBulletsVariant = useCallback(
-    async (key: string, variantId: string | null, entries: CvSynthBullet[]) => {
-      const split = key.indexOf(":");
-      const sourceKey = key.slice(0, split);
-      const itemId = key.slice(split + 1);
-      try {
-        if (variantId) {
-          // Plan-110 composition: the pinned row keeps its other fields;
-          // achievements are a field patch, never a whole-payload clobber.
-          const existing = synthItems.find((v) => v.id === variantId);
-          const mergedPayload: Record<string, unknown> = {
-            ...(existing?.payload ?? {}),
-            achievements: entries,
-          };
-          if (entries.some((entry) => (entry.text ?? "").trim() !== "")) {
-            // The user wrote bullets — the omission deal is superseded.
-            delete mergedPayload.omit_bullets;
-          } else {
-            mergedPayload.omit_bullets = true;
-          }
-          const row = await patchSynthItem(variantId, {
-            payload: mergedPayload,
-          });
-          absorbSynthRow(row);
-          await refreshPreview();
-        } else {
-          const created = await createSynthItem({
-            refs: [{ source_key: sourceKey, item_id: itemId }],
-            scope: "bullets",
-            payload: { achievements: entries },
-            voice: { language: cv?.language ?? "en" },
-          });
-          absorbSynthRow(created);
-          const seq = ++docSeq.current;
-          const updated = await setSynthPin(id, sourceKey, itemId, created.id);
-          if (seq === docSeq.current) setCv(updated);
-        }
-        setNotice(t("cvSynth.saved"));
-      } catch (err) {
-        setError(apiDetail(err));
-        void refreshDocument();
-      }
-    },
-    [
-      absorbSynthRow,
-      id,
-      cv?.language,
-      refreshPreview,
-      refreshDocument,
-      t,
-    ]
-  );
-
   const saveVariant = useCallback(
     async (body: VariantEditorBody) => {
       try {
@@ -711,7 +925,7 @@ export function CvBuilder() {
           absorbSynthRow(created);
         }
         setVariantEditor({ open: false, initial: null, sourceKey: "" });
-        setNotice(t("cvSynth.saved"));
+        setNotice({ message: t("cvSynth.saved") });
         setAllVariants(await fetchSynthItems());
         await refreshPreview();
       } catch (err) {
@@ -757,7 +971,7 @@ export function CvBuilder() {
           if (seq === docSeq.current) setCv(updated);
         }
         setVariantEditor({ open: false, initial: null, sourceKey: "" });
-        setNotice(t("cvSynth.activated"));
+        setNotice({ message: t("cvSynth.activated") });
         setAllVariants(await fetchSynthItems());
         await refreshPreview();
       } catch (err) {
@@ -802,22 +1016,39 @@ export function CvBuilder() {
     if (!saveTimer.current) return;
     clearTimeout(saveTimer.current);
     saveTimer.current = null;
+    const snapshot: BuilderSnapshot = {
+      blocks: blocksRef.current,
+      overrides: overridesRef.current,
+    };
     try {
       setSaveState("saving");
-      await patchCv(id, { working_content: { blocks, overrides } });
+      await sendWorking(snapshot);
       setSaveState("saved");
+      setPendingSave(null);
     } catch (err) {
-      setSaveState("error");
-      setError(apiDetail(err));
+      handleSaveFailure(err, { kind: "working", snapshot });
     }
-  }, [id, blocks, overrides]);
+  }, [handleSaveFailure, sendWorking]);
 
   const applyAssistantState = useCallback(
     (state: CvAssistantState) => {
       docSeq.current += 1;
-      setCv((prev) => (prev ? ({ ...prev, ...state.document } as CvDocumentOut) : prev));
-      setBlocks(state.blocks ?? []);
-      setOverrides(state.overrides ?? {});
+      if (state.document?.id) {
+        setCv((prev) => {
+          const next = prev
+            ? ({ ...prev, ...state.document } as CvDocumentOut)
+            : prev;
+          if (next) cvRef.current = next;
+          return next;
+        });
+      }
+      void refreshDocument();
+      const nextBlocks = state.blocks ?? [];
+      const nextOverrides = state.overrides ?? {};
+      blocksRef.current = nextBlocks;
+      overridesRef.current = nextOverrides;
+      setBlocks(nextBlocks);
+      setOverrides(nextOverrides);
       setHtml(state.html);
       setMetrics(state.metrics);
       setCritique(state.critique ?? null);
@@ -886,24 +1117,63 @@ export function CvBuilder() {
     return () => useCvBuilderLink.getState().registerFlush(null);
   }, [flushPendingSave]);
 
+  function applyIncluded(sourceKey: string, itemId: string, included: boolean) {
+    const key = refKey(sourceKey, itemId);
+    setSelected((previous) => {
+      const next = new Set(previous);
+      if (included) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }
+
+  function setItemIncluded(
+    sourceKey: string,
+    itemId: string,
+    included: boolean,
+    notifyRemoval = true
+  ) {
+    pushHistory();
+    applyIncluded(sourceKey, itemId, included);
+    void (async () => {
+      await commitContextItem(sourceKey, itemId, included);
+      if (notifyRemoval && !included) {
+        const name =
+          (sources.find((source) => source.key === sourceKey)?.items ?? []).find(
+            (item) => item.item_id === itemId
+          )?.label ?? itemId;
+        setNotice({
+          message: t("cvBuilder.sections.removed", { name }),
+          undo: () => setItemIncluded(sourceKey, itemId, true, false),
+        });
+      }
+    })();
+  }
+
   function toggleItem(sourceKey: string, itemId: string) {
     const key = refKey(sourceKey, itemId);
-    const next = new Set(selected);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    setSelected(next);
-    void commitContext(next);
+    setItemIncluded(sourceKey, itemId, !selected.has(key));
   }
 
   function toggleGroup(source: CvContextSourceOut, includeAll: boolean) {
-    const next = new Set(selected);
-    for (const item of source.items ?? []) {
-      const key = refKey(source.key, item.item_id);
-      if (includeAll) next.add(key);
-      else next.delete(key);
-    }
-    setSelected(next);
-    void commitContext(next);
+    const items = source.items ?? [];
+    if (items.length === 0) return;
+    pushHistory();
+    setSelected((previous) => {
+      const next = new Set(previous);
+      for (const item of items) {
+        const key = refKey(source.key, item.item_id);
+        if (includeAll) next.add(key);
+        else next.delete(key);
+      }
+      return next;
+    });
+    void (async () => {
+      for (const item of items) {
+        await commitContextItem(source.key, item.item_id, includeAll, false);
+      }
+      await refreshPreview();
+    })();
   }
 
   useEffect(() => {
@@ -965,7 +1235,7 @@ export function CvBuilder() {
         next = [...blocks, letterBlock];
       }
       setLetterSuggestion(null);
-      setNotice(t("cvBuilder.draftApplied"));
+      setNotice({ message: t("cvBuilder.draftApplied") });
       persistWorking({ blocks: next, overrides }, true);
     },
     [blocks, overrides, persistWorking]
@@ -1012,7 +1282,7 @@ export function CvBuilder() {
 
   function removeBlock(index: number) {
     const next = blocks.filter((_, position) => position !== index);
-    setNotice(t("cvBuilder.sectionRemoved"));
+    setNotice({ message: t("cvBuilder.sectionRemoved"), undo: () => undoRef.current() });
     persistWorking({ blocks: next, overrides }, true);
   }
 
@@ -1024,7 +1294,7 @@ export function CvBuilder() {
     const next = [...blocks];
     const last = next.map(areaOf).lastIndexOf(target);
     next.splice(last === -1 ? next.length : last + 1, 0, block);
-    setNotice(t("cvBuilder.sectionAdded"));
+    setNotice({ message: t("cvBuilder.sectionAdded") });
     persistWorking({ blocks: next, overrides }, true);
   }
 
@@ -1040,7 +1310,7 @@ export function CvBuilder() {
     };
     const next = [...blocks];
     next.splice(index + 1, 0, copy);
-    setNotice(t("cvBuilder.sectionDuplicated"));
+    setNotice({ message: t("cvBuilder.sectionDuplicated") });
     persistWorking({ blocks: next, overrides }, true);
   }
 
@@ -1048,17 +1318,25 @@ export function CvBuilder() {
     const next = blocks.map((block, position) =>
       position === index ? { ...block, props: { ...block.props, ...patch } } : block
     );
-    persistWorking({ blocks: next, overrides });
+    persistWorking(
+      { blocks: next, overrides },
+      false,
+      `block:${index}:${Object.keys(patch).sort().join(",")}`
+    );
   }
 
   function updateOverride(ref: string, field: string, value: string) {
-    persistWorking({
-      blocks,
-      overrides: {
-        ...overrides,
-        [ref]: { ...(overrides[ref] ?? {}), [field]: value },
+    persistWorking(
+      {
+        blocks,
+        overrides: {
+          ...overrides,
+          [ref]: { ...(overrides[ref] ?? {}), [field]: value },
+        },
       },
-    });
+      false,
+      `override:${ref}:${field}`
+    );
   }
 
   function setBlockHidden(index: number, hidden: boolean) {
@@ -1069,7 +1347,10 @@ export function CvBuilder() {
   }
 
   const itemOptions = useMemo(() => {
-    const out: Record<string, { id: string; label: string }[]> = {};
+    const out: Record<
+      string,
+      { id: string; label: string; detail?: string; stale?: boolean }[]
+    > = {};
     for (const [key, rows] of Object.entries(snapshotRows)) {
       if (!Array.isArray(rows)) continue;
       const list = rows
@@ -1081,6 +1362,9 @@ export function CvBuilder() {
             program?: string;
             issuer?: string;
             label?: string;
+            org?: string;
+            org_name?: string;
+            detail?: string;
             stale?: boolean;
           };
           return {
@@ -1088,6 +1372,7 @@ export function CvBuilder() {
             label: String(
               entry.title ?? entry.program ?? entry.issuer ?? entry.label ?? ""
             ),
+            detail: String(entry.org ?? entry.org_name ?? entry.detail ?? ""),
             stale: entry.stale === true,
           };
         })
@@ -1096,6 +1381,23 @@ export function CvBuilder() {
     }
     return out;
   }, [snapshotRows]);
+
+  const allSkills = useMemo(() => {
+    const source = sources.find((entry) => entry.key === "skills");
+    return (source?.items ?? []).map((item) => ({
+      id: item.item_id,
+      label: item.label,
+      detail: item.detail,
+    }));
+  }, [sources]);
+
+  const includedSkillIds = useMemo(() => {
+    const out = new Set<string>();
+    for (const key of selected) {
+      if (key.startsWith("skills:")) out.add(key.slice("skills:".length));
+    }
+    return out;
+  }, [selected]);
 
   const summaryFallback = useMemo(() => {
     const value = snapshotRows.summary;
@@ -1124,6 +1426,252 @@ export function CvBuilder() {
           };
         }),
     [synthItems]
+  );
+
+  const adoptDocument = useCallback((document: CvDocumentOut) => {
+    cvRef.current = document;
+    setCv(document);
+    const nextBlocks = document.working_content?.blocks ?? blocksRef.current;
+    const nextOverrides = document.working_content?.overrides ?? {};
+    blocksRef.current = nextBlocks;
+    overridesRef.current = nextOverrides;
+    setBlocks(nextBlocks);
+    setOverrides(nextOverrides);
+  }, []);
+
+  const drawerItem = useMemo(() => {
+    if (!itemDrawer.open) return null;
+    const rows = snapshotRows[itemDrawer.sourceKey];
+    const row = Array.isArray(rows)
+      ? ((rows as Record<string, unknown>[]).find(
+          (entry) =>
+            String(entry.id ?? entry.item_id ?? "") === itemDrawer.itemId
+        ) ?? null)
+      : null;
+    const ref = refKey(itemDrawer.sourceKey, itemDrawer.itemId);
+    const pinnedId = synthPins[ref];
+    const pinnedVariant =
+      synthItems.find((variant) => variant.id === pinnedId) ?? null;
+    const savedVariants = synthItems.filter((variant) =>
+      (variant.source_refs ?? []).some(
+        (sourceRef) =>
+          sourceRef.source_key === itemDrawer.sourceKey &&
+          sourceRef.item_id === itemDrawer.itemId
+      )
+    );
+    const sourceItem = sources
+      .find((source) => source.key === itemDrawer.sourceKey)
+      ?.items.find((item) => item.item_id === itemDrawer.itemId);
+    const label = String(
+      row?.title ?? row?.program ?? row?.issuer ?? row?.label ??
+        sourceItem?.label ?? itemDrawer.itemId
+    );
+    return {
+      row,
+      override: overrides[ref],
+      pinnedVariant,
+      savedVariants,
+      label,
+    };
+  }, [itemDrawer, snapshotRows, synthPins, synthItems, sources, overrides]);
+
+  const openItemDrawer = useCallback((sourceKey: string, itemId: string) => {
+    if (!isDrawerSource(sourceKey)) return;
+    setItemDrawer({ open: true, sourceKey, itemId });
+  }, []);
+
+  const closeItemDrawer = useCallback(() => {
+    setItemDrawer((current) => ({ ...current, open: false }));
+  }, []);
+
+  const saveItemOverride = useCallback(
+    async (
+      sourceKey: string,
+      itemId: string,
+      patch: CvOverridePatch,
+      detach: boolean
+    ) => {
+      setSaveState("saving");
+      setConflict(null);
+      try {
+        let base = cvRef.current;
+        if (!base) return;
+        if (detach) {
+          const detached = await detachSynthPin(id, sourceKey, itemId);
+          adoptDocument(detached);
+          base = detached;
+        }
+        const ref = refKey(sourceKey, itemId);
+        const stored = base.working_content?.overrides ?? {};
+        const overrides = {
+          ...stored,
+          [ref]: { ...(stored[ref] ?? {}), ...patch },
+        };
+        const updated = await patchCv(id, {
+          working_content: {
+            blocks: base.working_content?.blocks ?? blocksRef.current,
+            overrides,
+          },
+          expected_updated_at: base.updated_at,
+        });
+        adoptDocument(updated);
+        await refreshPreview();
+        setSaveState("saved");
+        setPendingSave(null);
+      } catch (err) {
+        handleSaveFailure(err, {
+          kind: "override",
+          sourceKey,
+          itemId,
+          patch,
+          detach,
+        });
+      }
+    },
+    [adoptDocument, handleSaveFailure, id, refreshPreview]
+  );
+
+  const saveBulletsOverride = useCallback(
+    (key: string, entries: CvSynthBullet[]) => {
+      const separator = key.indexOf(":");
+      const sourceKey = key.slice(0, separator);
+      const itemId = key.slice(separator + 1);
+      void saveItemOverride(
+        sourceKey,
+        itemId,
+        { achievements: entries },
+        Boolean(synthPins[key])
+      );
+    },
+    [saveItemOverride, synthPins]
+  );
+
+  const resetItemField = useCallback(
+    async (sourceKey: string, itemId: string, field: string) => {
+      setConflict(null);
+      setSaveState("saving");
+      try {
+        const ref = refKey(sourceKey, itemId);
+        let base = cvRef.current;
+        if (!base) return;
+        const pinned = Boolean(base.context?.synth_pins?.[ref]);
+        if (pinned && (field === "description" || field === "achievements")) {
+          const detached = await detachSynthPin(id, sourceKey, itemId);
+          adoptDocument(detached);
+          base = detached;
+        }
+        const overrides = {
+          ...(base.working_content?.overrides ?? {}),
+        };
+        const existing = { ...(overrides[ref] ?? {}) };
+        delete existing[field];
+        if (Object.keys(existing).length > 0) overrides[ref] = existing;
+        else delete overrides[ref];
+        const updated = await patchCv(id, {
+          working_content: {
+            blocks: base.working_content?.blocks ?? blocksRef.current,
+            overrides,
+          },
+          expected_updated_at: base.updated_at,
+        });
+        adoptDocument(updated);
+        await refreshPreview();
+        setSaveState("saved");
+        setPendingSave(null);
+      } catch (err) {
+        handleSaveFailure(err, {
+          kind: "reset",
+          sourceKey,
+          itemId,
+          field,
+        });
+      }
+    },
+    [adoptDocument, handleSaveFailure, id, refreshPreview]
+  );
+
+  const retryPendingSave = useCallback(() => {
+    if (!pendingSave) return;
+    if (pendingSave.kind === "working") {
+      void commitWorking(pendingSave.snapshot);
+    } else if (pendingSave.kind === "override") {
+      void saveItemOverride(
+        pendingSave.sourceKey,
+        pendingSave.itemId,
+        pendingSave.patch,
+        pendingSave.detach
+      );
+    } else {
+      void resetItemField(
+        pendingSave.sourceKey,
+        pendingSave.itemId,
+        pendingSave.field
+      );
+    }
+  }, [commitWorking, pendingSave, resetItemField, saveItemOverride]);
+
+  const reloadAfterConflict = useCallback(async () => {
+    try {
+      const document = await fetchCv(id);
+      adoptDocument(document);
+      setConflict(null);
+      setPendingSave(null);
+      setSaveState("idle");
+      await refreshPreview();
+    } catch (err) {
+      setError(apiDetail(err));
+    }
+  }, [adoptDocument, id, refreshPreview]);
+
+  const saveItemReusable = useCallback(
+    async (
+      sourceKey: string,
+      itemId: string,
+      payload: { description: string; achievements: CvSynthBullet[] }
+    ) => {
+      try {
+        const created = await createSynthItem({
+          refs: [{ source_key: sourceKey, item_id: itemId }],
+          scope: "item",
+          payload: {
+            ...(payload.description.trim()
+              ? { description: payload.description }
+              : {}),
+            ...(payload.achievements.length
+              ? { achievements: payload.achievements }
+              : { omit_bullets: true }),
+          },
+          voice: { language: cv?.language ?? "en" },
+        });
+        absorbSynthRow(created);
+        setAllVariants(await fetchSynthItems());
+        setNotice({ message: t("cvSynth.saved") });
+      } catch (err) {
+        setError(apiDetail(err));
+      }
+    },
+    [absorbSynthRow, cv?.language, t]
+  );
+
+  const generateDrawerBullets = useCallback(
+    async (sourceKey: string, itemId: string, description: string) => {
+      const out = await aiAction(id, "bullet", {
+        source_key: sourceKey,
+        item_id: itemId,
+        text: description,
+      });
+      const bullets = out.proposals[0]?.proposal.bullets ?? [];
+      return bullets.map((text) => ({ text }));
+    },
+    [id]
+  );
+
+  const editInProfile = useCallback(
+    (sourceKey: string, itemId: string) => {
+      closeItemDrawer();
+      navigate(contextSourceLink(sourceKey, itemId));
+    },
+    [closeItemDrawer, navigate]
   );
 
   const applyPhoto = useCallback(
@@ -1245,7 +1793,7 @@ export function CvBuilder() {
     if (entry.bullets?.length && entry.ref) {
       // Plan 106: bullet proposals never apply-all — they land in the
       // bullets editor as keep/discard chips against the current list.
-      setNotice(t("cvBuilder.proposalChipsHint"));
+      setNotice({ message: t("cvBuilder.proposalChipsHint") });
       setSuggestion(null);
       setBulletsEditor({
         open: true,
@@ -1255,7 +1803,7 @@ export function CvBuilder() {
       setBulletsProposal(entry.bullets);
       return;
     }
-    setNotice(t("cvBuilder.proposalApplied"));
+    setNotice({ message: t("cvBuilder.proposalApplied") });
     await applyOverridePatch({ [key]: { ...overrides[key], [field]: entry.text } });
     setSuggestion(null);
   }
@@ -1451,6 +1999,50 @@ export function CvBuilder() {
         </p>
       )}
 
+      {conflict && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-2 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+          data-testid="cv-conflict-banner"
+        >
+          <span className="min-w-0 flex-1">{t("cvBuilder.conflict.title")}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void reloadAfterConflict()}
+            data-testid="cv-conflict-reload"
+          >
+            {t("cvBuilder.conflict.reload")}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setConflict(null)}
+            data-testid="cv-conflict-keep"
+          >
+            {t("cvBuilder.conflict.keep")}
+          </Button>
+        </div>
+      )}
+
+      {saveState === "error" && !conflict && pendingSave && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-2 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700"
+          data-testid="autosave-error"
+        >
+          <span className="min-w-0 flex-1">{t("cvBuilder.drawer.notSaved")}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={retryPendingSave}
+            data-testid="autosave-retry"
+          >
+            {t("cvBuilder.drawer.retry")}
+          </Button>
+        </div>
+      )}
+
       {aiDraft && !isLetter && (
         <div
           className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--as-border)] bg-[color-mix(in_srgb,var(--as-accent)_8%,transparent)] p-3 text-sm"
@@ -1526,22 +2118,11 @@ export function CvBuilder() {
                   }
                   variants={synthItems}
                   archivedVariants={archivedVariants}
-                  onAddVariant={(sourceKey) =>
-                    setVariantEditor({ open: true, initial: null, sourceKey })
-                  }
-                  onEditVariant={(variant) =>
-                    setVariantEditor({ open: true, initial: variant, sourceKey: "" })
-                  }
                   onResetVariant={(variant) => void resetVariant(variant)}
                   onAddItem={(sourceKey) =>
                     setEntityEditor({ open: true, sourceKey, itemId: null })
                   }
-                  onEditItem={(sourceKey, itemId) =>
-                    setEntityEditor({ open: true, sourceKey, itemId })
-                  }
-                  onEditBullets={(sourceKey, itemId) =>
-                    setBulletsEditor({ open: true, sourceKey, itemId })
-                  }
+                  onOpenItem={openItemDrawer}
                 />
               )
             }
@@ -1581,12 +2162,8 @@ export function CvBuilder() {
             onError={setError}
             blocks={blocks}
             areas={areas}
-            skillOptions={Array.isArray(snapshotRows.skills)
-              ? (snapshotRows.skills as { id?: string; item_id?: string; label?: string; title?: string }[]).map((row) => ({
-                  id: String(row.id ?? row.item_id ?? row.label ?? ""),
-                  label: String(row.label ?? row.title ?? ""),
-                }))
-              : []}
+            skills={allSkills}
+            includedSkillIds={includedSkillIds}
             itemOptions={itemOptions}
             synthOptions={synthOptions}
             overrides={overrides}
@@ -1599,6 +2176,13 @@ export function CvBuilder() {
             onRemoveBlock={removeBlock}
             onUpdateBlockProps={updateBlockProps}
             onSetBlockHidden={setBlockHidden}
+            onRemoveItem={(sourceKey, itemId) =>
+              setItemIncluded(sourceKey, itemId, false)
+            }
+            onEditItem={openItemDrawer}
+            onToggleItem={(sourceKey, itemId, included) =>
+              setItemIncluded(sourceKey, itemId, included)
+            }
             dragIndexRef={dragIndex}
             onDragReorder={(target) => {
               if (dragIndex.current !== null) moveBlockTo(dragIndex.current, target);
@@ -1651,11 +2235,12 @@ export function CvBuilder() {
           data-testid="undo-notice-host"
         >
           <UndoNotice
-            message={notice}
-            actionLabel={t("common.undo")}
+            message={notice.message}
+            actionLabel={notice.undo ? t("common.undo") : undefined}
             onUndo={() => {
+              const action = notice.undo;
               setNotice(null);
-              undo();
+              action?.();
             }}
             onDismiss={() => setNotice(null)}
             duration={6000}
@@ -1691,7 +2276,7 @@ export function CvBuilder() {
                   <li key={version.id} className="flex items-center gap-2 text-sm" data-testid="version-row">
                     <span className="flex-1">
                       v{version.version} · {version.created_by} ·{" "}
-                      {new Date(version.created_at).toLocaleString()}
+                      {formatAbsolute(version.created_at)}
                     </span>
                     {position + 1 < versions.length && (
                       <Button
@@ -1741,8 +2326,7 @@ export function CvBuilder() {
                       variant="ghost"
                       onClick={async () => {
                         const document = await restoreVersion(id, version.version);
-                        setBlocks(document.working_content.blocks ?? []);
-                        setOverrides(document.working_content.overrides ?? {});
+                        adoptDocument(document);
                         setVersionsOpen(false);
                         await refreshPreview();
                       }}
@@ -1792,8 +2376,7 @@ export function CvBuilder() {
                 onClick={async () => {
                   if (!versionPreview) return;
                   const document = await restoreVersion(id, versionPreview.version);
-                  setBlocks(document.working_content.blocks ?? []);
-                  setOverrides(document.working_content.overrides ?? {});
+                  adoptDocument(document);
                   setVersionPreview(null);
                   setVersionsOpen(false);
                   await refreshPreview();
@@ -1872,8 +2455,7 @@ export function CvBuilder() {
               onClick={async () => {
                 if (!versionDiff) return;
                 const document = await restoreVersion(id, versionDiff.version);
-                setBlocks(document.working_content.blocks ?? []);
-                setOverrides(document.working_content.overrides ?? {});
+                adoptDocument(document);
                 setVersionDiff(null);
                 setVersionsOpen(false);
                 await refreshPreview();
@@ -1965,27 +2547,75 @@ export function CvBuilder() {
           }
           onSave={(entries) => {
             const key = `${bulletsEditor.sourceKey}:${bulletsEditor.itemId}`;
-            const variantId = bulletsEditorView.variantId;
             closeBulletsEditor();
-            void saveBulletsVariant(key, variantId, entries);
+            saveBulletsOverride(key, entries);
           }}
           onReset={() => {
             const sourceKey = bulletsEditor.sourceKey;
             const itemId = bulletsEditor.itemId;
             closeBulletsEditor();
-            void (async () => {
-              try {
-                const seq = ++docSeq.current;
-                const updated = await setSynthPin(id, sourceKey, itemId, null);
-                if (seq === docSeq.current) setCv(updated);
-                await refreshPreview();
-              } catch (err) {
-                setError(apiDetail(err));
-                void refreshDocument();
-              }
-            })();
+            void resetItemField(sourceKey, itemId, "achievements");
           }}
           onClose={closeBulletsEditor}
+        />
+      )}
+
+      {itemDrawer.open && drawerItem && (
+        <ItemDrawer
+          open
+          onOpenChange={(next) => {
+            if (!next) closeItemDrawer();
+          }}
+          sourceKey={itemDrawer.sourceKey}
+          itemId={itemDrawer.itemId}
+          itemLabel={drawerItem.label}
+          row={drawerItem.row}
+          override={drawerItem.override}
+          pinnedVariant={drawerItem.pinnedVariant}
+          savedVariants={drawerItem.savedVariants}
+          saveState={saveState}
+          saveError={error}
+          conflict={Boolean(conflict)}
+          onSave={(patch, options) =>
+            void saveItemOverride(
+              itemDrawer.sourceKey,
+              itemDrawer.itemId,
+              patch,
+              options.detach
+            )
+          }
+          onResetField={(field) =>
+            void resetItemField(itemDrawer.sourceKey, itemDrawer.itemId, field)
+          }
+          onUseSavedVersion={(variantId) =>
+            void commitSynthPin(itemDrawer.sourceKey, itemDrawer.itemId, variantId)
+          }
+          onEditSavedVersion={(variant) =>
+            setVariantEditor({ open: true, initial: variant, sourceKey: "" })
+          }
+          onNewSavedVersion={() =>
+            setVariantEditor({
+              open: true,
+              initial: null,
+              sourceKey: itemDrawer.sourceKey,
+            })
+          }
+          onSaveReusable={(payload) =>
+            saveItemReusable(itemDrawer.sourceKey, itemDrawer.itemId, payload)
+          }
+          onEditInProfile={() =>
+            editInProfile(itemDrawer.sourceKey, itemDrawer.itemId)
+          }
+          onGenerateBullets={(description) =>
+            generateDrawerBullets(
+              itemDrawer.sourceKey,
+              itemDrawer.itemId,
+              description
+            )
+          }
+          onRetry={retryPendingSave}
+          onReload={() => void reloadAfterConflict()}
+          onClose={closeItemDrawer}
         />
       )}
     </div>

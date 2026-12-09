@@ -68,6 +68,44 @@ export async function setContext(
   return data;
 }
 
+/** One surgical include/exclude toggle (plan 229 S0.5).
+ *
+ * The server applies the per-mode transition (`all` → exclude,
+ * `none` → include, `custom` → include + not-exclude) and preserves the
+ * other dimension and every pin, so the Skills manager and the Context
+ * row write one truth and a stale client can never erase the selection. */
+export async function setContextItem(
+  id: string,
+  sourceKey: string,
+  itemId: string,
+  included: boolean
+): Promise<CvDocumentOut> {
+  const { data } = await api.put<CvDocumentOut>(`/cv/${id}/context/item`, {
+    source_key: sourceKey,
+    item_id: itemId,
+    included,
+  });
+  return data;
+}
+
+/** Materialize a pinned variant's text into the CV-local override, then
+ * unpin it (write-then-unpin on the server). The saved version row is
+ * never touched; a failed unpin leaves the override stored. */
+export async function detachSynthPin(
+  id: string,
+  sourceKey: string,
+  itemId: string
+): Promise<CvDocumentOut> {
+  const { data } = await api.put<CvDocumentOut>(
+    `/cv/${id}/context/pin/detach`,
+    {
+      source_key: sourceKey,
+      item_id: itemId,
+    }
+  );
+  return data;
+}
+
 /** Surgical single-slot pin write — never a whole-map replace, so a
  * stale client map cannot erase other slots' pins. `synthId=null`
  * unpins the item. */

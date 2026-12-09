@@ -3621,7 +3621,6 @@
       "includeKinds": "Abschnitte einschließen",
       "latestCertificate": "Neueste Proficiencies",
       "levels": "Ebenen",
-      "limitToSkills": "Auf Fähigkeiten beschränken",
       "limitToVariants": "Auf Varianten beschränken",
       "link": "Link",
       "location": "Standort",
@@ -3744,14 +3743,10 @@
     },
     "context": {
       "markReviewed": "Variante {{variant}} als geprüft markieren",
-      "editVariantAria": "Variante {{variant}} bearbeiten",
       "includeAll": "Alle {{name}} einbeziehen",
       "openGroupAria": "{{name}} im Profil öffnen",
       "addAria": "{{name}} hinzufügen",
-      "editItemAria": "{{name}} bearbeiten",
-      "editBulletsAria": "Die Aufzählungszeichen von {{name}} in diesem Lebenslauf bearbeiten",
       "openItemAria": "{{name}} im Profil öffnen",
-      "writeVariantAria": "{{name}} bearbeiten",
       "pinnedInactive": "Angepinnt, aber nicht gerendert — Sprach-, Posting- oder Status-Mismatch",
       "unpinVar": "{{kind}} {{variant}} für dieses Element entfernen",
       "makeDefaultVar": "{{kind}} {{variant}} als Standard für dieses Element festlegen",
@@ -3763,10 +3758,7 @@
       "variant": "Variante",
       "addItem": "{{name}} hinzufügen",
       "nothingRecorded": "Noch nichts aufgezeichnet",
-      "editProfileEntry": "Eintrag bearbeiten",
-      "editBullets": "Punkte bearbeiten in diesem Lebenslauf",
       "openInProfile": "In Profil öffnen",
-      "addVariant": "Variante hinzufügen",
       "itemsOnCv": "Einträge im Lebenslauf",
       "filterPlaceholder": "Filter…",
       "filterAria": "Filter Lebenslauf-Einträge",
@@ -3777,7 +3769,7 @@
       "notRendering": "wird nicht angezeigt",
       "archived": "archiviert",
       "resetTitle": "Quelle geändert, aber der Text passt noch — als geprüft markieren",
-      "editText": "Text bearbeiten"
+      "includeItem": "{{name}} in diesen Lebenslauf aufnehmen"
     },
     "templateLabel": "Vorlage",
     "bankDefault": "Bank-Standard",
@@ -3799,7 +3791,6 @@
     "pageSizeLetter": "A4",
     "proposalsReviewAria": "{{action}} Vorschläge — überprüfen und anwenden",
     "proposalsKeyHint": "{{action}} Vorschläge — ↑/↓ + Eingabetaste zum Anwenden",
-    "closeProposals": "Vorschläge schließen",
     "flaggedContext": "Markiert: Zitiert Elemente, die nicht im Kontext dieses Lebenslaufs enthalten sind.",
     "apply": "Anwenden",
     "noProposals": "Keine Vorschläge für diese Aktion.",
@@ -3817,21 +3808,15 @@
     "duplicateCv": "Lebenslauf duplizieren",
     "duplicateLetter": "Brief duplizieren",
     "items": {
-      "custom": "individuell",
-      "defaultOrder": "Standardreihenfolge",
       "dragTitle": "Ziehen oder Fokus und ↑/↓ verwenden",
       "moveDownAria": "{{name}} nach unten verschieben",
       "moveUpAria": "{{name}} nach oben verschieben",
-      "profileChanged": "(Profil geändert)",
-      "reorder": "Elemente neu anordnen",
-      "reorderAria": "{{name}} neu anordnen — Pfeiltasten verwenden",
-      "staleTitle": "Der in der CV gespeicherte Text stimmt nicht mehr mit dem Profil für dieses Element überein"
+      "profileChanged": "(Profil geändert)"
     },
     "letter": {
       "addParagraph": "Absatz hinzufügen",
       "applyCount_one": "{{count}} Absatz anwenden",
       "applyCount_other": "{{count}} Absätze anwenden",
-      "closeDraft": "Entwurf schließen",
       "closing": "Abschluss",
       "covered": "abgedeckt",
       "dateLine": "Datumslinie",
@@ -3900,7 +3885,81 @@
     },
     "checkBullets": "Bullets prüfen",
     "checkingBullets": "Prüfe…",
-    "competencyTags": "Kompetenzen:"
+    "competencyTags": "Kompetenzen:",
+    "sections": {
+      "hidden": "Ausgeblendet",
+      "changed": "(geändert)",
+      "itemsAria": "Elemente in {{name}}",
+      "editItem": "{{name}} für diesen Lebenslauf bearbeiten",
+      "removeItem": "{{name}} aus diesem Lebenslauf entfernen",
+      "removed": "{{name}} aus diesem Lebenslauf entfernt"
+    },
+    "list": {
+      "orderAria": "{{name}} neu anordnen — Pfeiltasten, Home oder End verwenden",
+      "includeAria": "{{name}} in diesen Lebenslauf aufnehmen",
+      "moved": "{{name}} an Position {{position}} verschoben"
+    },
+    "skills": {
+      "include": "{{name}} in diesen Lebenslauf aufnehmen",
+      "listAria": "Fähigkeiten in diesem Lebenslauf",
+      "subset": "Dieser Abschnitt verwendet eine KI-ausgewählte Teilmenge.",
+      "manageAll": "Alle Fähigkeiten verwalten",
+      "maxReached": "40 ist das Maximum pro Abschnitt — teilen Sie ihn in zwei Abschnitte."
+    },
+    "canvas": {
+      "editHint": "Die Vorschau ist druckgenau; bearbeiten Sie in der Liste."
+    },
+    "conflict": {
+      "title": "Dieser Lebenslauf wurde in einem anderen Tab geändert — neu laden",
+      "body": "Laden Sie neu, um die Serverversion zu sehen. Ihre Änderungen bleiben erhalten, bis Sie wählen.",
+      "reload": "Neu laden",
+      "keep": "Weiter bearbeiten"
+    },
+    "drawer": {
+      "title": "{{name}} für diesen Lebenslauf bearbeiten",
+      "subtitle": "Änderungen gelten nur für diesen Lebenslauf.",
+      "detachNote": "Beim Bearbeiten wird eine Kopie abgelöst — die gespeicherte Version bleibt unverändert.",
+      "save": "Für diesen Lebenslauf speichern",
+      "saving": "Speichern…",
+      "saved": "Gespeichert",
+      "notSaved": "Nicht gespeichert — erneut versuchen",
+      "retry": "Erneut versuchen",
+      "noChanges": "Keine Änderungen zu speichern.",
+      "useProfile": "Profiltext verwenden",
+      "thisCvOnly": "Nur dieser Lebenslauf",
+      "ownerProfile": "Profil",
+      "ownerVersion": "Gespeicherte Version",
+      "savedVersions": "Gespeicherte Versionen",
+      "currentVersion": "In diesem Lebenslauf",
+      "useOnCv": "In diesem Lebenslauf verwenden",
+      "editSavedVersion": "Gespeicherte Version bearbeiten (wirkt auf jeden Lebenslauf, der sie nutzt)",
+      "saveReusable": "Als wiederverwendbare Version speichern",
+      "reusableSaved": "Als wiederverwendbare Version gespeichert.",
+      "editProfile": "Im Profil bearbeiten (ändert jeden Lebenslauf)",
+      "editProfileTitle": "Im Profil bearbeiten?",
+      "editProfileBody": "Änderungen gelten für jeden Lebenslauf, der dieses Profilelement nutzt.",
+      "editProfileConfirm": "Profil öffnen",
+      "addBullet": "Punkt hinzufügen",
+      "bullet": "Punkt {{n}}",
+      "removeBullet": "Punkt {{n}} entfernen",
+      "moveBulletUp": "Punkt {{n}} nach oben",
+      "moveBulletDown": "Punkt {{n}} nach unten",
+      "generateBullets": "Punkte generieren",
+      "generating": "Wird generiert…",
+      "bulletCap": "Bis zu {{n}} Punkte werden im Lebenslauf gedruckt.",
+      "field": {
+        "title": "Titel",
+        "org": "Organisation",
+        "issuer": "Aussteller",
+        "start": "Beginn",
+        "end": "Ende",
+        "date": "Datum",
+        "description": "Beschreibung",
+        "bullets": "Punkte"
+      },
+      "newSavedVersion": "Neue gespeicherte Version…",
+      "monthPlaceholder": "JJJJ-MM"
+    }
   },
   "templateEditor": {
     "notFound": "Vorlage nicht gefunden",

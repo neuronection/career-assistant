@@ -1184,7 +1184,6 @@
       "includeKinds": "包含类型",
       "latestCertificate": "最新能力证书",
       "levels": "级别",
-      "limitToSkills": "仅限技能",
       "limitToVariants": "仅限变体",
       "link": "链接",
       "location": "地点",
@@ -1233,7 +1232,6 @@
     "letter": {
       "applyCount_other": "应用 {{count}} 个段落",
       "addParagraph": "添加段落",
-      "closeDraft": "关闭草稿审阅",
       "closing": "结尾",
       "covered": "已涵盖",
       "dateLine": "日期",
@@ -1517,7 +1515,6 @@
     "pageSizeLetter": "Letter",
     "proposalsReviewAria": "{{action}}建议—查看后应用",
     "proposalsKeyHint": "{{action}}建议—按 ↑/↓，再按 Enter 应用",
-    "closeProposals": "关闭建议",
     "flaggedContext": "已标记：引用了不在此简历上下文中的条目。",
     "apply": "应用",
     "noProposals": "此操作没有建议。",
@@ -1528,14 +1525,10 @@
     },
     "context": {
       "markReviewed": "将变体 {{variant}} 标记为已审核",
-      "editVariantAria": "编辑变体 {{variant}}",
       "includeAll": "包含所有 {{name}}",
       "openGroupAria": "在个人资料中打开 {{name}}",
       "addAria": "添加 {{name}}",
-      "editItemAria": "编辑 {{name}}",
-      "editBulletsAria": "编辑这份简历中 {{name}} 的要点",
       "openItemAria": "在个人资料中打开 {{name}}",
-      "writeVariantAria": "为 {{name}} 撰写一个变体",
       "pinnedInactive": "已固定但未显示 — 语言、职位信息或状态不匹配",
       "unpinVar": "取消固定此项的 {{kind}} {{variant}}",
       "makeDefaultVar": "将此项的 {{kind}} {{variant}}设为默认",
@@ -1547,10 +1540,7 @@
       "variant": "变体",
       "addItem": "添加 {{name}}",
       "nothingRecorded": "暂无记录",
-      "editProfileEntry": "编辑个人资料条目",
-      "editBullets": "编辑这份简历中的要点",
       "openInProfile": "在个人资料中打开",
-      "addVariant": "添加版本",
       "itemsOnCv": "简历中的条目",
       "filterPlaceholder": "筛选上下文……",
       "filterAria": "筛选上下文项目",
@@ -1561,7 +1551,7 @@
       "notRendering": "未显示",
       "archived": "已归档",
       "resetTitle": "来源已更改，但文本仍然适用，标记为已审核",
-      "editText": "编辑文本"
+      "includeItem": "将此 {{name}} 包含在简历中"
     },
     "customText": {
       "aria": "版块文本",
@@ -1572,15 +1562,10 @@
     "duplicateCv": "复制简历",
     "duplicateLetter": "复制求职信",
     "items": {
-      "custom": "自定义",
-      "defaultOrder": "默认顺序",
       "dragTitle": "拖动，或聚焦后使用 ↑/↓",
       "moveDownAria": "将 {{name}} 下移",
       "moveUpAria": "将 {{name}} 上移",
-      "profileChanged": "（资料已更改）",
-      "reorder": "调整项目顺序",
-      "reorderAria": "调整 {{name}} 的顺序——使用向上和向下箭头键",
-      "staleTitle": "此项目中简历保存的文本与个人资料不再匹配"
+      "profileChanged": "（资料已更改）"
     },
     "notSet": "未设置",
     "richText": {
@@ -1605,7 +1590,81 @@
     "templateLabel": "模板",
     "bankDefault": "资料库默认值",
     "openInStyleEditor": "在样式编辑器中打开此模板",
-    "pickTemplateFirst": "请先选择模板"
+    "pickTemplateFirst": "请先选择模板",
+    "sections": {
+      "hidden": "已隐藏",
+      "changed": "(已更改)",
+      "itemsAria": "{{name}} 中的项目",
+      "editItem": "为此简历编辑 {{name}}",
+      "removeItem": "从此简历移除 {{name}}",
+      "removed": "已从此简历移除 {{name}}"
+    },
+    "list": {
+      "orderAria": "重新排序 {{name}} — 使用方向键、Home 或 End",
+      "includeAria": "将此 {{name}} 包含在简历中",
+      "moved": "{{name}} 已移至第 {{position}} 位"
+    },
+    "skills": {
+      "include": "将此 {{name}} 包含在简历中",
+      "listAria": "此简历中的技能",
+      "subset": "此部分使用 AI 选择的子集。",
+      "manageAll": "管理全部技能",
+      "maxReached": "每部分最多 40 项 — 请拆分为两个部分。"
+    },
+    "canvas": {
+      "editHint": "预览与打印完全一致；请在列表中编辑。"
+    },
+    "conflict": {
+      "title": "此简历已在另一个标签页中更改 — 重新加载",
+      "body": "重新加载以查看服务器版本。您的编辑会保留，直到您做出选择。",
+      "reload": "重新加载",
+      "keep": "继续编辑"
+    },
+    "drawer": {
+      "title": "为此简历编辑 {{name}}",
+      "subtitle": "此处的编辑仅应用于此简历。",
+      "detachNote": "编辑会分离副本 — 已保存版本保持不变。",
+      "save": "为此简历保存",
+      "saving": "保存中…",
+      "saved": "已保存",
+      "notSaved": "未保存 — 重试",
+      "retry": "重试",
+      "noChanges": "没有要保存的更改。",
+      "useProfile": "使用个人资料文本",
+      "thisCvOnly": "仅此简历",
+      "ownerProfile": "个人资料",
+      "ownerVersion": "已保存版本",
+      "savedVersions": "已保存版本",
+      "currentVersion": "在此简历中",
+      "useOnCv": "在此简历中使用",
+      "editSavedVersion": "编辑已保存版本（影响使用它的每份简历）",
+      "saveReusable": "保存为可复用版本",
+      "reusableSaved": "已保存为可复用版本。",
+      "editProfile": "在个人资料中编辑（更改每份简历）",
+      "editProfileTitle": "在个人资料中编辑？",
+      "editProfileBody": "此处的更改会应用于使用此个人资料项目的每份简历。",
+      "editProfileConfirm": "打开个人资料",
+      "addBullet": "添加要点",
+      "bullet": "要点 {{n}}",
+      "removeBullet": "移除要点 {{n}}",
+      "moveBulletUp": "上移要点 {{n}}",
+      "moveBulletDown": "下移要点 {{n}}",
+      "generateBullets": "生成要点",
+      "generating": "生成中…",
+      "bulletCap": "简历最多打印 {{n}} 个要点。",
+      "field": {
+        "title": "标题",
+        "org": "组织",
+        "issuer": "颁发机构",
+        "start": "开始",
+        "end": "结束",
+        "date": "日期",
+        "description": "描述",
+        "bullets": "要点"
+      },
+      "newSavedVersion": "新建已保存版本…",
+      "monthPlaceholder": "YYYY-MM"
+    }
   },
   "cvStudio": {
     "cardMeta_other": "{{status}} · {{language}} · 最多 {{count}} 页 · {{version}}",

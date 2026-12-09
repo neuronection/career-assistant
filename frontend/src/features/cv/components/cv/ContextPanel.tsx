@@ -1,18 +1,11 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import {
-  Pencil,
-  Plus,
-  ChevronDown,
-  Search,
-  Star,
-  ExternalLink,
-  ListChecks,
-} from "lucide-react";
+import { Plus, ChevronDown, Search, Star, ExternalLink } from "lucide-react";
 import { CheckIndicator } from "@neuronection/assistant-ui";
 import type { CvContextSourceOut, CvSynthItem } from "@/types/cv";
 import { CONTEXT_SOURCE_LINKS, contextSourceLink } from "@/lib/entityLinks";
+import { isDrawerSource } from "@/features/cv/components/cv/itemFields";
 
 interface ContextPanelProps {
   sources: CvContextSourceOut[];
@@ -23,7 +16,6 @@ interface ContextPanelProps {
   variants?: CvSynthItem[];
   /** Archived variants under the same items — read-only history rows. */
   archivedVariants?: CvSynthItem[];
-  onAddVariant?: (sourceKey: string) => void;
   /** Plan 72 follow-up: per-item variant pinning (`context.synth_pins`). */
   synthPins?: Record<string, string>;
   /** The applied-variant truth from the preview (`resolution
@@ -37,15 +29,12 @@ interface ContextPanelProps {
     synthId: string | null,
     slot?: "text" | "bullets"
   ) => void;
-  onEditVariant?: (variant: CvSynthItem) => void;
   /** Plan 102: re-snapshot a stale variant's source hashes (review button). */
   onResetVariant?: (variant: CvSynthItem) => void;
   /** Plan 105: create a profile entity for this source group. */
   onAddItem?: (sourceKey: string) => void;
-  /** Plan 105: edit the profile entity behind a context item. */
-  onEditItem?: (sourceKey: string, itemId: string) => void;
-  /** Plan 106: edit the item's bullets (the pinned bullets variant). */
-  onEditBullets?: (sourceKey: string, itemId: string) => void;
+  /** Plan 230 U5: the row label opens the one item drawer. */
+  onOpenItem?: (sourceKey: string, itemId: string) => void;
 }
 
 function refKeyOf(sourceKey: string, itemId: string): string {
@@ -120,7 +109,7 @@ function PinStar({
       onClick={() =>
         onPin?.(sourceKey, itemId, pinned ? null : variant.id, slot)
       }
-      className={`shrink-0 cursor-pointer rounded p-0.5 transition-colors hover:bg-[var(--as-muted)] ${variant.status === "active" ? "" : "opacity-70"}`}
+      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded transition-colors hover:bg-[var(--as-muted)] ${variant.status === "active" ? "" : "opacity-70"}`}
     >
       <Star
         className={`h-3.5 w-3.5 ${
@@ -147,6 +136,12 @@ function AmberBadge({ children, testId }: { children: string; testId: string }) 
   );
 }
 
+/**
+ * Version management only (plan 230 U5): the item drawer is the single
+ * content editor. This sub-row lists the saved versions that cover an item
+ * and exposes "Use on this CV" / unpin plus stale review — never text or
+ * bullet editing.
+ */
 function VariantsForItem({
   sourceKey,
   itemId,
@@ -155,7 +150,6 @@ function VariantsForItem({
   pinnedId,
   appliedPins,
   onPinVariant,
-  onEditVariant,
   onResetVariant,
 }: {
   sourceKey: string;
@@ -172,7 +166,6 @@ function VariantsForItem({
     synthId: string | null,
     slot?: PinSlot
   ) => void;
-  onEditVariant?: (variant: CvSynthItem) => void;
   /** Plan 102: re-snapshot a stale variant's source hashes (review button). */
   onResetVariant?: (variant: CvSynthItem) => void;
 }) {
@@ -220,7 +213,7 @@ function VariantsForItem({
               {variant.stale && onResetVariant && (
                 <button
                   type="button"
-                  className="shrink-0 cursor-pointer rounded-full border border-[var(--as-border)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--as-muted-fg)] transition-colors hover:bg-[var(--as-muted)]"
+                  className="flex h-11 shrink-0 items-center justify-center rounded-full border border-[var(--as-border)] px-2 text-[10px] font-medium text-[var(--as-muted-fg)] transition-colors hover:bg-[var(--as-muted)]"
                   aria-label={t("cvBuilder.context.markReviewed", { variant: variant.variant_key })}
                   title={t("cvBuilder.context.resetTitle")}
                   data-testid={`context-variant-reset-${variant.id}`}
@@ -257,18 +250,6 @@ function VariantsForItem({
             slot={variant.scope === "bullets" ? "bullets" : "text"}
             onPin={onPinVariant}
           />
-          {onEditVariant && (
-            <button
-              type="button"
-              className="shrink-0 cursor-pointer rounded p-0.5 text-[var(--as-accent)] transition-colors hover:bg-[var(--as-muted)]"
-              aria-label={t("cvBuilder.context.editVariantAria", { variant: variant.variant_key })}
-              title={t("cvBuilder.context.editText")}
-              data-testid={`context-variant-edit-${variant.id}`}
-              onClick={() => onEditVariant(variant)}
-            >
-              <Pencil className="h-3 w-3" />
-            </button>
-          )}
         </li>
       ))}
       {archivedRows.map((variant) => (
@@ -317,15 +298,12 @@ function GroupRow({
   onToggleGroup,
   variants,
   archivedVariants,
-  onAddVariant,
   synthPins,
   appliedPins,
   onPinVariant,
-  onEditVariant,
   onResetVariant,
   onAddItem,
-  onEditItem,
-  onEditBullets,
+  onOpenItem,
   open,
   onOpenChange,
 }: {
@@ -335,7 +313,6 @@ function GroupRow({
   onToggleGroup: (source: CvContextSourceOut, includeAll: boolean) => void;
   variants: CvSynthItem[];
   archivedVariants?: CvSynthItem[];
-  onAddVariant?: (sourceKey: string) => void;
   synthPins: Record<string, string>;
   appliedPins?: Record<string, string> | null;
   onPinVariant?: (
@@ -344,11 +321,9 @@ function GroupRow({
     synthId: string | null,
     slot?: "text" | "bullets"
   ) => void;
-  onEditVariant?: (variant: CvSynthItem) => void;
   onResetVariant?: (variant: CvSynthItem) => void;
   onAddItem?: (sourceKey: string) => void;
-  onEditItem?: (sourceKey: string, itemId: string) => void;
-  onEditBullets?: (sourceKey: string, itemId: string) => void;
+  onOpenItem?: (sourceKey: string, itemId: string) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -358,6 +333,7 @@ function GroupRow({
   const allIncluded = items.length > 0 && includedCount === items.length;
   const someIncluded = includedCount > 0 && !allIncluded;
   const link = CONTEXT_SOURCE_LINKS[source.key];
+  const editable = isDrawerSource(source.key) && Boolean(onOpenItem);
 
   return (
     <div className="overflow-hidden rounded-xl bg-[var(--as-surface)]">
@@ -372,7 +348,7 @@ function GroupRow({
         )}
         <button
           type="button"
-          className="flex flex-1 items-center gap-2 py-0.5 text-left"
+          className="flex min-h-11 flex-1 items-center gap-2 py-0.5 text-left"
           aria-expanded={open}
           onClick={() => onOpenChange(!open)}
           data-testid={`context-group-header-${source.key}`}
@@ -399,7 +375,7 @@ function GroupRow({
         {link && !link.focusable && (
           <Link
             to={contextSourceLink(source.key)}
-            className="shrink-0 rounded p-0.5 text-[var(--as-muted-fg)] transition-colors hover:bg-[var(--as-muted)] hover:text-[var(--as-fg)]"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded text-[var(--as-muted-fg)] transition-colors hover:bg-[var(--as-muted)] hover:text-[var(--as-fg)]"
             aria-label={t("cvBuilder.context.openGroupAria", { name: source.label })}
             title={t("cvBuilder.context.openInProfile")}
             data-testid={`context-open-group-${source.key}`}
@@ -410,7 +386,7 @@ function GroupRow({
         {link?.editor && onAddItem && (
           <button
             type="button"
-            className="shrink-0 cursor-pointer rounded p-0.5 text-[var(--as-accent)] transition-colors hover:bg-[var(--as-muted)]"
+            className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--as-accent)] transition-colors hover:bg-[var(--as-muted)]"
             aria-label={t("cvBuilder.context.addAria", { name: source.label })}
             title={t("cvBuilder.context.addAria", { name: source.label })}
             data-testid={`context-add-${source.key}`}
@@ -425,7 +401,7 @@ function GroupRow({
           {link?.editor && onAddItem ? (
             <button
               type="button"
-              className="flex w-full cursor-pointer items-center gap-1 py-1.5 text-xs text-[var(--as-accent)] transition-colors hover:underline"
+              className="flex min-h-11 w-full cursor-pointer items-center gap-1 py-1.5 text-xs text-[var(--as-accent)] transition-colors hover:underline"
               data-testid={`context-add-empty-${source.key}`}
               onClick={() => onAddItem(source.key)}
             >
@@ -443,81 +419,55 @@ function GroupRow({
           <div className="border-t border-[var(--as-border)] px-2 pb-1.5 pt-0.5">
             {items.map((item) => {
               const key = refKeyOf(source.key, item.item_id);
-              const writable =
-                source.key === "experience" ||
-                source.key === "projects" ||
-                source.key === "volunteer";
               return (
                 <div key={key}>
-                  <label className="flex items-center gap-2 rounded px-0.5 py-1 text-sm hover:bg-[var(--as-muted)]">
+                  <div className="flex min-h-11 items-center gap-2 rounded px-0.5 py-1 text-sm hover:bg-[var(--as-muted)]">
                     <input
                       type="checkbox"
-                      role="switch"
                       checked={selected.has(key)}
                       onChange={() => onToggle(source.key, item.item_id)}
+                      aria-label={t("cvBuilder.context.includeItem", {
+                        name: item.label,
+                      })}
                       data-testid={`context-toggle-${key}`}
-                      className="as-switch shrink-0"
+                      className="h-4 w-4 shrink-0 accent-[var(--as-accent)]"
                     />
-                    <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2">{item.label}</span>
-                      {item.detail && (
-                        <span className="line-clamp-2 text-xs text-[var(--as-muted-fg)]">{item.detail}</span>
-                      )}
-                    </span>
+                    {editable ? (
+                      <button
+                        type="button"
+                        className="min-w-0 flex-1 cursor-pointer text-left"
+                        onClick={() => onOpenItem?.(source.key, item.item_id)}
+                        data-testid={`context-open-drawer-${key}`}
+                      >
+                        <span className="line-clamp-2">{item.label}</span>
+                        {item.detail && (
+                          <span className="line-clamp-2 text-xs text-[var(--as-muted-fg)]">
+                            {item.detail}
+                          </span>
+                        )}
+                      </button>
+                    ) : (
+                      <span className="min-w-0 flex-1">
+                        <span className="line-clamp-2">{item.label}</span>
+                        {item.detail && (
+                          <span className="line-clamp-2 text-xs text-[var(--as-muted-fg)]">
+                            {item.detail}
+                          </span>
+                        )}
+                      </span>
+                    )}
                     {link?.focusable && (
-                      <span className="flex shrink-0 items-center gap-0.5">
-                        {onEditItem && (
-                          <button
-                            type="button"
-                            className="rounded p-1 text-[var(--as-muted-fg)] transition-colors hover:bg-[var(--as-muted)] hover:text-[var(--as-fg)]"
-                            aria-label={t("cvBuilder.context.editItemAria", { name: item.label })}
-                            title={t("cvBuilder.context.editProfileEntry")}
-                            data-testid={`context-edit-item-${key}`}
-                            onClick={() => onEditItem(source.key, item.item_id)}
-                          >
-                            <Pencil className="h-3.5 w-3.5" aria-hidden />
-                          </button>
-                        )}
-                        {onEditBullets && writable && (
-                          <button
-                            type="button"
-                            className="rounded p-1 text-[var(--as-muted-fg)] transition-colors hover:bg-[var(--as-muted)] hover:text-[var(--as-fg)]"
-                            aria-label={t("cvBuilder.context.editBulletsAria", { name: item.label })}
-                            title={t("cvBuilder.context.editBullets")}
-                            data-testid={`context-bullets-${key}`}
-                            onClick={() => onEditBullets(source.key, item.item_id)}
-                          >
-                            <ListChecks className="h-3.5 w-3.5" aria-hidden />
-                          </button>
-                        )}
-                        <Link
-                          to={contextSourceLink(source.key, item.item_id)}
-                          className="rounded p-1 text-[var(--as-muted-fg)] transition-colors hover:bg-[var(--as-muted)] hover:text-[var(--as-fg)]"
-                          aria-label={t("cvBuilder.context.openItemAria", { name: item.label })}
-                          title={t("cvBuilder.context.openInProfile")}
-                          data-testid={`context-open-item-${key}`}
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-                        </Link>
-                      </span>
+                      <Link
+                        to={contextSourceLink(source.key, item.item_id)}
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded text-[var(--as-muted-fg)] transition-colors hover:bg-[var(--as-muted)] hover:text-[var(--as-fg)]"
+                        aria-label={t("cvBuilder.context.openItemAria", { name: item.label })}
+                        title={t("cvBuilder.context.openInProfile")}
+                        data-testid={`context-open-item-${key}`}
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                      </Link>
                     )}
-                    {writable && (
-                      <span className="flex shrink-0 items-center gap-0.5">
-                        {onAddVariant && (
-                          <button
-                            type="button"
-                            className="rounded p-1 text-[var(--as-accent)] hover:bg-[var(--as-muted)]"
-                            aria-label={t("cvBuilder.context.writeVariantAria", { name: item.label })}
-                            title={t("cvBuilder.context.addVariant")}
-                            data-testid={`ai-add-variant-${item.item_id}`}
-                            onClick={() => onAddVariant(source.key)}
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </span>
-                    )}
-                  </label>
+                  </div>
                   <VariantsForItem
                     sourceKey={source.key}
                     itemId={item.item_id}
@@ -526,7 +476,6 @@ function GroupRow({
                     pinnedId={synthPins[key]}
                     appliedPins={appliedPins}
                     onPinVariant={onPinVariant}
-                    onEditVariant={onEditVariant}
                     onResetVariant={onResetVariant}
                   />
                 </div>
@@ -546,15 +495,12 @@ export function ContextPanel({
   onToggleGroup,
   variants = [],
   archivedVariants = [],
-  onAddVariant,
   synthPins = {},
   appliedPins = null,
   onPinVariant,
-  onEditVariant,
   onResetVariant,
   onAddItem,
-  onEditItem,
-  onEditBullets,
+  onOpenItem,
 }: ContextPanelProps) {
   const [query, setQuery] = useState("");
   const [closedGroups, setClosedGroups] = useState<Set<string>>(new Set());
@@ -623,15 +569,12 @@ export function ContextPanel({
             onToggleGroup={onToggleGroup}
             variants={variants}
             archivedVariants={archivedVariants}
-            onAddVariant={onAddVariant}
             synthPins={synthPins}
             appliedPins={appliedPins}
             onPinVariant={onPinVariant}
-            onEditVariant={onEditVariant}
             onResetVariant={onResetVariant}
             onAddItem={onAddItem}
-            onEditItem={onEditItem}
-            onEditBullets={onEditBullets}
+            onOpenItem={onOpenItem}
             open={query.trim() !== "" ? true : !closedGroups.has(source.key) && !isEmpty(source)}
             onOpenChange={(open) =>
               setClosedGroups((previous) => {

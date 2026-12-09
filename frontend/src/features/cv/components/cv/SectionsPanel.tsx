@@ -43,7 +43,11 @@ import {
 import { CustomTextEditor, CustomTextToggle } from "@/features/cv/components/cv/CustomTextEditor";
 import { ContainerEditor } from "@/features/cv/components/cv/ContainerEditor";
 import { BlockTypePicker } from "@/features/cv/components/cv/BlockTypePicker";
-import { ItemsOrderEditor } from "@/features/cv/components/cv/ItemsOrderEditor";
+import {
+  ItemListEditor,
+  type ItemListRow,
+} from "@/features/cv/components/cv/ItemListEditor";
+import { SkillsManager } from "@/features/cv/components/cv/SkillsManager";
 
 const DRAG_GHOST_CLASS =
   "pointer-events-none fixed -left-[9999px] -top-[9999px] z-[-1] rounded-lg border-2 border-[var(--as-accent)] bg-[var(--as-surface-raised)] p-2 shadow-xl";
@@ -235,8 +239,6 @@ interface SummaryEditContext {
 function configFor(
   block: CvBlock,
   onUpdate: (patch: Record<string, unknown>) => void,
-  skillOptions: { id: string; label: string }[] = [],
-  itemOptions: { id: string; label: string }[] = [],
   synthOptions: { id: string; label: string; stale?: boolean }[] = [],
   summary: SummaryEditContext | undefined,
   t: TFunction
@@ -296,13 +298,6 @@ function configFor(
                 values={Array.isArray(props.kinds) ? (props.kinds as string[]) : []}
                 options={localize(t, EXPERIENCE_KIND_OPTIONS)}
                 onChange={(kinds) => onUpdate({ kinds })}
-              />
-            )}
-            {itemOptions.length > 0 && (
-              <ItemsOrderEditor
-                options={itemOptions}
-                order={Array.isArray(props.order) ? (props.order as string[]) : []}
-                onChange={(order) => onUpdate({ order })}
               />
             )}
           </FieldGroup>
@@ -380,7 +375,9 @@ function configFor(
                 values={Array.isArray(props.selected) ? (props.selected as string[]) : []}
                 options={synthOptions.map((entry) => ({
                   value: entry.id,
-                  label: entry.stale ? `${entry.label} (changed)` : entry.label,
+                  label: entry.stale
+                    ? `${entry.label} ${t("cvBuilder.sections.changed")}`
+                    : entry.label,
                 }))}
                 onChange={(selected) => onUpdate({ selected })}
               />
@@ -425,14 +422,6 @@ function configFor(
             max={40}
             onChange={(max_items) => onUpdate({ max_items })}
           />
-          {skillOptions.length > 0 && (
-            <ChipTogglesRow
-              label={t("cvBuilder.config.limitToSkills")}
-              values={Array.isArray(props.selected) ? (props.selected as string[]) : []}
-              options={skillOptions.map((skill) => ({ value: skill.id, label: skill.label }))}
-              onChange={(selected) => onUpdate({ selected })}
-            />
-          )}
         </FieldGroup>
       );
     case "languages":
@@ -552,8 +541,11 @@ function configFor(
 export interface SectionsPanelProps {
   blocks: CvBlock[];
   areas?: CvArea[];
-  skillOptions?: { id: string; label: string }[];
-  itemOptions?: Record<string, { id: string; label: string }[]>;
+  /** Every profile skill (the Skills manager lists selectable rows). */
+  skills?: ItemListRow[];
+  /** Context-included skill ids. */
+  includedSkillIds?: Set<string>;
+  itemOptions?: Record<string, { id: string; label: string; detail?: string; stale?: boolean }[]>;
   synthOptions?: { id: string; label: string; stale?: boolean }[];
   /** The CV's working-content field patches (summary text editor). */
   overrides?: Record<string, CvOverridePatch>;
@@ -567,12 +559,18 @@ export interface SectionsPanelProps {
   onRemoveBlock: (index: number) => void;
   onUpdateBlockProps: (index: number, patch: Record<string, unknown>) => void;
   onSetBlockHidden: (index: number, hidden: boolean) => void;
+  /** Remove an item from this CV (context exclude). */
+  onRemoveItem?: (sourceKey: string, itemId: string) => void;
+  /** Open the one item drawer. */
+  onEditItem?: (sourceKey: string, itemId: string) => void;
+  /** Surgical per-item context toggle (Skills manager). */
+  onToggleItem?: (sourceKey: string, itemId: string, included: boolean) => void;
   dragIndexRef: { current: number | null };
   onDragReorder: (target: number) => void;
 }
 
 const actionButton =
-  "cursor-pointer rounded p-1 text-[var(--as-muted-fg)] transition-colors hover:bg-[var(--as-muted)] hover:text-[var(--as-fg)]";
+  "flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--as-muted-fg)] transition-colors hover:bg-[var(--as-muted)] hover:text-[var(--as-fg)]";
 
 function SectionCard({
   block,
@@ -592,10 +590,14 @@ function SectionCard({
   onRemoveBlock,
   onUpdateBlockProps,
   onSetBlockHidden,
-  skillOptions = [],
+  skills = [],
+  includedSkillIds = new Set(),
   itemOptions = [],
   synthOptions = [],
   summaryEdit,
+  onRemoveItem,
+  onEditItem,
+  onToggleItem,
 }: {
   block: CvBlock;
   index: number;
@@ -614,10 +616,14 @@ function SectionCard({
   onRemoveBlock: (index: number) => void;
   onUpdateBlockProps: (index: number, patch: Record<string, unknown>) => void;
   onSetBlockHidden: (index: number, hidden: boolean) => void;
-  skillOptions?: { id: string; label: string }[];
-  itemOptions?: { id: string; label: string }[];
+  skills?: ItemListRow[];
+  includedSkillIds?: Set<string>;
+  itemOptions?: ItemListRow[];
   synthOptions?: { id: string; label: string; stale?: boolean }[];
   summaryEdit?: SummaryEditContext;
+  onRemoveItem?: (sourceKey: string, itemId: string) => void;
+  onEditItem?: (sourceKey: string, itemId: string) => void;
+  onToggleItem?: (sourceKey: string, itemId: string, included: boolean) => void;
 }) {
   const { t } = useTranslation();
   const Icon = blockIconOf(block.kind);
@@ -630,12 +636,23 @@ function SectionCard({
 
   let summary: string | null = null;
   if (hidden) {
-    summary = "Hidden";
+    summary = t("cvBuilder.sections.hidden");
   } else if (block.kind === "summary" && summaryEdit?.text.trim()) {
     summary = summaryEdit.text.trim();
   } else {
     summary = summaryFor(block, t);
   }
+
+  const itemSource = String(block.props?.source_key ?? "");
+  const itemOrder = Array.isArray(block.props?.order)
+    ? (block.props?.order as string[])
+    : [];
+  const skillOrder = Array.isArray(block.props?.order)
+    ? (block.props?.order as string[])
+    : [];
+  const skillSubset = Array.isArray(block.props?.selected)
+    ? (block.props?.selected as string[])
+    : [];
 
   return (
     <li
@@ -793,6 +810,35 @@ function SectionCard({
         </p>
       )}
 
+      {block.kind === "items" && itemOptions.length > 0 && onRemoveItem && (
+        <div className="px-2 pb-2" data-testid={`section-items-${index}`}>
+          <ItemListEditor
+            rows={itemOptions}
+            order={itemOrder}
+            onReorder={(order) => onUpdateBlockProps(index, { order })}
+            onRemove={(id) => onRemoveItem(itemSource, id)}
+            onEdit={onEditItem ? (id) => onEditItem(itemSource, id) : undefined}
+            testIdPrefix={`section-item-${index}`}
+            ariaLabel={t("cvBuilder.sections.itemsAria", { name: fallbackTitle })}
+          />
+        </div>
+      )}
+
+      {block.kind === "skills" && onToggleItem && (
+        <div className="px-2 pb-2" data-testid={`section-skills-${index}`}>
+          <SkillsManager
+            skills={skills}
+            included={includedSkillIds}
+            order={skillOrder}
+            selectedSubset={skillSubset}
+            maxItems={asNumber(block.props?.max_items, 18)}
+            onToggle={(id, included) => onToggleItem("skills", id, included)}
+            onReorder={(order) => onUpdateBlockProps(index, { order })}
+            onClearSubset={() => onUpdateBlockProps(index, { selected: [] })}
+          />
+        </div>
+      )}
+
       {isCustomText && open && (
         <div className="cv-collapse mt-1.5" data-open="true">
           <div>
@@ -809,8 +855,6 @@ function SectionCard({
             {configFor(
               block,
               (patch) => onUpdateBlockProps(index, patch),
-              skillOptions,
-              itemOptions,
               synthOptions,
               summaryEdit,
               t
@@ -836,7 +880,8 @@ function SectionCard({
 export function SectionsPanel({
   blocks,
   areas = areasForDesign(null),
-  skillOptions = [],
+  skills = [],
+  includedSkillIds = new Set(),
   itemOptions = {},
   synthOptions = [],
   overrides = {},
@@ -849,6 +894,9 @@ export function SectionsPanel({
   onRemoveBlock,
   onUpdateBlockProps,
   onSetBlockHidden,
+  onRemoveItem,
+  onEditItem,
+  onToggleItem,
   dragIndexRef,
   onDragReorder,
 }: SectionsPanelProps) {
@@ -930,11 +978,15 @@ export function SectionsPanel({
       onRemoveBlock={onRemoveBlock}
       onUpdateBlockProps={onUpdateBlockProps}
       onSetBlockHidden={onSetBlockHidden}
-      skillOptions={skillOptions}
+      skills={skills}
+      includedSkillIds={includedSkillIds}
       itemOptions={
         block.kind === "items" ? itemOptions[String(block.props?.source_key ?? "")] ?? [] : []
       }
       synthOptions={block.kind === "synth_items" ? synthOptions : []}
+      onRemoveItem={onRemoveItem}
+      onEditItem={onEditItem}
+      onToggleItem={onToggleItem}
       summaryEdit={
         block.kind === "summary"
           ? {

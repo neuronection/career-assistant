@@ -5,9 +5,8 @@ import {
   Layers,
   LayoutList,
   Palette,
-  X,
 } from "lucide-react";
-import { Button, SegmentedTabs } from "@/components/ui";
+import { Button, PanelModal, SegmentedTabs } from "@/components/ui";
 import { PhotoPicker } from "@/features/cv/components/cv/PhotoPicker";
 import { SectionsPanel } from "@/features/cv/components/cv/SectionsPanel";
 import { DesignTokenEditor } from "@/features/cv/components/cv/DesignTokenEditor";
@@ -85,8 +84,9 @@ interface InspectorPanelProps {
 
   blocks: CvBlock[];
   areas?: CvArea[];
-  skillOptions?: { id: string; label: string }[];
-  itemOptions?: Record<string, { id: string; label: string }[]>;
+  skills?: { id: string; label: string; detail?: string }[];
+  includedSkillIds?: Set<string>;
+  itemOptions?: Record<string, { id: string; label: string; detail?: string; stale?: boolean }[]>;
   synthOptions?: { id: string; label: string; stale?: boolean }[];
   overrides?: Record<string, CvOverridePatch>;
   onUpdateOverride?: (ref: string, field: string, value: string) => void;
@@ -98,6 +98,9 @@ interface InspectorPanelProps {
   onRemoveBlock: (index: number) => void;
   onUpdateBlockProps: (index: number, patch: Record<string, unknown>) => void;
   onSetBlockHidden: (index: number, hidden: boolean) => void;
+  onRemoveItem?: (sourceKey: string, itemId: string) => void;
+  onEditItem?: (sourceKey: string, itemId: string) => void;
+  onToggleItem?: (sourceKey: string, itemId: string, included: boolean) => void;
   dragIndexRef: { current: number | null };
   onDragReorder: (target: number) => void;
 
@@ -437,73 +440,70 @@ function ProposalsSlideOver({
   };
 
   return (
-    <div className="fixed inset-0 z-[var(--as-z-modal)]">
+    <PanelModal
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      size="md"
+      title={t("cvBuilder.proposalsReviewAria", { action: suggestion.action })}
+      description={t("cvBuilder.proposalsKeyHint", { action: suggestion.action })}
+      data-testid="proposals-slideover"
+      onKeyDown={handleKeyDown}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        setTimeout(() => {
+          listRef.current
+            ?.querySelector<HTMLButtonElement>("[data-testid='apply-proposal']")
+            ?.focus();
+        }, 0);
+      }}
+    >
       <div
-        className="absolute inset-0 bg-black/20"
-        onClick={onClose}
-        aria-hidden
-      />
-      <div
-        role="dialog"
-        aria-label={t("cvBuilder.proposalsReviewAria", { action: suggestion.action })}
+        ref={listRef}
         onKeyDown={handleKeyDown}
-        className="cv-slideover-in absolute inset-y-0 right-0 flex w-full max-w-sm flex-col border-l border-[var(--as-border)] bg-[var(--as-surface)] shadow-xl"
-        data-testid="proposals-slideover"
+        className="space-y-2"
+        data-testid="proposals"
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-[var(--as-border)] p-3">
-          <p className="text-xs font-semibold uppercase text-[var(--as-muted-fg)]">
-            {t("cvBuilder.proposalsKeyHint", { action: suggestion.action })}
+        {suggestion.gaps.map((gap) => (
+          <p key={gap.source_key} className="rounded-lg border border-[var(--as-border)] bg-[var(--as-surface-raised)] p-2 text-xs">
+            <AlertTriangle className="mr-1 inline h-3 w-3 text-amber-500" />
+            {gap.message}
           </p>
-          <button
-            type="button"
-            aria-label={t("cvBuilder.closeProposals")}
-            onClick={onClose}
-            className="rounded p-0.5 hover:bg-[var(--as-muted)]"
+        ))}
+        {suggestion.proposals.map((entry, index) => (
+          <div
+            key={index}
+            className="rounded-lg border border-[var(--as-border)] bg-[var(--as-surface-raised)] p-2.5"
+            data-testid="proposal-card"
           >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3" data-testid="proposals">
-          {suggestion.gaps.map((gap) => (
-            <p key={gap.source_key} className="rounded-lg border border-[var(--as-border)] bg-[var(--as-surface-raised)] p-2 text-xs">
-              <AlertTriangle className="mr-1 inline h-3 w-3 text-amber-500" />
-              {gap.message}
-            </p>
-          ))}
-          {suggestion.proposals.map((entry, index) => (
-            <div
-              key={index}
-              className="rounded-lg border border-[var(--as-border)] bg-[var(--as-surface-raised)] p-2.5"
-              data-testid="proposal-card"
-            >
-              <p className="text-sm">{entry.proposal.text}</p>
-              {entry.proposal.rationale && (
-                <p className="mt-1 text-xs text-[var(--as-muted-fg)]">{entry.proposal.rationale}</p>
-              )}
-              {!entry.verified && (
-                <p className="mt-1 text-xs text-amber-700">{t("cvBuilder.flaggedContext")}</p>
-              )}
-              <div className="mt-2 flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  data-testid="apply-proposal"
-                  disabled={!entry.verified}
-                  onClick={() => onApply(entry.proposal)}
-                >
-                  <Check className="mr-1 h-3 w-3" /> {t("cvBuilder.apply")}
-                </Button>
-              </div>
+            <p className="text-sm">{entry.proposal.text}</p>
+            {entry.proposal.rationale && (
+              <p className="mt-1 text-xs text-[var(--as-muted-fg)]">{entry.proposal.rationale}</p>
+            )}
+            {!entry.verified && (
+              <p className="mt-1 text-xs text-amber-700">{t("cvBuilder.flaggedContext")}</p>
+            )}
+            <div className="mt-2 flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                data-testid="apply-proposal"
+                disabled={!entry.verified}
+                onClick={() => onApply(entry.proposal)}
+              >
+                <Check className="mr-1 h-3 w-3" /> {t("cvBuilder.apply")}
+              </Button>
             </div>
-          ))}
-          {suggestion.proposals.length === 0 && suggestion.gaps.length === 0 && (
-            <p className="text-xs text-[var(--as-muted-fg)]">
-              {t("cvBuilder.noProposals")}
-            </p>
-          )}
-        </div>
+          </div>
+        ))}
+        {suggestion.proposals.length === 0 && suggestion.gaps.length === 0 && (
+          <p className="text-xs text-[var(--as-muted-fg)]">
+            {t("cvBuilder.noProposals")}
+          </p>
+        )}
       </div>
-    </div>
+    </PanelModal>
   );
 }
 

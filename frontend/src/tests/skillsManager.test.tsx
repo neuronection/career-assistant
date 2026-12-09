@@ -1,0 +1,82 @@
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+
+import { SkillsManager } from "@/features/cv/components/cv/SkillsManager";
+
+const skills = [
+  { id: "python", label: "Python", detail: "Programming" },
+  { id: "sql", label: "SQL", detail: "Programming" },
+  { id: "figma", label: "Figma", detail: "Design" },
+];
+
+function renderManager(overrides: Partial<Parameters<typeof SkillsManager>[0]> = {}) {
+  const onToggle = vi.fn();
+  const onReorder = vi.fn();
+  const onClearSubset = vi.fn();
+  render(
+    <SkillsManager
+      skills={skills}
+      included={new Set(["python", "sql", "figma"])}
+      order={[]}
+      selectedSubset={[]}
+      maxItems={18}
+      onToggle={onToggle}
+      onReorder={onReorder}
+      onClearSubset={onClearSubset}
+      {...overrides}
+    />
+  );
+  return { onToggle, onReorder, onClearSubset };
+}
+
+describe("SkillsManager — plan 230 U3", () => {
+  it("unchecks and checks skills through the per-item toggle", () => {
+    const { onToggle } = renderManager();
+    fireEvent.click(screen.getByTestId("skills-check-figma"));
+    expect(onToggle).toHaveBeenCalledWith("figma", false);
+    fireEvent.click(screen.getByTestId("skills-check-python"));
+    expect(onToggle).toHaveBeenCalledWith("python", false);
+  });
+
+  it("reorders the whole selection, not a subset", () => {
+    const { onReorder } = renderManager();
+    fireEvent.click(screen.getByTestId("skills-down-python"));
+    expect(onReorder).toHaveBeenCalledWith(["sql", "python", "figma"]);
+  });
+
+  it("groups by category while keeping one list", () => {
+    renderManager();
+    expect(screen.getByTestId("skills-group-Programming")).toBeInTheDocument();
+    expect(screen.getByTestId("skills-group-Design")).toBeInTheDocument();
+  });
+
+  it("shows the AI subset banner and clears the subset", () => {
+    const { onClearSubset } = renderManager({
+      selectedSubset: ["python"],
+    });
+    expect(screen.getByTestId("skills-ai-subset-banner")).toHaveTextContent(
+      "This section uses an AI-selected subset."
+    );
+    fireEvent.click(screen.getByTestId("skills-manage-all"));
+    expect(onClearSubset).toHaveBeenCalled();
+  });
+
+  it("explains the 40-item ceiling instead of offering a dead raise", () => {
+    const many = Array.from({ length: 45 }, (_, index) => ({
+      id: `skill-${index}`,
+      label: `Skill ${index}`,
+      detail: "Programming",
+    }));
+    renderManager({ skills: many, included: new Set(), maxItems: 40 });
+    expect(screen.getByTestId("skills-max-hint")).toHaveTextContent(
+      "40 is the maximum per section — split into two sections."
+    );
+  });
+
+  it("uses checkboxes with an accessible include label", () => {
+    renderManager();
+    expect(
+      screen.getByRole("checkbox", { name: "Include Figma on this CV" }),
+    ).toBeInTheDocument();
+  });
+});
