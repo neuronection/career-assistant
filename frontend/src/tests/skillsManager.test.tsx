@@ -91,5 +91,9 @@ describe("SkillsManager — plan 230 U3", () => {
     expect(screen.getByTestId("skills-row-python").className).toContain(
       "ca-list-row"
     );
+    expect(
+      screen.getByTestId("skills-row-python").querySelector(".ca-list-label")
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("skills-order-python")).toBeInTheDocument();
   });
 });

@@ -220,7 +220,7 @@ export function ItemListEditor({
                     className="h-4 w-4 shrink-0 accent-[var(--as-accent)]"
                   />
                 ) : null}
-                <span className="min-w-[7rem] flex-1">
+                <span className="ca-list-label min-w-[6rem] flex-1">
                   <span className="flex items-start gap-1">
                     <span
                       className="line-clamp-2 min-w-0 break-words"
@@ -256,26 +256,31 @@ export function ItemListEditor({
                     <Pencil className="h-3.5 w-3.5" aria-hidden />
                   </button>
                 )}
-                <button
-                  type="button"
-                  className={actionButton}
-                  aria-label={t("cvBuilder.items.moveUpAria", { name: row.label })}
-                  data-testid={`${testIdPrefix}-up-${row.id}`}
-                  disabled={index === 0}
-                  onClick={() => move(row.id, -1)}
+                <span
+                  className="ca-order-cluster flex shrink-0 items-center gap-0.5"
+                  data-testid={`${testIdPrefix}-order-${row.id}`}
                 >
-                  <ArrowUp className="h-3.5 w-3.5" aria-hidden />
-                </button>
-                <button
-                  type="button"
-                  className={actionButton}
-                  aria-label={t("cvBuilder.items.moveDownAria", { name: row.label })}
-                  data-testid={`${testIdPrefix}-down-${row.id}`}
-                  disabled={index === ordered.length - 1}
-                  onClick={() => move(row.id, 1)}
-                >
-                  <ArrowDown className="h-3.5 w-3.5" aria-hidden />
-                </button>
+                  <button
+                    type="button"
+                    className={actionButton}
+                    aria-label={t("cvBuilder.items.moveUpAria", { name: row.label })}
+                    data-testid={`${testIdPrefix}-up-${row.id}`}
+                    disabled={index === 0}
+                    onClick={() => move(row.id, -1)}
+                  >
+                    <ArrowUp className="h-3.5 w-3.5" aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    className={actionButton}
+                    aria-label={t("cvBuilder.items.moveDownAria", { name: row.label })}
+                    data-testid={`${testIdPrefix}-down-${row.id}`}
+                    disabled={index === ordered.length - 1}
+                    onClick={() => move(row.id, 1)}
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" aria-hidden />
+                  </button>
+                </span>
                 {onRemove && (
                   <button
                     type="button"

@@ -215,6 +215,32 @@ def _watch_dialogs(page: Page) -> list[str]:
     return seen
 
 
+def test_cv_edit_section_rows_fit_mobile(page) -> None:
+    """390px: item rows wrap their actions instead of clipping them."""
+    _create_experience(page)
+    _set_skills(page)
+    cv_id = _create_cv(page, "E2E Mobile Rows CV")
+    page.set_viewport_size({"width": 390, "height": 844})
+    _open_builder(page, cv_id)
+    page.get_by_test_id("pane-inspector").click()
+
+    row = page.locator(
+        '[data-testid^="section-item-"][data-testid*="-row-"]'
+    ).first
+    expect(row).to_be_visible(timeout=20_000)
+    assert page.evaluate(
+        "document.documentElement.scrollWidth <= window.innerWidth + 1"
+    )
+    row_box = row.bounding_box()
+    assert row_box is not None
+    for action in row.locator("button").all():
+        box = action.bounding_box()
+        if box is None:
+            continue
+        assert box["x"] >= row_box["x"] - 1
+        assert box["x"] + box["width"] <= row_box["x"] + row_box["width"] + 1
+
+
 def test_cv_edit_drawer_is_cv_local_and_exports_agree(page) -> None:
     dialogs = _watch_dialogs(page)
     item_id = _create_experience(page)

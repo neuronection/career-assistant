@@ -139,6 +139,28 @@ describe("ItemListEditor — plan 230 U1/U3", () => {
     expect(screen.queryByTestId("skills-remove-b")).toBeNull();
   });
 
+  it("wraps item actions instead of clipping them in a narrow row", () => {
+    render(
+      <ItemListEditor
+        rows={rows}
+        onReorder={vi.fn()}
+        onEdit={vi.fn()}
+        onRemove={vi.fn()}
+        testIdPrefix="section-item-0"
+      />
+    );
+    const row = screen.getByTestId("section-item-0-row-a");
+    expect(row.className).toContain("ca-list-row");
+    expect(row.className).toContain("min-w-0");
+    expect(screen.getByTestId("section-item-0-editor").className).toContain(
+      "overflow-hidden"
+    );
+    expect(
+      screen.getByTestId("section-item-0-order-a").className
+    ).toContain("ca-order-cluster");
+    expect(screen.getByTestId("section-item-0-remove-a")).toBeInTheDocument();
+  });
+
   it("groups rows by category while keeping the flat order", () => {
     render(
       <ItemListEditor

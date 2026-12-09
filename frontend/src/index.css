@@ -15,15 +15,22 @@ body {
   overscroll-behavior: contain;
 }
 
-/* Plan 230 post-U6: the Skills manager lives in the narrow inspector rail.
-   Rows wrap their order controls below the two-line label instead of
-   truncating it to a few characters; drag, ↑/↓, Home/End still order. */
-.ca-skills-manager {
-  container-type: inline-size;
+/* Plan 230 post-U6: item rows wrap their actions below a two-line label
+   when the rail/viewport is narrow (390px mobile and the 258px inspector).
+   Skills rows keep the same pattern but stay on one line with a shrinkable
+   label so the rail does not grow to 150px per row. */
+.ca-list-row {
+  flex-wrap: wrap;
 }
 
 .ca-skills-manager .ca-list-row {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+  padding-block: 0.25rem;
+}
+
+.ca-skills-manager .ca-list-label {
+  min-width: 0;
 }
 
 /* CV-intake review pills: extraction-confidence tone. */
