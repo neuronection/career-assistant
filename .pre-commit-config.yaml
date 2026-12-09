@@ -1,0 +1,52 @@
+# Local-only hooks. Do not add a remote `repo:` or run `pre-commit autoupdate`:
+# the family keeps hooks reviewed in-repo and fast; full gates stay in preflight
+# and CI. Install with:
+#   pre-commit install --install-hooks
+#   pre-commit install --hook-type commit-msg
+# Byte-identical vendored family contracts and generated modules: lint findings
+# belong in the dev canonical, not the product copy.
+exclude: ^backend/app/(storage/(object_storage|object_storage_migrate|retrieval_ops|vector_contract|tokenizer_contract)|extensions/(contract|polite_http|conformance|extension_sources|isolation)|ai/(model_pricing|model_pricing_data|flow_events|providers/presets_data))\.py$
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check (staged backend)
+        entry: uv run --no-sync ruff check --fix
+        language: system
+        files: ^backend/.*\.py$
+        pass_filenames: true
+
+      - id: ruff-format
+        name: ruff format (staged backend)
+        entry: uv run --no-sync ruff format
+        language: system
+        files: ^backend/.*\.py$
+        pass_filenames: true
+
+      - id: mypy
+        name: mypy (staged backend modules)
+        entry: bash scripts/pre-commit-mypy.sh
+        language: system
+        files: ^backend/app/.*\.py$
+        pass_filenames: true
+
+      - id: i18n
+        name: translation catalogs
+        entry: python3 scripts/translations/check_translations.py
+        language: system
+        files: ^((backend|frontend)/.*(locale|i18n|translations)|scripts/translations/)
+        pass_filenames: false
+
+      - id: zh-hans
+        name: zh-Hans mechanical gate
+        entry: node scripts/check-zh-hans.mjs
+        language: system
+        files: ^((backend|frontend)/.*(locale|i18n|translations)|scripts/translations/)
+        pass_filenames: false
+
+      - id: commit-msg
+        name: conventional commit message
+        entry: python3 scripts/check-commit-msg.py
+        language: system
+        stages: [commit-msg]
+        pass_filenames: true
