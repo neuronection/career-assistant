@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
@@ -639,25 +640,7 @@ jobs:
       - name: Build bundle
         run: ./packaging/build-linux.sh bundle
       - name: Smoke test frozen bundle (headless web mode)
-        run: |
-          trap 'echo "=== smoke.log ==="; cat smoke.log; echo "=== bundle SPA dist ==="; ls -la backend/dist/careerassistant/_internal/frontend/dist/ || true' EXIT
-          CAREER_DATA_DIR="$PWD/packaging/_smoke" CAREER_SKIP_SEED=1 CAREER_API_PORT=8199 \
-            timeout 30 backend/dist/careerassistant/careerassistant web > smoke.log 2>&1 &
-          ok=""
-          for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8199/health > health.json 2>/dev/null; then ok=1; break; fi
-            sleep 1
-          done
-          if [[ -z "$ok" ]]; then echo "server never became healthy" >&2; exit 1; fi
-          grep '"status": *"ok"' health.json
-          curl -fsS http://127.0.0.1:8199/ | grep -q 'id="root"'
-          # Unknown /api/v1 routes must return a JSON error, never the SPA
-          # shell. `web` mode arms the §11 shell-token gate, so an
-          # unauthenticated curl is refused (403) before routing could 404.
-          resp="$(curl -sS -o notfound.json -w '%{http_code} %{content_type}' \
-            http://127.0.0.1:8199/api/v1/definitely-not-a-route)"
-          [[ "$resp" =~ ^(403|404)\ application/json ]]
-          grep -q '"detail"' notfound.json
+        run: ./packaging/smoke-bundle.sh
       - name: Smoke test desktop launch under xvfb (frozen bundle)
         run: |
           set +e
