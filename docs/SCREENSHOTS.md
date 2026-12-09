@@ -124,11 +124,11 @@ _CV builder — live preview of a modern sidebar CV (profile, skills and languag
 
 _CV editing — one item drawer for every field, the Skills manager beside the page._
 
-![cv-builder-edit — CV editing — one item drawer for every field, the Skills manager beside the page.](images/cv-builder-edit-desktop--skills.png)
+![cv-builder-edit — CV editing — one item drawer for every field, the Skills manager beside the page.](images/cv-builder-edit-desktop--drawer.png)
 
 #### Storyboard
 
-_2 frames in order._
+_3 frames in order._
 
 **The item drawer — title, org, dates, description and bullets, each field marked Profile or This CV only.**
 
@@ -138,6 +138,10 @@ _2 frames in order._
 
 ![cv-builder-edit — The Skills manager — every profile skill with include, uncheck and order in one list.](images/cv-builder-edit-desktop--skills.png)
 
+**The Design tab — the compact template trigger with its rendered page thumbnail.**
+
+![cv-builder-edit — The Design tab — the compact template trigger with its rendered page thumbnail.](images/cv-builder-edit-desktop--design.png)
+
 ### cv-builder-edit-narrow
 
 _CV editing at 640×480 and on a phone — the same drawer and Skills manager in the inspector pane._
@@ -146,19 +150,23 @@ _CV editing at 640×480 and on a phone — the same drawer and Skills manager in
 
 #### Storyboard
 
-_3 frames in order._
+_4 frames in order._
 
 **The Sections outline at a narrow width — Add section and the suggested profile sections.**
 
 ![cv-builder-edit-narrow — The Sections outline at a narrow width — Add section and the suggested profile sections.](images/cv-builder-edit-narrow-compact--skills.png)
 
-**Section item rows — edit, order and remove wrap under the label instead of clipping at phone width.**
+**Section item rows — edit, order and remove in one right-aligned cluster that wraps at phone width.**
 
-![cv-builder-edit-narrow — Section item rows — edit, order and remove wrap under the label instead of clipping at phone width.](images/cv-builder-edit-narrow-compact--items.png)
+![cv-builder-edit-narrow — Section item rows — edit, order and remove in one right-aligned cluster that wraps at phone width.](images/cv-builder-edit-narrow-compact--items.png)
 
 **The item drawer at a narrow width — the one content editor, full screen on a phone.**
 
 ![cv-builder-edit-narrow — The item drawer at a narrow width — the one content editor, full screen on a phone.](images/cv-builder-edit-narrow-compact--drawer.png)
+
+**The Design tab at a narrow width — the compact template trigger with its page thumbnail.**
+
+![cv-builder-edit-narrow — The Design tab at a narrow width — the compact template trigger with its page thumbnail.](images/cv-builder-edit-narrow-compact--design.png)
 
 ## Your profile
 

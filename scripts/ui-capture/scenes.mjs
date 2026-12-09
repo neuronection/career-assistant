@@ -243,6 +243,7 @@ export const scenes = [
         id: "drawer",
         caption: "The item drawer — title, org, dates, description and bullets, each field marked Profile or This CV only.",
         waitForSelector: "[data-testid='item-drawer']",
+        still: true,
         actions: [
           { action: "waitFor", selector: "[data-testid='builder-inspector']", timeout: 20000 },
           { action: "click", selector: "[data-testid^='section-item-'][data-testid*='-edit-']" },
@@ -259,6 +260,15 @@ export const scenes = [
           { action: "wait", ms: 400 },
           { action: "click", selector: "[data-testid^='skills-handle-']" },
           { action: "wait", ms: 800 },
+        ],
+      },
+      {
+        id: "design",
+        caption: "The Design tab — the compact template trigger with its rendered page thumbnail.",
+        actions: [
+          { action: "click", selector: "[data-as='segmented-tabs'] button[role='tab']:last-of-type" },
+          { action: "waitFor", selector: "[data-testid='template-picker']", timeout: 20000 },
+          { action: "wait", ms: 1200 },
         ],
       },
     ],
@@ -285,9 +295,9 @@ export const scenes = [
       },
       {
         id: "items",
-        caption: "Section item rows — edit, order and remove wrap under the label instead of clipping at phone width.",
+        caption: "Section item rows — edit, order and remove in one right-aligned cluster that wraps at phone width.",
         actions: [
-          { action: "click", selector: "[data-testid^='section-item-'][data-testid*='-label-']" },
+          { action: "click", selector: "[data-testid^='section-item-'][data-testid*='-handle-']" },
           { action: "wait", ms: 600 },
         ],
       },
@@ -295,10 +305,22 @@ export const scenes = [
         id: "drawer",
         caption: "The item drawer at a narrow width — the one content editor, full screen on a phone.",
         waitForSelector: "[data-testid='item-drawer']",
+        still: true,
         actions: [
           { action: "click", selector: "[data-testid^='section-item-'][data-testid*='-edit-']" },
           { action: "waitFor", selector: "[data-testid='item-drawer-input-title']", timeout: 20000 },
           { action: "wait", ms: 800 },
+        ],
+      },
+      {
+        id: "design",
+        caption: "The Design tab at a narrow width — the compact template trigger with its page thumbnail.",
+        actions: [
+          { action: "click", selector: "[data-testid='item-drawer-cancel']" },
+          { action: "wait", ms: 400 },
+          { action: "click", selector: "[data-as='segmented-tabs'] button[role='tab']:last-of-type" },
+          { action: "waitFor", selector: "[data-testid='template-picker']", timeout: 20000 },
+          { action: "wait", ms: 1200 },
         ],
       },
     ],
