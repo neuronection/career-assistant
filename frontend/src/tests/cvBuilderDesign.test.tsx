@@ -80,6 +80,18 @@ describe("CvBuilder — plan 85 consolidated Design tab", () => {
     );
   });
 
+  it("renders the photo section heading as a string, not the catalogue object", async () => {
+    renderBuilder();
+    await screen.findByTestId("preview-frame");
+    await openInspectorTab("design");
+    const body = await screen.findByTestId("inspector-body-design");
+    const heading = within(body).getByRole("heading", { name: "Photo" });
+    expect(heading.tagName).toBe("H3");
+    expect(heading).toHaveTextContent("Photo");
+    expect(heading).not.toHaveTextContent("cvBuilder.photo");
+    expect(heading).not.toHaveTextContent("returned an object");
+  });
+
   it("opens the gallery from the compact template control", async () => {
     renderBuilder();
     await screen.findByTestId("preview-frame");

@@ -1543,6 +1543,7 @@
     "templateLabel": "Plantilla",
     "bankDefault": "Predeterminado del banco",
     "photo": {
+      "heading": "Foto",
       "defaultTitle": "{{name}} (predeterminada del perfil)",
       "drop": "Arrastre una foto o haga clic para subirla",
       "hint": "PNG, JPEG o WebP · máx. 2 MB — se añadirá a su galería",

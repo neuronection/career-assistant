@@ -3771,6 +3771,7 @@
     "templateLabel": "Vorlage",
     "bankDefault": "Bank-Standard",
     "photo": {
+      "heading": "Foto",
       "defaultTitle": "{{name}} (Standardprofil)",
       "drop": "Foto hochladen oder auswählen",
       "hint": "PNG, JPEG oder WebP · max 2 MB — hinzugefügt zu Ihrer Galerie",

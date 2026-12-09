@@ -15,7 +15,9 @@ All notable changes to **Career Assistant** are documented here.
   summary** with a **Detach** action, version-owned fields ask before
   detaching, a Context group toggle is one `PUT /context` write (pins survive),
   empty items sections explain how to include them, and mobile item actions
-  wrap as one right-aligned cluster. Per-CV basics remain profile-owned.
+  wrap as one right-aligned cluster. Per-CV basics remain profile-owned. The
+  Design tab's photo section heading resolves to its label instead of a
+  catalogue-object error.
 
 - **CV Studio docs are split into an overview, editing and precedence.** The
   user guide now has [Editing a CV](docs/user/cv-builder-editing.md) and

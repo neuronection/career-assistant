@@ -3772,6 +3772,7 @@
     "templateLabel": "Template",
     "bankDefault": "Bank default",
     "photo": {
+      "heading": "Photo",
       "defaultTitle": "{{name}} (profile default)",
       "drop": "Drop a photo or click to upload",
       "hint": "PNG, JPEG or WebP · max 2 MB — added to your gallery",

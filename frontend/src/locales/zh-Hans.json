@@ -1497,6 +1497,7 @@
       "noSavedPostings": "在“探索”中保存一条职位信息，即可据此定制这份简历。"
     },
     "photo": {
+      "heading": "照片",
       "defaultTitle": "{{name}}（个人资料默认照片）",
       "drop": "拖放照片或点击上传",
       "hint": "PNG、JPEG 或 WebP · 最大 2 MB—添加到您的图库",

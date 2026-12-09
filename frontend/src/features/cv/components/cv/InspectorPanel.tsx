@@ -286,7 +286,7 @@ function DesignTab({
 
         {mode !== "cover_letter" && (
           <section className="space-y-1.5">
-            <h3 className={sectionLabel}>{t("cvBuilder.photo")}</h3>
+            <h3 className={sectionLabel}>{t("cvBuilder.photo.heading")}</h3>
             <PhotoPicker
               photos={photos}
               photoId={photoId}
