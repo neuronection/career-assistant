@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { TooltipProvider } from "@neuronection/assistant-ui";
-import { aiAction, compileCv, createAssistantSession, createCoverLetter, cv, exportCv, fetchAssistantMessages, fetchCv, fetchCvRuns, fetchLint, fetchPhotoBlobUrl, fetchPhotoGallery, fetchTemplatePreview, fetchTemplates, fetchVersionPreview, fetchVersions, lint, openInspectorTab, patchCv, preview, previewCv, resetCvStudioMocks, restoreVersion, setContext, sidebarTemplate, typeIntoRichText, uploadGalleryPhoto } from "@/tests/cvStudioHarness";
+import { aiAction, compileCv, createAssistantSession, createCoverLetter, cv, exportCv, fetchAssistantMessages, fetchCv, fetchCvRuns, fetchLint, fetchPhotoBlobUrl, fetchPhotoGallery, fetchTemplatePreview, fetchTemplates, fetchVersionPreview, fetchVersions, lint, openInspectorTab, patchCv, preview, previewCv, resetCvStudioMocks, restoreVersion, setContext, setContextItem, sidebarTemplate, typeIntoRichText, uploadGalleryPhoto } from "@/tests/cvStudioHarness";
 import { CvBuilder } from "@/features/cv/pages/CvBuilder";
 import { useChatStore } from "@/stores/chatStore";
 import { CvStudio } from "@/features/cv/pages/CvStudio";
@@ -635,27 +635,11 @@ describe("CvBuilder", () => {
     );
   });
 
-  it("opens the template style editor from the Design tab Customize button", async () => {
-    renderBuilder();
-    await openInspectorTab("design");
-    expect(screen.getByTestId("customize-template")).toBeDisabled();
-    fireEvent.change(await screen.findByTestId("template-picker"), {
-      target: { value: "tpl-1" },
-    });
-    await waitFor(() =>
-      expect(screen.getByTestId("customize-template")).toBeEnabled()
-    );
-    fireEvent.click(screen.getByTestId("customize-template"));
-    expect(await screen.findByTestId("template-title")).toHaveValue(
-      "Classic Serif"
-    );
-  });
-
   it("opens the template style editor from the gallery Customize button", async () => {
     renderBuilder();
     await screen.findByTestId("preview-frame");
     await openInspectorTab("design");
-    fireEvent.click(screen.getByTestId("browse-templates"));
+    fireEvent.click(screen.getByTestId("template-picker"));
     fireEvent.click(await screen.findByTestId("edit-template-tpl-1"));
     expect(await screen.findByTestId("template-title")).toHaveValue(
       "Classic Serif"
@@ -737,16 +721,29 @@ describe("CvBuilder", () => {
   });
 
   it("toggles a whole context group with the tri-state header switch", async () => {
+    cv.context = { mode: "all", include: [], exclude: [] };
     previewCv.mockImplementation(async () => {
-      const include = setContext.mock.calls.length
-        ? setContext.mock.calls[setContext.mock.calls.length - 1][1].include
-        : [
-            { source_key: "experience", item_id: "exp-1" },
-            { source_key: "skills", item_id: "sk-1" },
-          ];
+      const context = cv.context;
+      const all = [
+        { source_key: "experience", item_id: "exp-1" },
+        { source_key: "skills", item_id: "sk-1" },
+      ];
+      const included = (ref: { source_key: string; item_id: string }) => {
+        const inExclude = (context.exclude ?? []).some(
+          (row) =>
+            row.source_key === ref.source_key && row.item_id === ref.item_id
+        );
+        const inInclude = (context.include ?? []).some(
+          (row) =>
+            row.source_key === ref.source_key && row.item_id === ref.item_id
+        );
+        if (context.mode === "all") return !inExclude;
+        if (context.mode === "none") return inInclude;
+        return inInclude && !inExclude;
+      };
       const snapshotIndex: Record<string, string[]> = {};
-      for (const entry of include) {
-        (snapshotIndex[entry.source_key] ??= []).push(entry.item_id);
+      for (const ref of all) {
+        if (included(ref)) (snapshotIndex[ref.source_key] ??= []).push(ref.item_id);
       }
       return {
         ...preview,
@@ -759,10 +756,13 @@ describe("CvBuilder", () => {
       name: "Include all Skills",
     });
     fireEvent.click(groupToggle);
-    await waitFor(() => expect(setContext).toHaveBeenCalled());
-    expect(setContext.mock.calls[0][1].include).toEqual([
-      { source_key: "experience", item_id: "exp-1" },
-    ]);
+    await waitFor(() =>
+      expect(setContext).toHaveBeenLastCalledWith("cv-1", {
+        mode: "all",
+        include: [],
+        exclude: [{ source_key: "skills", item_id: "sk-1" }],
+      }),
+    );
     await waitFor(() =>
       expect(
         screen.getByRole("checkbox", { name: "Include all Skills" }),
@@ -771,11 +771,14 @@ describe("CvBuilder", () => {
     fireEvent.click(
       screen.getByRole("checkbox", { name: "Include all Skills" }),
     );
-    await waitFor(() => expect(setContext).toHaveBeenCalledTimes(2));
-    expect(setContext.mock.calls[1][1].include).toEqual([
-      { source_key: "experience", item_id: "exp-1" },
-      { source_key: "skills", item_id: "sk-1" },
-    ]);
+    await waitFor(() =>
+      expect(setContext).toHaveBeenLastCalledWith("cv-1", {
+        mode: "all",
+        include: [],
+        exclude: [],
+      }),
+    );
+    expect(setContextItem).not.toHaveBeenCalled();
   });
 
   it("summarizes coverage and per-group inclusion at a glance", async () => {
@@ -828,16 +831,14 @@ describe("CvBuilder", () => {
     expect(inspectorBtn).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("unticking an item switches the context to custom include-list", async () => {
+  it("unticking an item writes the surgical per-item context exclusion", async () => {
     renderBuilder();
     await openInspectorTab("context");
     const toggle = await screen.findByTestId("context-toggle-skills:sk-1");
     fireEvent.click(toggle);
-    await waitFor(() => expect(setContext).toHaveBeenCalled());
-    const [cvId, body] = setContext.mock.calls[0];
-    expect(cvId).toBe("cv-1");
-    expect(body.mode).toBe("custom");
-    expect(body.include).toEqual([{ source_key: "experience", item_id: "exp-1" }]);
+    await waitFor(() =>
+      expect(setContextItem).toHaveBeenCalledWith("cv-1", "skills", "sk-1", false),
+    );
     await waitFor(() => expect(previewCv).toHaveBeenCalledTimes(2));
   });
 
@@ -909,18 +910,21 @@ describe("CvBuilder", () => {
     );
   });
 
-  it("applies a template via the picker", async () => {
+  it("opens the gallery from the template picker trigger", async () => {
     renderBuilder();
     await openInspectorTab("design");
     const picker = await screen.findByTestId("template-picker");
-    fireEvent.change(picker, { target: { value: "tpl-1" } });
-    await waitFor(() => expect(patchCv).toHaveBeenCalledWith("cv-1", { template_id: "tpl-1" }));
+    expect(picker).toHaveTextContent("Classic Serif");
+    expect(picker).toHaveTextContent("Bank template");
+    expect(within(picker).getByTestId("cv-card-thumbnail")).toBeInTheDocument();
+    fireEvent.click(picker);
+    expect(await screen.findByTestId("template-card")).toBeInTheDocument();
   });
 
   it("browses templates in the builder and applies with a preview", async () => {
     renderBuilder();
     await openInspectorTab("design");
-    fireEvent.click(await screen.findByTestId("browse-templates"));
+    fireEvent.click(await screen.findByTestId("template-picker"));
     const card = await screen.findByTestId("template-card");
     expect(card).toHaveTextContent("Classic Serif");
     await waitFor(() =>

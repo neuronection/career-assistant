@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { TooltipProvider } from "@neuronection/assistant-ui";
-import { createCv, cv, deleteCv, draftTemplateAi, fetchCvs, fetchTemplatePreview, fetchTemplates, resetCvStudioMocks, template } from "@/tests/cvStudioHarness";
+import { createCv, cv, deleteCv, draftTemplateAi, fetchContextSources, fetchCvs, fetchTemplatePreview, fetchTemplates, resetCvStudioMocks, template } from "@/tests/cvStudioHarness";
 import { CvStudio } from "@/features/cv/pages/CvStudio";
 import { CvBuilder } from "@/features/cv/pages/CvBuilder";
 import { CvTemplateEditor } from "@/features/cv/pages/CvTemplateEditor";
@@ -29,8 +29,6 @@ describe("CvStudio", () => {
     renderStudio();
     expect(await screen.findByText("Backend Intern CV")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("new-cv"));
-    await screen.findByTestId("cv-generate-form");
-    fireEvent.click(screen.getByRole("button", { name: "Start from scratch" }));
     fireEvent.change(screen.getByTestId("new-cv-title"), { target: { value: "Design CV" } });
     fireEvent.click(screen.getByTestId("create-cv"));
     await waitFor(() => expect(createCv).toHaveBeenCalled());
@@ -59,6 +57,7 @@ describe("CvStudio", () => {
       await screen.findByRole("heading", { name: "Your CVs" })
     ).toBeInTheDocument();
     const thumb = await screen.findByTestId("cv-card-thumbnail");
+    expect(thumb.className).toContain("w-20");
     expect(thumb).toHaveAttribute("data-thumbnail-state", "loading");
     const image = within(thumb).getByRole("img");
     expect(image).toHaveAttribute(
@@ -86,8 +85,6 @@ describe("CvStudio", () => {
     ]);
     renderStudio();
     fireEvent.click(screen.getByTestId("new-cv"));
-    await screen.findByTestId("cv-generate-form");
-    fireEvent.click(screen.getByRole("button", { name: "Start from scratch" }));
     fireEvent.click(await screen.findByTestId("choose-template"));
     expect(await screen.findByTestId("gallery-grid")).toBeInTheDocument();
     expect(screen.queryByTestId("gallery-featured")).not.toBeInTheDocument();
@@ -103,8 +100,6 @@ describe("CvStudio", () => {
   it("picks a template with AI inside the new-CV form", async () => {
     renderStudio();
     fireEvent.click(screen.getByTestId("new-cv"));
-    await screen.findByTestId("cv-generate-form");
-    fireEvent.click(screen.getByRole("button", { name: "Start from scratch" }));
     fireEvent.click(await screen.findByTestId("ask-ai-choose"));
     const tile = await screen.findByTestId("use-suggestion-tpl-1");
     expect(tile).toHaveTextContent("Classic Serif");
@@ -127,8 +122,6 @@ describe("CvStudio", () => {
   it("creates a CV with no template chosen (studio default)", async () => {
     renderStudio();
     fireEvent.click(screen.getByTestId("new-cv"));
-    await screen.findByTestId("cv-generate-form");
-    fireEvent.click(screen.getByRole("button", { name: "Start from scratch" }));
     fireEvent.click(await screen.findByTestId("new-cv-template-section"));
     expect(screen.getByTestId("no-template-note")).toBeInTheDocument();
     fireEvent.change(screen.getByTestId("new-cv-title"), { target: { value: "Plain CV" } });
@@ -140,8 +133,6 @@ describe("CvStudio", () => {
   it("opens the gallery and creates a CV from a chosen template", async () => {
     renderStudio();
     fireEvent.click(screen.getByTestId("new-cv"));
-    await screen.findByTestId("cv-generate-form");
-    fireEvent.click(screen.getByRole("button", { name: "Start from scratch" }));
     fireEvent.click(await screen.findByTestId("choose-template"));
     const card = await screen.findByTestId("template-card");
     expect(card).toHaveTextContent("Classic Serif");
@@ -162,8 +153,6 @@ describe("CvStudio", () => {
   it("drafts a template with AI from the gallery", async () => {
     renderStudio();
     fireEvent.click(screen.getByTestId("new-cv"));
-    await screen.findByTestId("cv-generate-form");
-    fireEvent.click(screen.getByRole("button", { name: "Start from scratch" }));
     fireEvent.click(await screen.findByTestId("choose-template"));
     fireEvent.change(await screen.findByTestId("template-brief"), {
       target: { value: "serif, teal accent" },
@@ -171,6 +160,23 @@ describe("CvStudio", () => {
     fireEvent.click(screen.getByText("Draft with AI"));
     await waitFor(() => expect(draftTemplateAi).toHaveBeenCalledWith("serif, teal accent"));
     expect(await screen.findByText("AI draft")).toBeInTheDocument();
+  });
+
+  it("opens the create modal in scratch mode even when the profile has content", async () => {
+    fetchContextSources.mockResolvedValue({
+      sources: [
+        {
+          key: "skills",
+          label: "Skills",
+          description: "Skills",
+          items: [{ item_id: "sk-1", label: "Python", detail: "Programming" }],
+        },
+      ],
+    });
+    renderStudio();
+    fireEvent.click(await screen.findByTestId("new-cv"));
+    expect(await screen.findByTestId("new-cv-title")).toBeInTheDocument();
+    expect(screen.queryByTestId("cv-generate-form")).not.toBeInTheDocument();
   });
 });
 

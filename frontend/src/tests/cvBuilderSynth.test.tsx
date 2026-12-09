@@ -123,10 +123,7 @@ describe("CvBuilder — plan 72 synth highlights + item ordering", () => {
     fireEvent.click(screen.getByTestId("add-section-button"));
     fireEvent.click(await screen.findByTestId("add-block-items"));
     await waitFor(() => expect(patchCv).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByTestId("configure-section-2"));
-    fireEvent.click(await screen.findByTestId("items-order-toggle"));
-    await screen.findByTestId("items-order-list");
-    fireEvent.click(screen.getByTestId("items-order-up-exp-2"));
+    fireEvent.click(await screen.findByTestId("section-item-2-up-exp-2"));
     await waitFor(() => {
       const blocks =
         patchCv.mock.calls[patchCv.mock.calls.length - 1][1].working_content
@@ -386,7 +383,8 @@ describe("CvBuilder — plan 72 synth highlights + item ordering", () => {
     await screen.findByTestId("preview-frame");
     await openInspectorTab("context");
     fireEvent.click(screen.getByTestId("context-group-header-experience"));
-    fireEvent.click(await screen.findByTestId("context-variant-edit-syn-1"));
+    fireEvent.click(await screen.findByTestId("context-open-drawer-experience:exp-1"));
+    fireEvent.click(await screen.findByTestId("item-drawer-edit-version-syn-1"));
     const text = await screen.findByTestId("synth-editor-description-input");
     await typeIntoRichText(text, "Nested under its item");
     await waitFor(() =>
@@ -426,7 +424,8 @@ describe("CvBuilder — plan 72 synth highlights + item ordering", () => {
     await screen.findByTestId("preview-frame");
     await openInspectorTab("context");
     fireEvent.click(screen.getByTestId("context-group-header-experience"));
-    fireEvent.click(await screen.findByTestId("context-variant-edit-syn-1"));
+    fireEvent.click(await screen.findByTestId("context-open-drawer-experience:exp-1"));
+    fireEvent.click(await screen.findByTestId("item-drawer-edit-version-syn-1"));
     await screen.findByTestId("synth-editor-description-input");
     expect(screen.getByTestId("synth-editor-delete")).toBeInTheDocument();
     const fetchCvCalls = fetchCv.mock.calls.length;
@@ -473,7 +472,8 @@ describe("CvBuilder — plan 72 synth highlights + item ordering", () => {
     await screen.findByTestId("preview-frame");
     await openInspectorTab("context");
     fireEvent.click(screen.getByTestId("context-group-header-experience"));
-    fireEvent.click(await screen.findByTestId("ai-add-variant-exp-1"));
+    fireEvent.click(await screen.findByTestId("context-open-drawer-experience:exp-1"));
+    fireEvent.click(await screen.findByTestId("item-drawer-new-version"));
     expect(
       await screen.findByTestId("synth-editor-description-input"),
     ).toBeInTheDocument();
@@ -484,7 +484,8 @@ describe("CvBuilder — plan 72 synth highlights + item ordering", () => {
     await screen.findByTestId("preview-frame");
     await openInspectorTab("context");
     fireEvent.click(screen.getByTestId("context-group-header-experience"));
-    fireEvent.click(await screen.findByTestId("ai-add-variant-exp-1"));
+    fireEvent.click(await screen.findByTestId("context-open-drawer-experience:exp-1"));
+    fireEvent.click(await screen.findByTestId("item-drawer-new-version"));
     generateSynthItems.mockImplementation(async () => ({
       items: [
         {
@@ -560,7 +561,8 @@ describe("CvBuilder — plan 72 synth highlights + item ordering", () => {
     await screen.findByTestId("preview-frame");
     await openInspectorTab("context");
     fireEvent.click(screen.getByTestId("context-group-header-experience"));
-    fireEvent.click(await screen.findByTestId("context-variant-edit-syn-newer"));
+    fireEvent.click(await screen.findByTestId("context-open-drawer-experience:exp-1"));
+    fireEvent.click(await screen.findByTestId("item-drawer-edit-version-syn-newer"));
     const previewRow = await screen.findByTestId("synth-editor-preview");
     expect(previewRow).toHaveTextContent("Pinned text");
     cv.context = { mode: "all", include: [], exclude: [] };
@@ -596,7 +598,8 @@ describe("CvBuilder — plan 72 synth highlights + item ordering", () => {
     await screen.findByTestId("preview-frame");
     await openInspectorTab("context");
     fireEvent.click(screen.getByTestId("context-group-header-experience"));
-    fireEvent.click(await screen.findByTestId("context-variant-edit-syn-new"));
+    fireEvent.click(await screen.findByTestId("context-open-drawer-experience:exp-1"));
+    fireEvent.click(await screen.findByTestId("item-drawer-edit-version-syn-new"));
     await waitFor(() => screen.getByTestId("synth-editor-slot-prev"));
     await waitFor(() => expect(screen.getByTestId("synth-editor-slot-pos").textContent).toBe("1/2"));
     fireEvent.click(screen.getByTestId("synth-editor-slot-next"));

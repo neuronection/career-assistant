@@ -75,6 +75,13 @@ shared `neuronection-auth-kit` package is the implementation:
   cookie-authenticated non-GET requests must echo `career_csrf` in
   `X-CSRF-Token`. `Authorization: Bearer <session
   token>` (§9 user clients) is accepted alongside cookies.
+- **Stale-CSRF recovery stays scoped.** The client retries a CSRF-detail
+  `403` once via `POST /auth/desktop/exchange` (desktop) or a refresh rotation
+  (web), deduplicated across concurrent failures, then replays the request.
+  An unrecoverable auth failure calls `clearAppAuthStorage()`, which removes
+  only `career_*`/`nx_*` readable cookies, `nx_shell` and the
+  `career_auth`/`nx_auth` local keys — **never** `localStorage.clear()`,
+  user data, preferences or the active `ca-profile-id`.
 - **Instance access modes** (§4): `instance_settings.auth_mode` is
   DB-authoritative and written only at initialization (`CAREER_AUTH_MODE`
   on an empty DB). Desktop entrypoints default to `open` (DIM: implicit

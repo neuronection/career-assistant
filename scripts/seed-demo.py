@@ -112,7 +112,7 @@ from app.models.profile_entities_model import (  # noqa: E402
     ProfileAchievement,
 )
 from app.models.taxonomy_model import Skill  # noqa: E402
-from app.models.user_model import Profile, User  # noqa: E402
+from app.models.user_model import Profile, User, UserSkill  # noqa: E402
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -1533,6 +1533,9 @@ def purge_seeded(session: Session) -> dict[str, int]:
     from app.models.experience_model import SkillEvidence
 
     run(delete(SkillEvidence).where(SkillEvidence.user_id.in_(user_ids)))
+    counts["user_skills"] = run(
+        delete(UserSkill).where(UserSkill.user_id.in_(user_ids))
+    )
     if experience_ids:
         counts["achievements"] = run(
             delete(ExperienceAchievement).where(
@@ -1736,6 +1739,46 @@ def _ensure_experience(
         counts.add("achievements", True)
     session.flush()
     return row, True
+
+
+def _claimed_skills(spec: UserSpec) -> dict[str, int]:
+    """The persona's self-reported skill levels.
+
+    The demo CV's Skills section (plan 230) reads `user_skills`; experience
+    links alone render nothing. One claim per key: the strongest level the
+    persona's own experiences already assert (5 when a link carries none),
+    so the fixture and the skill rows can never drift apart.
+    """
+    levels: dict[str, int] = {}
+    for experience in spec.experiences:
+        for link in experience.skills:
+            levels[link.key] = max(levels.get(link.key, 0), link.level or 5)
+    return levels
+
+
+def _ensure_user_skills(
+    session: Session, user: User, spec: UserSpec, counts: SeedCounts
+) -> None:
+    for key, level in _claimed_skills(spec).items():
+        skill_id = _skill_id(session, key)
+        if skill_id is None:
+            continue  # reference catalog gap — never invent catalog rows
+        row_id = demo_id("user_skill", f"{user.id}:{key}")
+        if session.get(UserSkill, row_id) is not None:
+            counts.add("user_skills", False)
+            continue
+        session.add(
+            UserSkill(
+                id=row_id,
+                user_id=user.id,
+                skill_id=skill_id,
+                level=level,
+                source="self_report",
+                confidence=1.0,
+            )
+        )
+        counts.add("user_skills", True)
+    session.flush()
 
 
 def _ensure_education(session: Session, user: User, spec: EducationSpec) -> tuple[EducationItem, bool]:
@@ -2034,6 +2077,7 @@ def seed_workspace(session: Session) -> SeedCounts:
         for experience_spec in user_spec.experiences:
             _, experience_new = _ensure_experience(session, user, experience_spec, counts)
             counts.add("experiences", experience_new)
+        _ensure_user_skills(session, user, user_spec, counts)
         for education_spec in user_spec.education:
             _, education_new = _ensure_education(session, user, education_spec)
             counts.add("education", education_new)
@@ -2059,6 +2103,7 @@ _ENTITIES = (
     "profiles",
     "experiences",
     "skill_links",
+    "user_skills",
     "achievements",
     "education",
     "certifications",
@@ -2115,6 +2160,11 @@ def scope_totals(session: Session) -> dict[str, int]:
         )
         if experience_ids
         else 0,
+        "user_skills": count(
+            select(func.count())
+            .select_from(UserSkill)
+            .where(UserSkill.user_id.in_(user_ids))
+        ),
         "achievements": count(
             select(func.count())
             .select_from(ExperienceAchievement)

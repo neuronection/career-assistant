@@ -245,22 +245,33 @@ model ⇄ baseline drift check.
 | `cv_synth_items` | `cv_synth_model.py` | The variant library (typed source refs + content hashes) |
 | `cv_parse_drafts`, `cv_intake_applied` | `cv_intake_model.py` | Intake drafts and the applied ledger |
 
-JSONB shapes:
+JSONB shapes (CV editing contract):
 
 - `cv_documents.working_content`: `{"blocks": [...], "overrides": {}}` plus
   optional provenance keys (`generated_by`, `run_id`). `overrides` is keyed
   `"{source_key}:{item_id}"`; each typed patch carries `description` /
-  `summary` and the canonical `achievements: [{"text"}]` bullet list. New
+  `summary` and the canonical `achievements: [{"text"}]` bullet list (storage
+  accepts up to 12 per item; each section prints its own `max_bullets`). New
   writes are strict; stored rows read tolerantly (unknown keys ride along).
 - `cv_documents.context`: `{"mode": "all|none|custom", "include": [...],
   "exclude": [...], "synth_pins": {"{source}:{id}": "<synth uuid>"}}`.
   Context PUT/PATCH writes preserve `synth_pins`; per-item toggles are a
-  surgical `PUT /cv/{id}/context/item`.
+  surgical `PUT /cv/{id}/context/item`, and a pin is a one-slot
+  `PUT /cv/{id}/context/pin`. `mode` decides how the lists are read
+  (`all` minus exclude / `none` plus include / `custom` include and not
+  exclude); exclusions always win.
+- `cv_documents.working_content.blocks[*].props` carries the projection
+  settings the editor writes: `ItemsBlockProps.order` (≤200 ids,
+  `max_items` 1–30), `SkillsProps.order`/`selected` (≤200 ids each,
+  `max_items` 1–40), `max_bullets` (1–12, default 8) and every `show_*`
+  switch.
 - `cv_versions.content`: the compiled payload (`blocks`, `design`, `pages`,
   `snapshot`, `snapshot_index`, `template_id`) **plus** the full
   `working_content` and `context` it was compiled from. Restore writes those
-  keys back; a one-time migration (`0024`) folds pre-change rows into this
-  shape.
+  keys back; a one-time migration (`0024_fold_cv_version_restore_payload`)
+  folds pre-change rows into this shape, and a one-way cleanup
+  (`0025_sanitize_cv_documents`) strips legacy override keys/oversized
+  context that the renderer never printed or the model caps reject.
 
 ## Chat, proposals and AI
 

@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Minus, Plus, X } from "lucide-react";
+import { Check, ChevronDown, Minus, Plus, X } from "lucide-react";
 import {
   Combobox,
   ComboboxMulti,
@@ -8,6 +8,7 @@ import {
   Input,
   type ComboboxOption,
 } from "@neuronection/assistant-ui";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui";
 import { Textarea } from "@neuronection/assistant-ui/textarea";
 
 function slug(label: string): string {
@@ -186,6 +187,7 @@ export function TextareaField({
   counter = false,
   autoGrow = false,
   autoGrowMaxHeight = 320,
+  disabled = false,
   testId,
 }: {
   label: string;
@@ -202,6 +204,7 @@ export function TextareaField({
    * that). Off by default so existing call sites keep their size. */
   autoGrow?: boolean;
   autoGrowMaxHeight?: number;
+  disabled?: boolean;
   testId?: string;
 }) {
   const resolvedHint =
@@ -229,6 +232,7 @@ export function TextareaField({
       placeholder={placeholder}
       hint={resolvedHint}
       error={error}
+      disabled={disabled}
       ref={textareaRef}
       className={autoGrow ? "resize-y" : undefined}
       onChange={(event) => onChange(event.target.value)}
@@ -627,7 +631,7 @@ export function ChipTogglesRow({
 }: {
   label: string;
   values: string[];
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; icon?: ReactNode }[];
   onChange: (values: string[]) => void;
 }) {
   const toggle = (value: string) => {
@@ -652,6 +656,11 @@ export function ChipTogglesRow({
                   : "border-[var(--as-border)] text-[var(--as-muted-fg)] hover:text-[var(--as-fg)]"
               }`}
             >
+              {option.icon && (
+                <span className="mr-1 inline-flex h-3.5 w-3.5 items-center" aria-hidden>
+                  {option.icon}
+                </span>
+              )}
               {option.label}
             </button>
           );
@@ -705,6 +714,189 @@ export function SelectField({
         ))}
       </select>
     </FieldLabel>
+  );
+}
+
+export interface VisualSelectOption {
+  value: string;
+  label: string;
+  icon?: ReactNode;
+  sample?: ReactNode;
+  description?: string;
+}
+
+/** A select whose trigger and rows show the option's icon/sample, not just
+ * text. Keyboard: ↑/↓ move, Enter/Space pick, Escape closes and returns
+ * focus to the trigger; rows keep a 44px target. */
+export function VisualSelectField({
+  label,
+  value,
+  onChange,
+  options,
+  testId,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: VisualSelectOption[];
+  testId?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const selectedIndex = Math.max(
+    0,
+    options.findIndex((option) => option.value === value)
+  );
+  const selected = options[selectedIndex];
+
+  const optionButtons = () =>
+    Array.from(
+      listRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]') ??
+        []
+    );
+
+  const focusOption = (index: number) => {
+    const buttons = optionButtons();
+    if (buttons.length === 0) return;
+    const next = Math.min(Math.max(index, 0), buttons.length - 1);
+    buttons[next]?.focus();
+  };
+
+  const handleListKeyDown = (event: React.KeyboardEvent) => {
+    const buttons = optionButtons();
+    const current = buttons.indexOf(
+      document.activeElement as HTMLButtonElement
+    );
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      focusOption(current < 0 ? selectedIndex : current + 1);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      focusOption(current < 0 ? selectedIndex : current - 1);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      focusOption(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      focusOption(buttons.length - 1);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setOpen(false);
+      triggerRef.current?.focus();
+    }
+  };
+
+  const visual = (option: VisualSelectOption) =>
+    option.icon ?? option.sample ?? null;
+
+  return (
+    <div className="space-y-1 text-xs text-[var(--as-fg)]">
+      <p className="text-[var(--as-muted-fg)]">{label}</p>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            ref={triggerRef}
+            type="button"
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            aria-label={label}
+            data-testid={testId}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                setOpen(true);
+              }
+            }}
+            className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-lg border border-[var(--as-border)] bg-[var(--as-surface)] px-2 py-1.5 text-left text-sm outline-none transition-colors hover:border-[var(--as-accent)] focus-visible:border-[var(--as-accent)]"
+          >
+            {visual(selected) && (
+              <span
+                aria-hidden
+                className="flex h-5 w-11 shrink-0 items-center justify-center text-[var(--as-accent)]"
+              >
+                {visual(selected)}
+              </span>
+            )}
+            <span className="min-w-0 flex-1 truncate">
+              {selected?.label ?? value}
+            </span>
+            <ChevronDown
+              className="h-4 w-4 shrink-0 text-[var(--as-muted-fg)]"
+              aria-hidden
+            />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="start"
+          className="w-[var(--radix-popover-trigger-width)] p-1"
+          data-testid={testId ? `${testId}-menu` : undefined}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            setTimeout(() => focusOption(selectedIndex), 0);
+          }}
+          onKeyDown={handleListKeyDown}
+        >
+          <div
+            ref={listRef}
+            role="listbox"
+            aria-label={label}
+            className="max-h-72 overflow-y-auto"
+          >
+            {options.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="option"
+                aria-selected={option.value === value}
+                data-testid={testId ? `${testId}-option-${option.value}` : undefined}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onChange(option.value);
+                    setOpen(false);
+                    triggerRef.current?.focus();
+                  }
+                }}
+                onClick={() => {
+                  onChange(option.value);
+                  setOpen(false);
+                  triggerRef.current?.focus();
+                }}
+                className={`flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left transition-colors hover:bg-[var(--as-muted)] ${
+                  option.value === value ? "bg-[var(--as-muted)]" : ""
+                }`}
+              >
+                {visual(option) && (
+                  <span
+                    aria-hidden
+                    className="flex h-5 w-11 shrink-0 items-center justify-center text-[var(--as-accent)]"
+                  >
+                    {visual(option)}
+                  </span>
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm text-[var(--as-fg)]">
+                    {option.label}
+                  </span>
+                  {option.description && (
+                    <span className="block text-[11px] text-[var(--as-muted-fg)]">
+                      {option.description}
+                    </span>
+                  )}
+                </span>
+                {option.value === value && (
+                  <Check
+                    className="h-4 w-4 shrink-0 text-[var(--as-accent)]"
+                    aria-hidden
+                  />
+                )}
+              </button>
+            ))}
+          </div>
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 }
 

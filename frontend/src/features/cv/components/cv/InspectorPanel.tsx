@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
   Layers,
   LayoutList,
   Palette,
-  X,
 } from "lucide-react";
-import { Button, SegmentedTabs } from "@/components/ui";
+import { Button, PanelModal, SegmentedTabs } from "@/components/ui";
 import { PhotoPicker } from "@/features/cv/components/cv/PhotoPicker";
+import { CvThumbnail } from "@/features/cv/components/cv/CvThumbnail";
 import { SectionsPanel } from "@/features/cv/components/cv/SectionsPanel";
 import { DesignTokenEditor } from "@/features/cv/components/cv/DesignTokenEditor";
 import { SelectField, StepperRow } from "@/features/cv/components/cv/formPrimitives";
@@ -25,11 +26,12 @@ import type { CvArea, CvAreaId } from "@/features/cv/components/cv/areas";
 import type {
   CoverLetterSuggestionOut,
   CvBlock,
+  CvContextSourceOut,
   CvOverridePatch,
   CvProposal,
   CvSuggestionOut,
 } from "@/types/cv";
-import type { CvDesignTokens, CvTemplateSummary } from "@/types/cvTemplate";
+import type { CvDesignTokens } from "@/types/cvTemplate";
 import type { CvAssistantCritique } from "@/types/cvAssistant";
 import { CritiqueCard } from "@/features/cv/components/cv/CritiqueCard";
 import { apiDetail } from "@/api/client";
@@ -58,11 +60,11 @@ interface InspectorPanelProps {
     draft: CoverLetterSuggestionOut["draft"]
   ) => void;
 
-  templates: CvTemplateSummary[];
   templateId: string;
-  onTemplate: (templateId: string) => void;
+  /** Current CV id + updated stamp for the compact template thumbnail. */
+  cvId?: string;
+  cvUpdatedAt?: string;
   onBrowseTemplates: () => void;
-  onCustomizeTemplate: () => void;
 
   design: CvDesignTokens | null;
   designTemplateMeta: { id: string; title: string; owned: boolean; ats_safe: boolean } | null;
@@ -85,19 +87,30 @@ interface InspectorPanelProps {
 
   blocks: CvBlock[];
   areas?: CvArea[];
-  skillOptions?: { id: string; label: string }[];
-  itemOptions?: Record<string, { id: string; label: string }[]>;
+  skills?: { id: string; label: string; detail?: string }[];
+  includedSkillIds?: Set<string>;
+  sources?: CvContextSourceOut[];
+  itemOptions?: Record<string, { id: string; label: string; detail?: string; stale?: boolean }[]>;
   synthOptions?: { id: string; label: string; stale?: boolean }[];
   overrides?: Record<string, CvOverridePatch>;
   onUpdateOverride?: (ref: string, field: string, value: string) => void;
   summaryFallback?: string;
+  summaryPinned?: boolean;
+  onDetachSummary?: () => void;
   onDuplicateBlock: (index: number) => void;
-  onAddBlock: (kind: string, area?: CvAreaId) => void;
+  onAddBlock: (
+    kind: string,
+    area?: CvAreaId,
+    propsOverride?: Record<string, unknown>
+  ) => void;
   onMoveBlock: (index: number, delta: number) => void;
   onAssignArea?: (index: number, area: CvAreaId) => void;
   onRemoveBlock: (index: number) => void;
   onUpdateBlockProps: (index: number, patch: Record<string, unknown>) => void;
   onSetBlockHidden: (index: number, hidden: boolean) => void;
+  onRemoveItem?: (sourceKey: string, itemId: string) => void;
+  onEditItem?: (sourceKey: string, itemId: string, maxBullets?: number) => void;
+  onToggleItem?: (sourceKey: string, itemId: string, included: boolean) => void;
   dragIndexRef: { current: number | null };
   onDragReorder: (target: number) => void;
 
@@ -170,11 +183,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
 }
 
 function DesignTab({
-  templates,
   templateId,
-  onTemplate,
+  cvId,
+  cvUpdatedAt,
   onBrowseTemplates,
-  onCustomizeTemplate,
   design,
   designTemplateMeta,
   designDirty,
@@ -232,68 +244,49 @@ function DesignTab({
   };
   const sectionLabel =
     "text-xs font-semibold text-[var(--as-muted-fg)]";
+  const stamp = cvUpdatedAt ? Date.parse(cvUpdatedAt) || 0 : 0;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div
         className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-0.5"
         data-testid="design-scroll"
       >
-        <section className="space-y-1.5">
-          <h3 className={sectionLabel}>{t("cvBuilder.templateLabel")}</h3>
-          {designTemplateMeta && (
-            <div
-              className="rounded-lg border border-[var(--as-border)] bg-[var(--as-surface-raised)] p-2 text-xs"
-              data-testid="template-meta"
-            >
-              <p className="font-medium text-[var(--as-fg)]">{designTemplateMeta.title}</p>
-              <p className="mt-0.5 text-[var(--as-muted-fg)]">
-                {designTemplateMeta.owned
-                  ? t("cvBuilder.templateOwned", { defaultValue: "Your customized template" })
-                  : t("cvBuilder.templateBank", { defaultValue: "Applying changes creates your own copy" })}
-                {designTemplateMeta.ats_safe ? "" : ` · ${t("cvBuilder.notAtsSafe", { defaultValue: "not ATS-safe" })}`}
-              </p>
-            </div>
-          )}
-          <select
+        <section>
+          <button
+            type="button"
+            onClick={onBrowseTemplates}
+            aria-haspopup="dialog"
             aria-label={t("cvBuilder.templateLabel")}
-            className="w-full rounded border border-[var(--as-border)] bg-[var(--as-surface)] p-1.5 text-sm"
-            value={templateId}
-            onChange={(event) => onTemplate(event.target.value)}
             data-testid="template-picker"
+            className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-[var(--as-border)] bg-[var(--as-surface)] p-2 text-left transition-colors hover:border-[var(--as-accent)]"
           >
-            <option value="">{t("cvBuilder.bankDefault")}</option>
-            {templates.map((template) => (
-              <option key={template.id} value={template.id}>
-                {template.title}
-                {template.ats_safe ? "" : ` (${t("cvBuilder.notAtsSafe")})`}
-              </option>
-            ))}
-          </select>
-          <div className="flex gap-1.5">
-            <Button variant="outline" size="sm" className="flex-1" onClick={onBrowseTemplates} data-testid="browse-templates">
-              {t("common.browse")}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="flex-1"
-              onClick={onCustomizeTemplate}
-              disabled={!templateId}
-              title={
-                templateId
-                  ? t("cvBuilder.openInStyleEditor")
-                  : t("cvBuilder.pickTemplateFirst")
-              }
-              data-testid="customize-template"
-            >
-              {t("cvBuilder.customize")}
-            </Button>
-          </div>
+            {cvId && <CvThumbnail cvId={cvId} stamp={stamp} className="w-10" />}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium text-[var(--as-fg)]">
+                {designTemplateMeta?.title || templateId || t("cvBuilder.bankDefault")}
+              </span>
+              {designTemplateMeta && (
+                <span className="mt-0.5 block truncate text-[11px] text-[var(--as-muted-fg)]">
+                  {designTemplateMeta.owned
+                    ? t("cvBuilder.templateYourCopy")
+                    : t("cvBuilder.templateBankShort")}
+                  {" · "}
+                  {designTemplateMeta.ats_safe
+                    ? t("cvBuilder.atsSafe")
+                    : t("cvBuilder.atsUnsafe")}
+                </span>
+              )}
+            </span>
+            <ChevronDown
+              className="h-4 w-4 shrink-0 text-[var(--as-muted-fg)]"
+              aria-hidden
+            />
+          </button>
         </section>
 
         {mode !== "cover_letter" && (
           <section className="space-y-1.5">
-            <h3 className={sectionLabel}>{t("cvBuilder.photo")}</h3>
+            <h3 className={sectionLabel}>{t("cvBuilder.photo.heading")}</h3>
             <PhotoPicker
               photos={photos}
               photoId={photoId}
@@ -437,73 +430,70 @@ function ProposalsSlideOver({
   };
 
   return (
-    <div className="fixed inset-0 z-[var(--as-z-modal)]">
+    <PanelModal
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      size="md"
+      title={t("cvBuilder.proposalsReviewAria", { action: suggestion.action })}
+      description={t("cvBuilder.proposalsKeyHint", { action: suggestion.action })}
+      data-testid="proposals-slideover"
+      onKeyDown={handleKeyDown}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        setTimeout(() => {
+          listRef.current
+            ?.querySelector<HTMLButtonElement>("[data-testid='apply-proposal']")
+            ?.focus();
+        }, 0);
+      }}
+    >
       <div
-        className="absolute inset-0 bg-black/20"
-        onClick={onClose}
-        aria-hidden
-      />
-      <div
-        role="dialog"
-        aria-label={t("cvBuilder.proposalsReviewAria", { action: suggestion.action })}
+        ref={listRef}
         onKeyDown={handleKeyDown}
-        className="cv-slideover-in absolute inset-y-0 right-0 flex w-full max-w-sm flex-col border-l border-[var(--as-border)] bg-[var(--as-surface)] shadow-xl"
-        data-testid="proposals-slideover"
+        className="space-y-2"
+        data-testid="proposals"
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-[var(--as-border)] p-3">
-          <p className="text-xs font-semibold uppercase text-[var(--as-muted-fg)]">
-            {t("cvBuilder.proposalsKeyHint", { action: suggestion.action })}
+        {suggestion.gaps.map((gap) => (
+          <p key={gap.source_key} className="rounded-lg border border-[var(--as-border)] bg-[var(--as-surface-raised)] p-2 text-xs">
+            <AlertTriangle className="mr-1 inline h-3 w-3 text-amber-500" />
+            {gap.message}
           </p>
-          <button
-            type="button"
-            aria-label={t("cvBuilder.closeProposals")}
-            onClick={onClose}
-            className="rounded p-0.5 hover:bg-[var(--as-muted)]"
+        ))}
+        {suggestion.proposals.map((entry, index) => (
+          <div
+            key={index}
+            className="rounded-lg border border-[var(--as-border)] bg-[var(--as-surface-raised)] p-2.5"
+            data-testid="proposal-card"
           >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3" data-testid="proposals">
-          {suggestion.gaps.map((gap) => (
-            <p key={gap.source_key} className="rounded-lg border border-[var(--as-border)] bg-[var(--as-surface-raised)] p-2 text-xs">
-              <AlertTriangle className="mr-1 inline h-3 w-3 text-amber-500" />
-              {gap.message}
-            </p>
-          ))}
-          {suggestion.proposals.map((entry, index) => (
-            <div
-              key={index}
-              className="rounded-lg border border-[var(--as-border)] bg-[var(--as-surface-raised)] p-2.5"
-              data-testid="proposal-card"
-            >
-              <p className="text-sm">{entry.proposal.text}</p>
-              {entry.proposal.rationale && (
-                <p className="mt-1 text-xs text-[var(--as-muted-fg)]">{entry.proposal.rationale}</p>
-              )}
-              {!entry.verified && (
-                <p className="mt-1 text-xs text-amber-700">{t("cvBuilder.flaggedContext")}</p>
-              )}
-              <div className="mt-2 flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  data-testid="apply-proposal"
-                  disabled={!entry.verified}
-                  onClick={() => onApply(entry.proposal)}
-                >
-                  <Check className="mr-1 h-3 w-3" /> {t("cvBuilder.apply")}
-                </Button>
-              </div>
+            <p className="text-sm">{entry.proposal.text}</p>
+            {entry.proposal.rationale && (
+              <p className="mt-1 text-xs text-[var(--as-muted-fg)]">{entry.proposal.rationale}</p>
+            )}
+            {!entry.verified && (
+              <p className="mt-1 text-xs text-amber-700">{t("cvBuilder.flaggedContext")}</p>
+            )}
+            <div className="mt-2 flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                data-testid="apply-proposal"
+                disabled={!entry.verified}
+                onClick={() => onApply(entry.proposal)}
+              >
+                <Check className="mr-1 h-3 w-3" /> {t("cvBuilder.apply")}
+              </Button>
             </div>
-          ))}
-          {suggestion.proposals.length === 0 && suggestion.gaps.length === 0 && (
-            <p className="text-xs text-[var(--as-muted-fg)]">
-              {t("cvBuilder.noProposals")}
-            </p>
-          )}
-        </div>
+          </div>
+        ))}
+        {suggestion.proposals.length === 0 && suggestion.gaps.length === 0 && (
+          <p className="text-xs text-[var(--as-muted-fg)]">
+            {t("cvBuilder.noProposals")}
+          </p>
+        )}
       </div>
-    </div>
+    </PanelModal>
   );
 }
 

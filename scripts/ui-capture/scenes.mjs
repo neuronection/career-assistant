@@ -229,6 +229,104 @@ export const scenes = [
     viewports: ["desktop"],
     waitForSelector: "[data-testid='cv-builder']",
   },
+  // Plan 230 U6: the editing surfaces. Two entries because the pane
+  // switcher only exists below the workspace's 48rem container breakpoint —
+  // `--strict` captures must not click a hidden control.
+  {
+    name: "cv-builder-edit",
+    group: "Working life",
+    caption: "CV editing — one item drawer for every field, the Skills manager beside the page.",
+    narration: "Edit any item in one drawer — text, dates and bullets for this CV — and include, uncheck or reorder every skill in one list.",
+    path: "/cv/{cvId}",
+    beats: [
+      {
+        id: "drawer",
+        caption: "The item drawer — title, org, dates, description and bullets, each field marked Profile or This CV only.",
+        waitForSelector: "[data-testid='item-drawer']",
+        still: true,
+        actions: [
+          { action: "waitFor", selector: "[data-testid='builder-inspector']", timeout: 20000 },
+          { action: "click", selector: "[data-testid^='section-item-'][data-testid*='-edit-']" },
+          { action: "waitFor", selector: "[data-testid='item-drawer-input-title']", timeout: 20000 },
+          { action: "wait", ms: 800 },
+        ],
+        holdMs: 2500,
+      },
+      {
+        id: "skills",
+        caption: "The Skills manager — every profile skill with include, uncheck and order in one list.",
+        actions: [
+          { action: "click", selector: "[data-testid='item-drawer-cancel']" },
+          { action: "wait", ms: 400 },
+          { action: "click", selector: "[data-testid^='skills-handle-']" },
+          { action: "wait", ms: 800 },
+        ],
+      },
+      {
+        id: "design",
+        caption: "The Design tab — the compact template trigger with its rendered page thumbnail.",
+        actions: [
+          { action: "click", selector: "[data-as='segmented-tabs'] button[role='tab']:last-of-type" },
+          { action: "waitFor", selector: "[data-testid='template-picker']", timeout: 20000 },
+          { action: "wait", ms: 1200 },
+        ],
+      },
+    ],
+    viewports: ["desktop"],
+    waitForSelector: "[data-testid='cv-builder']",
+  },
+  {
+    name: "cv-builder-edit-narrow",
+    group: "Working life",
+    caption: "CV editing at 640×480 and on a phone — the same drawer and Skills manager in the inspector pane.",
+    narration: "On a small screen the drawer takes the whole screen — same one editor, same skills list.",
+    path: "/cv/{cvId}",
+    beats: [
+      {
+        id: "skills",
+        caption: "The Sections outline at a narrow width — Add section and the suggested profile sections.",
+        actions: [
+          { action: "waitFor", selector: "[data-testid='pane-switcher']", timeout: 20000 },
+          { action: "click", selector: "[data-testid='pane-inspector']" },
+          { action: "waitFor", selector: "[data-testid='skills-manager']", timeout: 20000 },
+          { action: "wait", ms: 800 },
+        ],
+        holdMs: 2500,
+      },
+      {
+        id: "items",
+        caption: "Section item rows — edit, order and remove in one right-aligned cluster that wraps at phone width.",
+        actions: [
+          { action: "click", selector: "[data-testid^='section-item-'][data-testid*='-handle-']" },
+          { action: "wait", ms: 600 },
+        ],
+      },
+      {
+        id: "drawer",
+        caption: "The item drawer at a narrow width — the one content editor, full screen on a phone.",
+        waitForSelector: "[data-testid='item-drawer']",
+        still: true,
+        actions: [
+          { action: "click", selector: "[data-testid^='section-item-'][data-testid*='-edit-']" },
+          { action: "waitFor", selector: "[data-testid='item-drawer-input-title']", timeout: 20000 },
+          { action: "wait", ms: 800 },
+        ],
+      },
+      {
+        id: "design",
+        caption: "The Design tab at a narrow width — the compact template trigger with its page thumbnail.",
+        actions: [
+          { action: "click", selector: "[data-testid='item-drawer-cancel']" },
+          { action: "wait", ms: 400 },
+          { action: "click", selector: "[data-as='segmented-tabs'] button[role='tab']:last-of-type" },
+          { action: "waitFor", selector: "[data-testid='template-picker']", timeout: 20000 },
+          { action: "wait", ms: 1200 },
+        ],
+      },
+    ],
+    viewports: ["compact", "mobile"],
+    waitForSelector: "[data-testid='cv-builder']",
+  },
   {
     name: "chat",
     group: "AI assistant",

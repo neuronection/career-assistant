@@ -5,7 +5,7 @@
   "generatedBy": "scripts/ui-capture (Neuronection family template)",
   "gallery": {
     "desktop": "docs/SCREENSHOTS.md",
-    "mobile": null
+    "mobile": "docs/SCREENSHOTS.mobile.md"
   },
   "gif": "docs/images/visual-tour.gif",
   "scenes": [
@@ -260,6 +260,108 @@
       "files": {
         "desktop": "career-paths-desktop.png"
       }
+    },
+    {
+      "name": "cv-builder-edit",
+      "group": "Working life",
+      "caption": "CV editing — one item drawer for every field, the Skills manager beside the page.",
+      "narration": "Edit any item in one drawer — text, dates and bullets for this CV — and include, uncheck or reorder every skill in one list.",
+      "viewports": [
+        "desktop"
+      ],
+      "files": {
+        "desktop": "cv-builder-edit-desktop--drawer.png"
+      },
+      "frames": [
+        {
+          "viewport": "desktop",
+          "id": "drawer",
+          "file": "cv-builder-edit-desktop--drawer.png",
+          "caption": "The item drawer — title, org, dates, description and bullets, each field marked Profile or This CV only.",
+          "holdMs": 2500,
+          "still": true
+        },
+        {
+          "viewport": "desktop",
+          "id": "skills",
+          "file": "cv-builder-edit-desktop--skills.png",
+          "caption": "The Skills manager — every profile skill with include, uncheck and order in one list."
+        },
+        {
+          "viewport": "desktop",
+          "id": "design",
+          "file": "cv-builder-edit-desktop--design.png",
+          "caption": "The Design tab — the compact template trigger with its rendered page thumbnail."
+        }
+      ]
+    },
+    {
+      "name": "cv-builder-edit-narrow",
+      "group": "Working life",
+      "caption": "CV editing at 640×480 and on a phone — the same drawer and Skills manager in the inspector pane.",
+      "narration": "On a small screen the drawer takes the whole screen — same one editor, same skills list.",
+      "viewports": [
+        "compact",
+        "mobile"
+      ],
+      "files": {
+        "compact": "cv-builder-edit-narrow-compact--drawer.png",
+        "mobile": "cv-builder-edit-narrow-mobile--drawer.png"
+      },
+      "frames": [
+        {
+          "viewport": "compact",
+          "id": "skills",
+          "file": "cv-builder-edit-narrow-compact--skills.png",
+          "caption": "The Sections outline at a narrow width — Add section and the suggested profile sections.",
+          "holdMs": 2500
+        },
+        {
+          "viewport": "compact",
+          "id": "items",
+          "file": "cv-builder-edit-narrow-compact--items.png",
+          "caption": "Section item rows — edit, order and remove in one right-aligned cluster that wraps at phone width."
+        },
+        {
+          "viewport": "compact",
+          "id": "drawer",
+          "file": "cv-builder-edit-narrow-compact--drawer.png",
+          "caption": "The item drawer at a narrow width — the one content editor, full screen on a phone.",
+          "still": true
+        },
+        {
+          "viewport": "compact",
+          "id": "design",
+          "file": "cv-builder-edit-narrow-compact--design.png",
+          "caption": "The Design tab at a narrow width — the compact template trigger with its page thumbnail."
+        },
+        {
+          "viewport": "mobile",
+          "id": "skills",
+          "file": "cv-builder-edit-narrow-mobile--skills.png",
+          "caption": "The Sections outline at a narrow width — Add section and the suggested profile sections.",
+          "holdMs": 2500
+        },
+        {
+          "viewport": "mobile",
+          "id": "items",
+          "file": "cv-builder-edit-narrow-mobile--items.png",
+          "caption": "Section item rows — edit, order and remove in one right-aligned cluster that wraps at phone width."
+        },
+        {
+          "viewport": "mobile",
+          "id": "drawer",
+          "file": "cv-builder-edit-narrow-mobile--drawer.png",
+          "caption": "The item drawer at a narrow width — the one content editor, full screen on a phone.",
+          "still": true
+        },
+        {
+          "viewport": "mobile",
+          "id": "design",
+          "file": "cv-builder-edit-narrow-mobile--design.png",
+          "caption": "The Design tab at a narrow width — the compact template trigger with its page thumbnail."
+        }
+      ]
     },
     {
       "name": "settings-account",

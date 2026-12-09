@@ -46,6 +46,12 @@ _COLLECTIONS = (
     ("/documents", None),
 )
 
+#: Self-reported skills have no delete-all endpoint; the bulk upsert IS the
+#: reset — an empty payload drops every `self_report` row (other sources
+#: survive). A spec that seeds skills must not leak them into the next one:
+#: a non-empty skill list flips CV Studio's new-CV dialog into generate mode.
+_SKILLS_RESET = {"skills": []}
+
 
 def _post_json(path: str, payload: dict) -> tuple[int, dict]:
     request = urllib.request.Request(
@@ -188,8 +194,8 @@ def _cleanup_request(
 
 def reset_workspace(page: Page, *, best_effort: bool = False) -> None:
     """Delete every workspace artifact (CVs, synth variants, chat
-    sessions, experience entries, pending HITL cards) so each spec
-    starts pristine.
+    sessions, experience entries, self-reported skills, pending HITL cards)
+    so each spec starts pristine.
 
     The pre-test pass is strict (a spec that cannot start pristine must
     say so instead of asserting against leftovers); the post-test pass is
@@ -210,6 +216,14 @@ def reset_workspace(page: Page, *, best_effort: bool = False) -> None:
                 ),
                 best_effort=best_effort,
             )
+    _cleanup_request(
+        lambda: page.request.put(
+            f"{API}/me/skills",
+            data=json.dumps(_SKILLS_RESET),
+            headers=api_headers({"Content-Type": "application/json"}),
+        ),
+        best_effort=best_effort,
+    )
 
 
 @pytest.fixture(autouse=True)

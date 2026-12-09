@@ -82,37 +82,46 @@ centered `max-w-7xl` column:
   `included/total` (accent-tinted when fully included), the library
   `CheckIndicator` for the tri-state group header (role=checkbox with
   `aria-checked="mixed"` — never a switch), and empty groups surface
-  their hint without expansion. The tab is also EDITABLE over profile
-  data: groups with an editor kind carry a `+` create
-  button (`context-add-{key}`; empty groups repeat it as an "Add …"
-  hint row), focusable item rows carry a pencil
-  (`context-edit-item-{source}:{id}` → `EntityEditorModal`) and an
-  external-link (`context-open-item-…` → the entry's workspace with
-  `?focus=`), card-backed groups (skills/languages/interests/basics/
-  objective) get a group-level profile link instead — affordances are
-  always visible, never hover-reveal, and the CV-specific variant
-  actions stay in their sub-row. Experience-kind rows add a fourth
-  affordance, the **Bullets editor** (`context-bullets-…` →
-  `ItemBulletsEditorModal`): saving writes the CV-local typed
-  `achievements` override (`working_content.overrides["{source}:{id}"]`,
-  canonical `[{"text"}]`; `set_bullets` caps at 12 and each section applies
-  its own `max_bullets`), with the resolved snapshot list as base, an
-  "Edited for this CV" chip, Reset-to-profile (drops the override), a
-  resolved "on the CV now" head, and AI bullets landing as ephemeral
-  keep/discard chips (never auto-applied; generate-fill rides the
-  bullet action with the dirty-guard). A field owned by a pinned variant is
-  edited on the version or detached first — precedence is
-  `pin > override > source` per field. The modal hosts the
-  real workspace
-  editors (one source, no re-rolled forms); saves bump the
-  live-sync channel with a `local` origin, which refreshes context
-  sources, preview and staleness without the "Profile changed" toast.
-  "How my CV looks"
-  lives in ONE Design tab — template card (picker + Browse/Customize +
-  meta), Style section (tokens + page size), profile photo (resume
+  their hint without expansion. The checkbox is a real SIBLING of the row
+  (never an `input` inside a label that wraps buttons). **Context is now
+  navigation + ownership, not a second content editor:** a focusable item
+  row opens the item drawer (`context-open-drawer-{source}:{id}`), and an
+  external-link opens the profile entry with `?focus=`
+  (`context-open-item-…`). The old inline pencil and bullets editor are
+  gone. `VariantsForItem` stays as a content-read-only version sub-row
+  with the explicit **Use on this CV** / unpin star and stale/orphan
+  badges — no inline text editing.
+- **Sections is the editor.** Each section card is a compact strip:
+  drag handle, type icon, inline title, hide/show eye and a **⋯** menu
+  (move/duplicate/remove). Visual actions are **32px** (`h-8 w-8`) with a
+  **44px** hit area (`after:-inset-1.5`); the disclosure shows
+  **`Settings2`** when collapsed and **`ChevronDown`** when open, and a
+  collapsed card keeps a one-line summary with a tooltip. A sticky
+  **Add section** (`BlockTypePicker`) and a **Suggested for you** row
+  (one-click profile-backed sections with counts) sit at the top of the
+  list. An items section renders its included items as rows —
+  drag/↑↓/Home/End, **Edit** (opens the drawer), **Remove from this CV**
+  (context exclude) — and a Skills section renders the skills manager
+  (include checkbox per skill, order, category grouping, AI-subset banner,
+  40-per-section hint). Item rows wrap their actions below a two-line label
+  at narrow widths (`.ca-list-row`; the 258px rail and 390px mobile);
+  skills rows stay one line with a shrinkable label.
+- **The item drawer is the one content editor.** A single `PanelModal`
+  (`item-drawer`): title, org, start/end, rich description, bullets, with
+  per-field Profile / This CV only / Saved version badges, per-field
+  **Use profile text**, saved-version actions and an explicit
+  "Edit in profile (changes every CV)" confirmation. Its footer is a fixed
+  opaque `--as-surface-raised` bar (`item-drawer-footer`) while the body
+  scrolls under it. The drawer is full-screen below `sm`.
+- "How my CV looks" lives in ONE Design tab — a compact template trigger
+  (40px `CvThumbnail`, title, bank/owned + ATS meta, chevron) that opens
+  the gallery, Style section (tokens + page size), profile photo (resume
   only), printed review — over a pinned Apply/Reset footer
-  (`design-scroll` scrolls, `design-footer` stays). Never split a single
-  mental task across tabs; never give ephemeral actions or passive
+  (`design-scroll` scrolls, `design-footer` stays). Design controls that
+  are easier to recognise visually use `VisualSelectField` (heading icons,
+  date samples, skills display, item source/kind) with a glyph/sample in
+  the trigger and list; plain text keeps the native select. Never split a
+  single mental task across tabs; never give ephemeral actions or passive
   reports a persistent pane — toolbar chip/button + popover or modal,
   matched to content weight.
 - Content pages (lists, dashboards) stay in the centered column.
@@ -528,7 +537,10 @@ raw tables (`TaxonomyList`, `TranslationsBoard`, `TaxonomyPathCards`,
 - **Details drawer**: ONE generalized `EntityDetailsDrawer` (PanelModal —
   a centered modal that width-caps on desktop and goes full-screen below
   `sm`; never a side sheet) with per-kind adapters;
-  the skills adapter keeps the richer stats/history surface.
+  the skills adapter keeps the richer stats/history surface. The CV
+  **item drawer** is the reference content drawer: a fixed, opaque footer
+  (`--as-surface-raised`, Cancel/Save) with the body scrolling under it
+  (never a transparent footer over moving text).
 - **Bulk**: one selection contract — see §2l. The checkbox stays a SIBLING
   of the row button (a button never nests a button).
 - **Growth**: an incremental render window + *Load more* (50/step) — a

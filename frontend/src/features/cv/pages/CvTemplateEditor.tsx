@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Button, Card, EmptyState } from "@/components/ui";
 import { apiDetail } from "@/api/client";
+import { formatAbsolute } from "@/lib/time";
 import {
   fetchTemplateDiff,
   fetchTemplateVersions,
@@ -186,7 +187,7 @@ function VersionHistoryCard({ templateId }: { templateId: string }) {
               >
                 <span className="font-medium text-[var(--as-fg)]">v{row.version}</span>
                 <span className="truncate text-[var(--as-muted-fg)]">
-                  {new Date(row.created_at).toLocaleDateString()}
+                  {formatAbsolute(row.created_at)}
                 </span>
               </li>
             ))}

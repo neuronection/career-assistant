@@ -2,7 +2,7 @@
 
 CV Studio is Career Assistant's most mature surface: a complete CV workspace
 where every AI action is grounded in your structured profile. Open it at
-`/cv`.
+`/cv`; the builder for one CV lives at `/cv/:id`.
 
 > Career Assistant is more than a CV builder, but if you are here for the CV,
 > you are in the right place.
@@ -33,47 +33,69 @@ many rounds to run (1–12). If a style brief keeps failing, the loop can
 of your own linked pages (GitHub repos, portfolios) on demand to ground the
 descriptions.
 
+## How a CV is assembled
+
+A CV is never one copy of your profile. Five layers meet in the rendered page:
+
+1. **Your profile** — the typed source of truth for every CV.
+2. **This CV's context** — which profile items may print, and in what order.
+3. **Saved versions** — reusable item text you pin onto this CV.
+4. **This CV's edits** — text and bullets that exist only in this document.
+5. **The template and its block settings** — sections, design tokens, layout.
+
+Precedence is always, **per field**: saved version → this CV's edit → profile
+source. The [Context and precedence](cv-context-and-precedence.md) page works
+through this with examples; [Editing a CV](cv-builder-editing.md) covers the
+workspace itself.
+
 ## The builder workspace
 
-The builder (`/cv/:id`) is a full-bleed workspace with a toolbar, a context
-pane, the live canvas and an inspector. The inspector has three tabs, ordered
+The builder (`/cv/:id`) is a full-bleed workspace with a toolbar, the live
+canvas and an inspector. The inspector has three tabs, ordered
 **Sections → Context → Design** (cover letters default to Context, where the
 brief lives). One-off AI actions live in the toolbar next to **Ask AI**, and
 read-only reports open from their toolbar chips — they are not tabs.
 
+- **Sections** is where you edit. Each section card lists the items it prints;
+  each row has drag/keyboard ordering, **Remove from this CV** and one **Edit**
+  action that opens the item drawer. The Skills card is the single place to
+  include, uncheck and order skills. Add a section from the sticky **Add
+  section** control, or one-click a **Suggested for you** source.
+- **Context** is the profile library: what exists, and which of it may appear
+  on this CV. Its item rows open the same drawer and link to the profile entry.
+- **Design** is one place for the template, style tokens, photo and printed
+  review. The compact template trigger shows a first-page thumbnail, the
+  template name and whether it is your copy and ATS-safe; it opens the gallery,
+  whose cards keep **Customize**.
+- **The canvas is a preview.** It is print-exact but sandboxed and read-only:
+  clicking it does nothing, and there is no row-to-canvas highlight. The line
+  "Preview is print-exact; edit in the list" sits above it. Editing happens in
+  the section list and the drawer.
+
 The **copilot** operates the builder for you (see
 [Chat and proposals](assistant-chat.md#the-builder-copilot)).
 
-## Per-CV context selection
+## See also
 
-The **Context** tab controls which profile items can render on this CV. The
-renderer snapshot carries per-item traceability, and AI writing (summaries,
-bullet rewrites, tailor-to-posting with must-have coverage, translate-assist)
-**only sees what you included**.
+- [Editing a CV](cv-builder-editing.md) — section rows, the item drawer, the
+  skills manager, undo/save/conflicts, versions and the copy you will see.
+- [Context and precedence](cv-context-and-precedence.md) — inclusion,
+  profile-vs-CV, saved versions and worked examples.
+- [Templates and design](cv-design-and-templates.md) — the template bank and
+  the design-token editor.
+- [Variant library](cv-variants.md) — reusable saved versions and pinning.
 
-Precedence is always, **per field**:
+## Honest limits
 
-**pin > override > profile source**
-
-- **Bullets are one CV-local layer.** A bullet edit writes the CV's typed
-  `achievements` override; the profile item is untouched. Each section prints
-  at most its `max_bullets` (default 8, set per section) and the rest wait —
-  edit the section or raise its cap. Pinned variants are the exception: a
-  field a pinned version owns is edited on the version (or detached first).
-  See [Variant library](cv-variants.md).
-- **Check bullets** in the bullets editor runs a deterministic coach (no
-  AI): it flags a missing number, a duty-phrase opening ("responsible
-  for…"), passive voice, an over-long or very short line, and two bullets
-  that start with the same opening word. Findings render under each line; you
-  edit and save. The **Generate** action is separate and still produces
-  review-only chips.
-
-## Listing at a glance
-
-Every CV card in the studio carries a **first-page thumbnail** printed by the
-same engine as the PDF (downscaled and cached per edit), and the whole card
-opens the CV. The list shows exactly your CVs — imported source files live in
-the import workspace, not here.
+- **The canvas is preview-only.** It cannot be edited in place and does not
+  highlight the list row you are editing; the list is the editor.
+- **A new CV starts from the template's own sections.** A default "starter
+  skeleton" for a brand-new CV is deferred; until it ships, use **Suggested
+  for you** to add the profile-backed sections you want. (The generated
+  on-demand path still assembles a full draft.)
+- **A saved version is content-read-only in Context.** Its row exposes the
+  explicit **Use on this CV** star and unpin, but text editing happens in the
+  item drawer or the saved-version editor — never inline.
 
 ## Honesty tools
 
@@ -101,6 +123,13 @@ the import workspace, not here.
 Drafts announce "review before exporting" — the app never pretends an
 unfinished CV is ready.
 
+## Listing at a glance
+
+Every CV card in the studio carries a **first-page thumbnail** printed by the
+same engine as the PDF (downscaled and cached per edit), and the whole card
+opens the CV. The list shows exactly your CVs — imported source files live in
+the import workspace, not here.
+
 ## Tailoring from a posting: the kit
 
 The tailor action ("Tailor to posting" with its must-have coverage) also
@@ -114,7 +143,5 @@ proposals stay in the builder, where every one is a draft you approve.
 ## Related
 
 - [Application kit](application-kit.md)
-- [Templates and design](cv-design-and-templates.md)
-- [Variant library](cv-variants.md)
 - [Cover letters](cover-letters.md)
 - [Feature catalog](features.md#cv-studio) — the exhaustive list

@@ -17,6 +17,47 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Changed
 
+- **CV Studio convergence pass.** The item drawer now caps bullets at the
+  opening section's real print cap (default 8) and says "Up to N bullets print
+  on this CV"; a conflict offers **Keep editing** in the page banner and the
+  drawer, adopts the server's CAS token while keeping local edits, shows the
+  server title/time, and Retry recomputes the pending patch. Skill names are
+  clickable 44px labels, a pinned summary shows **A saved version controls this
+  summary** with a **Detach** action, version-owned fields ask before
+  detaching, a Context group toggle is one `PUT /context` write (pins survive),
+  empty items sections explain how to include them, and mobile item actions
+  wrap as one right-aligned cluster. Per-CV basics remain profile-owned. The
+  Design tab's photo section heading resolves to its label instead of a
+  catalogue-object error.
+
+- **CV Studio docs are split into an overview, editing and precedence.** The
+  user guide now has [Editing a CV](docs/user/cv-builder-editing.md) and
+  [Context and precedence](docs/user/cv-context-and-precedence.md), the
+  developer guide has [CV builder](docs/dev/cv-builder.md), and the variants
+  and templates pages link into them. The docs state the real limits: the
+  canvas is a sandboxed preview with no row highlight, a new blank CV has no
+  default starter skeleton yet, and a saved version is content-read-only in
+  Context while keeping its explicit Use/unpin star.
+- **CV Studio recovery and discoverability.** A stale CSRF cookie now
+  recovers once through the desktop exchange or refresh rotation, and an
+  unrecoverable auth failure clears only app auth artifacts (never user data,
+  preferences or the profile id). New CVs always open in scratch mode; the
+  Sections tab suggests missing profile sections and uses compact 32px card
+  actions with a 44px hit area; the Design tab is one visual template control;
+  heading-icon, date-format, item-source and skills-display selects show
+  glyphs/samples; the Add Experience skills list scrolls inside its popover.
+- **CV Studio edits in one place.** Each section card now lists the items it
+  prints with drag/keyboard ordering, "Remove from this CV", and one Edit
+  action that opens a single item drawer (title, org, dates, description,
+  bullets) with per-field Profile / This CV / Saved version badges, per-field
+  "Use profile text", an explicit profile-edit warning, and "Save as reusable
+  version". Editing a pinned item detaches a CV-local copy and leaves the saved
+  version untouched. The Skills section is the single place to include and
+  order skills, with undo and the 40-item split hint. Saves echo the raw
+  `updated_at`, show "Not saved — Retry", and a stale-tab save shows the
+  conflict banner instead of losing the local edits. The canvas states that the
+  preview is print-exact and editing happens in the list.
+
 - **An unset profile timezone now stays unset.** New profiles no longer default to `"UTC"`; the profile editor shows "Not set" and prompts for an IANA zone. Schedules and quiet hours compute in UTC until the user chooses, and a stored `"UTC"` is left untouched because an old default cannot be told apart from a deliberate choice.
 
 - **The account-menu language rows show the English name and a complete accessible name.** The family language label contract now renders the faint secondary line and `English — native` name; the visible label stays flag + native.

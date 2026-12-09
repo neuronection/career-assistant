@@ -86,15 +86,15 @@
     {
       "id": "cv-studio",
       "verb": "Turn your profile into a tailored CV",
-      "summary": "CV Studio builds CVs from templates, from an uploaded CV or one-shot from your profile, with a versioned template bank, design-token editor, ATS lint and five export formats.",
+      "summary": "CV Studio builds CVs from templates, an uploaded CV or one-shot from your profile, then edits them in one place: section item rows, one item drawer, a skills manager, ATS lint and five export formats.",
       "category": "automate",
       "status": "shipped",
       "proofs": [
+        "Every section lists the items it prints; one drawer edits title, org, dates, description and bullets with per-field owner badges",
+        "The Skills card includes, unchecks and orders skills; a pinned edit detaches a CV-local copy and leaves the saved version unchanged",
         "Exports to PDF, DOCX, Markdown, JSON and ATS text; the PDF is the page-count truth",
         "Versions compare the saved version with the current document in two frames and restore in one click",
-        "Parser view shows what our own extractor reads from the printed PDF - text, order and contact - never a vendor simulation",
-        "Live ATS lint and a page-count meter run inside the builder",
-        "The posting kit reuses your documents: requirement report, deterministic prep and the measured checklist before you apply"
+        "Parser view shows what our own extractor reads from the printed PDF - text, order and contact - never a vendor simulation"
       ],
       "metric": {
         "value": "5",
@@ -104,6 +104,14 @@
         {
           "kind": "guide",
           "href": "docs/career/user/cv-studio"
+        },
+        {
+          "kind": "guide",
+          "href": "docs/career/user/cv-builder-editing"
+        },
+        {
+          "kind": "guide",
+          "href": "docs/career/user/cv-context-and-precedence"
         },
         {
           "kind": "source",
@@ -836,7 +844,7 @@
       "links": [
         {
           "kind": "guide",
-          "href": "docs/career/user/cv-studio"
+          "href": "docs/career/user/cv-builder-editing"
         }
       ],
       "platforms": [

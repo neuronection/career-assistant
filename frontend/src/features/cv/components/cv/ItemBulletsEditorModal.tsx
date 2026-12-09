@@ -81,6 +81,7 @@ export function ItemBulletsEditorModal({
   const [checking, setChecking] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmGenerate, setConfirmGenerate] = useState(false);
   const [actionError, setActionError] = useState("");
 
   useEffect(() => {
@@ -148,17 +149,16 @@ export function ItemBulletsEditorModal({
 
   const generate = async () => {
     if (!onGenerate || generating) return;
-    if (
-      dirty &&
-      !window.confirm(
-        t("cvBuilder.generateOverwrite", {
-          defaultValue:
-            "Generating replaces your unsaved edits — continue?",
-        })
-      )
-    ) {
+    if (dirty) {
+      setConfirmGenerate(true);
       return;
     }
+    await runGenerate();
+  };
+
+  const runGenerate = async () => {
+    if (!onGenerate || generating) return;
+    setConfirmGenerate(false);
     setGenerating(true);
     try {
       const bullets = (await onGenerate()).map((b) => b.trim()).filter(Boolean);
@@ -452,6 +452,14 @@ export function ItemBulletsEditorModal({
         confirmLabel={t("cvBuilder.resetToProfile")}
         destructive
         onConfirm={reset}
+      />
+      <ConfirmationModal
+        open={confirmGenerate}
+        onOpenChange={(open) => !open && setConfirmGenerate(false)}
+        title={t("cvBuilder.generateBullets")}
+        description={t("cvBuilder.generateOverwrite")}
+        confirmLabel={t("cvBuilder.generateBullets")}
+        onConfirm={() => void runGenerate()}
       />
     </Modal>
   );

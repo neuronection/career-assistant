@@ -11,6 +11,8 @@ import {
   EyeOff,
   GripVertical,
   MoreHorizontal,
+  Plus,
+  Settings2,
   Trash2,
 } from "lucide-react";
 import {
@@ -20,7 +22,8 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@neuronection/assistant-ui";
-import type { CvBlock, CvAreaId, CvOverridePatch } from "@/types/cv";
+import { Button } from "@/components/ui";
+import type { CvBlock, CvAreaId, CvContextSourceOut, CvOverridePatch } from "@/types/cv";
 import {
   ACHIEVEMENT_KIND_OPTIONS,
   blockHasTitle,
@@ -35,15 +38,26 @@ import { areaOf, areasForDesign, type CvArea } from "@/features/cv/components/cv
 import {
   ChipTogglesRow,
   SegmentedRow,
-  SelectField,
   StepperRow,
   TextareaField,
   ToggleRow,
+  VisualSelectField,
+  type VisualSelectOption,
 } from "@/features/cv/components/cv/formPrimitives";
 import { CustomTextEditor, CustomTextToggle } from "@/features/cv/components/cv/CustomTextEditor";
 import { ContainerEditor } from "@/features/cv/components/cv/ContainerEditor";
 import { BlockTypePicker } from "@/features/cv/components/cv/BlockTypePicker";
-import { ItemsOrderEditor } from "@/features/cv/components/cv/ItemsOrderEditor";
+import {
+  ItemListEditor,
+  type ItemListRow,
+} from "@/features/cv/components/cv/ItemListEditor";
+import { SkillsManager } from "@/features/cv/components/cv/SkillsManager";
+import {
+  ACHIEVEMENT_KIND_ICONS,
+  EXPERIENCE_KIND_ICONS,
+  ITEM_SOURCE_ICONS,
+  headingIconOf,
+} from "@/features/cv/components/cv/cvIcons";
 
 const DRAG_GHOST_CLASS =
   "pointer-events-none fixed -left-[9999px] -top-[9999px] z-[-1] rounded-lg border-2 border-[var(--as-accent)] bg-[var(--as-surface-raised)] p-2 shadow-xl";
@@ -106,23 +120,34 @@ function IconField({
   icon,
   onUpdate,
   t,
+  testId,
 }: {
   icon: unknown;
   onUpdate: (patch: Record<string, unknown>) => void;
   t: TFunction;
+  testId?: string;
 }) {
+  const options: VisualSelectOption[] = [
+    { value: "default", label: t("cvBuilder.config.templateDefault") },
+    { value: "none", label: t("common.none") },
+    ...ICON_OPTIONS.map((option) => {
+      const Icon = headingIconOf(option.value);
+      return {
+        value: option.value,
+        label: t(option.labelKey),
+        icon: Icon ? <Icon className="h-4 w-4" /> : undefined,
+      };
+    }),
+  ];
   return (
-    <SelectField
+    <VisualSelectField
       label={t("cvBuilder.config.headingIcon")}
       value={iconValue(icon)}
-      options={[
-        { value: "default", label: t("cvBuilder.config.templateDefault") },
-        { value: "none", label: t("common.none") },
-        ...localize(t, ICON_OPTIONS),
-      ]}
+      options={options}
       onChange={(next) =>
         onUpdate({ icon: next === "default" ? null : next === "none" ? "" : next })
       }
+      testId={testId}
     />
   );
 }
@@ -229,17 +254,62 @@ interface SummaryEditContext {
   index: number;
   text: string;
   fallback: string;
+  /** A pinned saved version owns the summary; the textarea waits. */
+  pinned?: boolean;
+  onDetach?: () => void;
   onChange?: (text: string) => void;
+}
+
+const DATE_SAMPLES: Record<string, string> = {
+  mon_yyyy: "Jun 2024",
+  eu: "06/2024",
+  year: "2024",
+  iso: "2024-06",
+};
+
+function SkillDisplaySample({ value }: { value: string }) {
+  const pill = "rounded-full border border-[var(--as-border)] bg-[var(--as-surface)]";
+  const line = "h-1.5 rounded-full bg-[var(--as-border)]";
+  return (
+    <span aria-hidden className="flex h-5 w-11 flex-col justify-center gap-0.5">
+      {value === "chips" && (
+        <span className="flex gap-0.5">
+          <span className={`${pill} h-2 w-4`} />
+          <span className={`${pill} h-2 w-5`} />
+        </span>
+      )}
+      {value === "list" && (
+        <>
+          <span className={`${line} w-full`} />
+          <span className={`${line} w-4/5`} />
+        </>
+      )}
+      {value === "grouped" && (
+        <>
+          <span className={`${line} w-1/3`} />
+          <span className="flex gap-0.5">
+            <span className={`${pill} h-2 w-3`} />
+            <span className={`${pill} h-2 w-4`} />
+          </span>
+        </>
+      )}
+      {value === "bars" && (
+        <>
+          <span className={`${line} w-full`} />
+          <span className={`${line} w-3/5`} />
+        </>
+      )}
+    </span>
+  );
 }
 
 function configFor(
   block: CvBlock,
   onUpdate: (patch: Record<string, unknown>) => void,
-  skillOptions: { id: string; label: string }[] = [],
-  itemOptions: { id: string; label: string }[] = [],
   synthOptions: { id: string; label: string; stale?: boolean }[] = [],
   summary: SummaryEditContext | undefined,
-  t: TFunction
+  t: TFunction,
+  index: number
 ): ReactNode {
   const props = block.props ?? {};
   switch (block.kind) {
@@ -247,6 +317,26 @@ function configFor(
       return (
         <>
           <FieldGroup label={t("cvBuilder.config.content")}>
+            {summary?.pinned && (
+              <div
+                className="rounded-lg border border-[var(--as-border)] bg-[var(--as-muted)] p-2 text-xs text-[var(--as-muted-fg)]"
+                role="status"
+                data-testid={`summary-pinned-${summary.index}`}
+              >
+                <p>{t("cvBuilder.config.summaryPinned")}</p>
+                {summary.onDetach && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-1.5"
+                    onClick={summary.onDetach}
+                    data-testid={`summary-detach-${summary.index}`}
+                  >
+                    {t("cvBuilder.config.detachSummary")}
+                  </Button>
+                )}
+              </div>
+            )}
             {summary?.onChange && (
               <TextareaField
                 label={t("cvBuilder.config.summaryText")}
@@ -256,6 +346,7 @@ function configFor(
                 maxLength={1200}
                 counter
                 autoGrow
+                disabled={Boolean(summary.pinned)}
                 placeholder={
                   summary.fallback
                     ? t("cvBuilder.config.summaryPlaceholderFallback", {
@@ -267,7 +358,7 @@ function configFor(
                 testId={`summary-text-${summary.index}`}
               />
             )}
-            <IconField icon={props.icon} onUpdate={onUpdate} t={t} />
+            <IconField icon={props.icon} onUpdate={onUpdate} t={t} testId={`heading-icon-${index}`} />
             <StepperRow
               label={t("cvBuilder.config.maxCharacters")}
               value={asNumber(props.max_chars, 600)}
@@ -283,26 +374,34 @@ function configFor(
       return (
         <>
           <FieldGroup label={t("cvBuilder.config.content")}>
-            <IconField icon={props.icon} onUpdate={onUpdate} t={t} />
-            <SegmentedRow
+            <IconField icon={props.icon} onUpdate={onUpdate} t={t} testId={`heading-icon-${index}`} />
+            <VisualSelectField
               label={t("cvBuilder.config.dataSource")}
               value={String(props.source_key ?? "experience")}
-              options={localize(t, ITEM_SOURCE_OPTIONS)}
+              options={ITEM_SOURCE_OPTIONS.map((option) => {
+                const Icon = ITEM_SOURCE_ICONS[option.value];
+                return {
+                  value: option.value,
+                  label: t(option.labelKey),
+                  icon: Icon ? <Icon className="h-4 w-4" /> : undefined,
+                };
+              })}
               onChange={(source_key) => onUpdate({ source_key })}
+              testId={`item-source-${index}`}
             />
             {String(props.source_key) === "experience" && (
               <ChipTogglesRow
                 label={t("cvBuilder.config.includeKinds")}
                 values={Array.isArray(props.kinds) ? (props.kinds as string[]) : []}
-                options={localize(t, EXPERIENCE_KIND_OPTIONS)}
+                options={EXPERIENCE_KIND_OPTIONS.map((option) => {
+                  const Icon = EXPERIENCE_KIND_ICONS[option.value];
+                  return {
+                    value: option.value,
+                    label: t(option.labelKey),
+                    icon: Icon ? <Icon className="h-3.5 w-3.5" /> : undefined,
+                  };
+                })}
                 onChange={(kinds) => onUpdate({ kinds })}
-              />
-            )}
-            {itemOptions.length > 0 && (
-              <ItemsOrderEditor
-                options={itemOptions}
-                order={Array.isArray(props.order) ? (props.order as string[]) : []}
-                onChange={(order) => onUpdate({ order })}
               />
             )}
           </FieldGroup>
@@ -316,11 +415,20 @@ function configFor(
               ]}
               onChange={(style) => onUpdate({ style })}
             />
-            <SegmentedRow
+            <VisualSelectField
               label={t("cvBuilder.config.dates")}
               value={String(props.date_format ?? "mon_yyyy")}
-              options={localize(t, DATE_FORMAT_OPTIONS)}
+              options={DATE_FORMAT_OPTIONS.map((option) => ({
+                value: option.value,
+                label: t(option.labelKey),
+                sample: (
+                  <span className="text-[10px] tabular-nums">
+                    {DATE_SAMPLES[option.value]}
+                  </span>
+                ),
+              }))}
               onChange={(date_format) => onUpdate({ date_format })}
+              testId={`date-format-${index}`}
             />
             <SegmentedRow
               label={t("cvBuilder.config.datePosition")}
@@ -380,14 +488,16 @@ function configFor(
                 values={Array.isArray(props.selected) ? (props.selected as string[]) : []}
                 options={synthOptions.map((entry) => ({
                   value: entry.id,
-                  label: entry.stale ? `${entry.label} (changed)` : entry.label,
+                  label: entry.stale
+                    ? `${entry.label} ${t("cvBuilder.sections.changed")}`
+                    : entry.label,
                 }))}
                 onChange={(selected) => onUpdate({ selected })}
               />
             </FieldGroup>
           )}
           <FieldGroup label={t("cvBuilder.config.display")}>
-            <IconField icon={props.icon} onUpdate={onUpdate} t={t} />
+            <IconField icon={props.icon} onUpdate={onUpdate} t={t} testId={`heading-icon-${index}`} />
             <ToggleRow
               label={t("cvBuilder.config.showSourceChips")}
               checked={props.show_source_chips !== false}
@@ -406,12 +516,17 @@ function configFor(
     case "skills":
       return (
         <FieldGroup label={t("cvBuilder.config.display")}>
-          <IconField icon={props.icon} onUpdate={onUpdate} t={t} />
-          <SegmentedRow
+          <IconField icon={props.icon} onUpdate={onUpdate} t={t} testId={`heading-icon-${index}`} />
+          <VisualSelectField
             label={t("cvBuilder.config.display")}
             value={String(props.display ?? "chips")}
-            options={localize(t, SKILLS_DISPLAY_OPTIONS)}
+            options={SKILLS_DISPLAY_OPTIONS.map((option) => ({
+              value: option.value,
+              label: t(option.labelKey),
+              sample: <SkillDisplaySample value={option.value} />,
+            }))}
             onChange={(display) => onUpdate({ display })}
+            testId={`skills-display-${index}`}
           />
           <ToggleRow
             label={t("cvBuilder.config.showLevels")}
@@ -425,20 +540,12 @@ function configFor(
             max={40}
             onChange={(max_items) => onUpdate({ max_items })}
           />
-          {skillOptions.length > 0 && (
-            <ChipTogglesRow
-              label={t("cvBuilder.config.limitToSkills")}
-              values={Array.isArray(props.selected) ? (props.selected as string[]) : []}
-              options={skillOptions.map((skill) => ({ value: skill.id, label: skill.label }))}
-              onChange={(selected) => onUpdate({ selected })}
-            />
-          )}
         </FieldGroup>
       );
     case "languages":
       return (
         <FieldGroup label={t("cvBuilder.config.display")}>
-          <IconField icon={props.icon} onUpdate={onUpdate} t={t} />
+          <IconField icon={props.icon} onUpdate={onUpdate} t={t} testId={`heading-icon-${index}`} />
           <SegmentedRow
             label={t("cvBuilder.config.format")}
             value={String(props.display ?? "chips")}
@@ -466,11 +573,18 @@ function configFor(
         : ACHIEVEMENT_KIND_OPTIONS.map((option) => option.value);
       return (
         <FieldGroup label={t("cvBuilder.config.types")}>
-          <IconField icon={props.icon} onUpdate={onUpdate} t={t} />
+          <IconField icon={props.icon} onUpdate={onUpdate} t={t} testId={`heading-icon-${index}`} />
           <ChipTogglesRow
             label={t("cvBuilder.config.types")}
             values={kinds}
-            options={localize(t, ACHIEVEMENT_KIND_OPTIONS)}
+            options={ACHIEVEMENT_KIND_OPTIONS.map((option) => {
+              const Icon = ACHIEVEMENT_KIND_ICONS[option.value];
+              return {
+                value: option.value,
+                label: t(option.labelKey),
+                icon: Icon ? <Icon className="h-3.5 w-3.5" /> : undefined,
+              };
+            })}
             onChange={(kinds) => onUpdate({ kinds })}
           />
         </FieldGroup>
@@ -479,7 +593,7 @@ function configFor(
     case "interests":
       return (
         <FieldGroup label={t("cvBuilder.config.display")}>
-          <IconField icon={props.icon} onUpdate={onUpdate} t={t} />
+          <IconField icon={props.icon} onUpdate={onUpdate} t={t} testId={`heading-icon-${index}`} />
           <StepperRow
             label={t("cvBuilder.config.maxItems")}
             value={asNumber(props.max_items, 6)}
@@ -552,27 +666,45 @@ function configFor(
 export interface SectionsPanelProps {
   blocks: CvBlock[];
   areas?: CvArea[];
-  skillOptions?: { id: string; label: string }[];
-  itemOptions?: Record<string, { id: string; label: string }[]>;
+  /** Every profile skill (the Skills manager lists selectable rows). */
+  skills?: ItemListRow[];
+  /** Context-included skill ids. */
+  includedSkillIds?: Set<string>;
+  /** Profile sources, used for the suggested-section row. */
+  sources?: CvContextSourceOut[];
+  itemOptions?: Record<string, { id: string; label: string; detail?: string; stale?: boolean }[]>;
   synthOptions?: { id: string; label: string; stale?: boolean }[];
   /** The CV's working-content field patches (summary text editor). */
   overrides?: Record<string, CvOverridePatch>;
   onUpdateOverride?: (ref: string, field: string, value: string) => void;
   /** Profile-derived summary text (placeholder when no override typed). */
   summaryFallback?: string;
-  onAddBlock: (kind: string, area?: CvAreaId) => void;
+  /** A pinned saved version owns the summary (plan 229 pin slot). */
+  summaryPinned?: boolean;
+  onDetachSummary?: () => void;
+  onAddBlock: (
+    kind: string,
+    area?: CvAreaId,
+    propsOverride?: Record<string, unknown>
+  ) => void;
   onMoveBlock: (index: number, delta: number) => void;
   onAssignArea?: (index: number, area: CvAreaId) => void;
   onDuplicateBlock: (index: number) => void;
   onRemoveBlock: (index: number) => void;
   onUpdateBlockProps: (index: number, patch: Record<string, unknown>) => void;
   onSetBlockHidden: (index: number, hidden: boolean) => void;
+  /** Remove an item from this CV (context exclude). */
+  onRemoveItem?: (sourceKey: string, itemId: string) => void;
+  /** Open the one item drawer. */
+  onEditItem?: (sourceKey: string, itemId: string, maxBullets?: number) => void;
+  /** Surgical per-item context toggle (Skills manager). */
+  onToggleItem?: (sourceKey: string, itemId: string, included: boolean) => void;
   dragIndexRef: { current: number | null };
   onDragReorder: (target: number) => void;
 }
 
 const actionButton =
-  "cursor-pointer rounded p-1 text-[var(--as-muted-fg)] transition-colors hover:bg-[var(--as-muted)] hover:text-[var(--as-fg)]";
+  "relative flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--as-muted-fg)] transition-colors after:absolute after:-inset-1.5 after:content-[''] hover:bg-[var(--as-muted)] hover:text-[var(--as-fg)]";
 
 function SectionCard({
   block,
@@ -592,10 +724,14 @@ function SectionCard({
   onRemoveBlock,
   onUpdateBlockProps,
   onSetBlockHidden,
-  skillOptions = [],
+  skills = [],
+  includedSkillIds = new Set(),
   itemOptions = [],
   synthOptions = [],
   summaryEdit,
+  onRemoveItem,
+  onEditItem,
+  onToggleItem,
 }: {
   block: CvBlock;
   index: number;
@@ -614,10 +750,14 @@ function SectionCard({
   onRemoveBlock: (index: number) => void;
   onUpdateBlockProps: (index: number, patch: Record<string, unknown>) => void;
   onSetBlockHidden: (index: number, hidden: boolean) => void;
-  skillOptions?: { id: string; label: string }[];
-  itemOptions?: { id: string; label: string }[];
+  skills?: ItemListRow[];
+  includedSkillIds?: Set<string>;
+  itemOptions?: ItemListRow[];
   synthOptions?: { id: string; label: string; stale?: boolean }[];
   summaryEdit?: SummaryEditContext;
+  onRemoveItem?: (sourceKey: string, itemId: string) => void;
+  onEditItem?: (sourceKey: string, itemId: string, maxBullets?: number) => void;
+  onToggleItem?: (sourceKey: string, itemId: string, included: boolean) => void;
 }) {
   const { t } = useTranslation();
   const Icon = blockIconOf(block.kind);
@@ -630,12 +770,23 @@ function SectionCard({
 
   let summary: string | null = null;
   if (hidden) {
-    summary = "Hidden";
+    summary = t("cvBuilder.sections.hidden");
   } else if (block.kind === "summary" && summaryEdit?.text.trim()) {
     summary = summaryEdit.text.trim();
   } else {
     summary = summaryFor(block, t);
   }
+
+  const itemSource = String(block.props?.source_key ?? "");
+  const itemOrder = Array.isArray(block.props?.order)
+    ? (block.props?.order as string[])
+    : [];
+  const skillOrder = Array.isArray(block.props?.order)
+    ? (block.props?.order as string[])
+    : [];
+  const skillSubset = Array.isArray(block.props?.selected)
+    ? (block.props?.selected as string[])
+    : [];
 
   return (
     <li
@@ -691,7 +842,10 @@ function SectionCard({
             onChange={(event) => onUpdateBlockProps(index, { title: event.target.value })}
           />
         ) : (
-          <span className="min-w-0 flex-1 truncate px-0.5 text-sm font-medium">
+          <span
+            className="min-w-0 flex-1 truncate px-0.5 text-sm font-medium"
+            title={fallbackTitle}
+          >
             {fallbackTitle}
           </span>
         )}
@@ -765,7 +919,11 @@ function SectionCard({
             <button
               type="button"
               aria-expanded={open}
-              aria-label={t("cvBuilder.config.configureAria")}
+              aria-label={
+                open
+                  ? t("cvBuilder.config.collapse")
+                  : t("cvBuilder.config.configure")
+              }
               title={open ? t("cvBuilder.config.collapse") : t("cvBuilder.config.configure")}
               data-testid={`configure-section-${index}`}
               onClick={onToggle}
@@ -773,12 +931,11 @@ function SectionCard({
                 open ? "bg-[var(--as-muted)] text-[var(--as-fg)]" : ""
               }`}
             >
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                  open ? "" : "-rotate-90"
-                }`}
-                aria-hidden
-              />
+              {open ? (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+              ) : (
+                <Settings2 className="h-3.5 w-3.5" aria-hidden />
+              )}
             </button>
           )
         )}
@@ -787,10 +944,57 @@ function SectionCard({
       {summary && (
         <p
           className="truncate px-2 pb-1.5 text-[11px] leading-tight text-[var(--as-muted-fg)]"
+          title={summary}
           data-testid={`section-summary-${index}`}
         >
           {summary}
         </p>
+      )}
+
+      {block.kind === "items" && itemOptions.length > 0 && onRemoveItem && (
+        <div className="px-2 pb-2" data-testid={`section-items-${index}`}>
+          <ItemListEditor
+            rows={itemOptions}
+            order={itemOrder}
+            onReorder={(order) => onUpdateBlockProps(index, { order })}
+            onRemove={(id) => onRemoveItem(itemSource, id)}
+            onEdit={
+              onEditItem
+                ? (id) =>
+                    onEditItem(
+                      itemSource,
+                      id,
+                      asNumber(block.props?.max_bullets, 8)
+                    )
+                : undefined
+            }
+            testIdPrefix={`section-item-${index}`}
+            ariaLabel={t("cvBuilder.sections.itemsAria", { name: fallbackTitle })}
+          />
+        </div>
+      )}
+      {block.kind === "items" && itemOptions.length === 0 && (
+        <p
+          className="px-2 pb-2 text-[11px] text-[var(--as-muted-fg)]"
+          data-testid={`section-empty-items-${index}`}
+        >
+          {t("cvBuilder.sections.noItemsIncluded")}
+        </p>
+      )}
+
+      {block.kind === "skills" && onToggleItem && (
+        <div className="px-2 pb-2" data-testid={`section-skills-${index}`}>
+          <SkillsManager
+            skills={skills}
+            included={includedSkillIds}
+            order={skillOrder}
+            selectedSubset={skillSubset}
+            maxItems={asNumber(block.props?.max_items, 18)}
+            onToggle={(id, included) => onToggleItem("skills", id, included)}
+            onReorder={(order) => onUpdateBlockProps(index, { order })}
+            onClearSubset={() => onUpdateBlockProps(index, { selected: [] })}
+          />
+        </div>
       )}
 
       {isCustomText && open && (
@@ -809,11 +1013,10 @@ function SectionCard({
             {configFor(
               block,
               (patch) => onUpdateBlockProps(index, patch),
-              skillOptions,
-              itemOptions,
               synthOptions,
               summaryEdit,
-              t
+              t,
+              index
             )}
             {block.kind !== "header" && block.kind !== "spacer" && (
               <FieldGroup label={t("cvBuilder.config.container")}>
@@ -833,15 +1036,96 @@ function SectionCard({
   );
 }
 
+const SUGGESTED_SOURCES: {
+  key: string;
+  kind: string;
+}[] = [
+  { key: "projects", kind: "items" },
+  { key: "volunteer", kind: "items" },
+  { key: "education", kind: "items" },
+  { key: "achievements", kind: "achievements" },
+  { key: "interests", kind: "interests" },
+];
+
+function SuggestedSections({
+  sources,
+  blocks,
+  onAddBlock,
+}: {
+  sources: CvContextSourceOut[];
+  blocks: CvBlock[];
+  onAddBlock: (
+    kind: string,
+    area?: CvAreaId,
+    propsOverride?: Record<string, unknown>
+  ) => void;
+}) {
+  const { t } = useTranslation();
+  const suggestions = SUGGESTED_SOURCES.flatMap((entry) => {
+    const source = sources.find((item) => item.key === entry.key);
+    if (!source || (source.items ?? []).length === 0) return [];
+    const present = blocks.some((block) => {
+      if (entry.kind !== "items") return block.kind === entry.kind;
+      return (
+        block.kind === "items" &&
+        String(block.props?.source_key ?? "experience") === entry.key
+      );
+    });
+    if (present) return [];
+    return [{ ...entry, source, count: (source.items ?? []).length }];
+  });
+  if (suggestions.length === 0) return null;
+  return (
+    <div className="space-y-1" data-testid="section-suggestions">
+      <p className="px-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--as-muted-fg)]">
+        {t("cvBuilder.sections.suggested")}
+      </p>
+      <div className="flex flex-wrap gap-1">
+        {suggestions.map((entry) => (
+          <button
+            key={entry.key}
+            type="button"
+            onClick={() =>
+              onAddBlock(
+                entry.kind,
+                undefined,
+                entry.kind === "items"
+                  ? { source_key: entry.key, title: entry.source.label }
+                  : { title: entry.source.label }
+              )
+            }
+            data-testid={`suggest-${entry.key}`}
+            className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-dashed border-[var(--as-border)] bg-[var(--as-surface)] px-2 py-1 text-left text-xs transition-colors hover:border-[var(--as-accent)] hover:text-[var(--as-fg)]"
+          >
+            <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--as-accent)]" aria-hidden />
+            <span className="min-w-0">
+              <span className="block truncate font-medium">
+                {t("cvBuilder.sections.suggestAdd", { name: entry.source.label })}
+              </span>
+              <span className="block text-[10px] text-[var(--as-muted-fg)]">
+                {t("cvBuilder.sections.suggestCount", { count: entry.count })}
+              </span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function SectionsPanel({
   blocks,
   areas = areasForDesign(null),
-  skillOptions = [],
+  skills = [],
+  includedSkillIds = new Set(),
+  sources = [],
   itemOptions = {},
   synthOptions = [],
   overrides = {},
   onUpdateOverride,
   summaryFallback = "",
+  summaryPinned = false,
+  onDetachSummary,
   onAddBlock,
   onMoveBlock,
   onAssignArea,
@@ -849,6 +1133,9 @@ export function SectionsPanel({
   onRemoveBlock,
   onUpdateBlockProps,
   onSetBlockHidden,
+  onRemoveItem,
+  onEditItem,
+  onToggleItem,
   dragIndexRef,
   onDragReorder,
 }: SectionsPanelProps) {
@@ -930,17 +1217,23 @@ export function SectionsPanel({
       onRemoveBlock={onRemoveBlock}
       onUpdateBlockProps={onUpdateBlockProps}
       onSetBlockHidden={onSetBlockHidden}
-      skillOptions={skillOptions}
+      skills={skills}
+      includedSkillIds={includedSkillIds}
       itemOptions={
         block.kind === "items" ? itemOptions[String(block.props?.source_key ?? "")] ?? [] : []
       }
       synthOptions={block.kind === "synth_items" ? synthOptions : []}
+      onRemoveItem={onRemoveItem}
+      onEditItem={onEditItem}
+      onToggleItem={onToggleItem}
       summaryEdit={
         block.kind === "summary"
           ? {
               index,
               text: String(overrides["summary:summary"]?.summary ?? ""),
               fallback: summaryFallback,
+              pinned: summaryPinned,
+              onDetach: onDetachSummary,
               onChange: onUpdateOverride
                 ? (text) => onUpdateOverride("summary:summary", "summary", text)
                 : undefined,
@@ -953,7 +1246,17 @@ export function SectionsPanel({
   if (grouped) {
     return (
       <div className="space-y-3" data-testid="sections-list">
-        <BlockTypePicker onAdd={onAddBlock} areas={areas} />
+        <div
+          className="sticky top-0 z-10 -mx-0.5 space-y-2 bg-[var(--as-muted)] px-0.5 pb-1"
+          data-testid="sections-add-top"
+        >
+          <BlockTypePicker onAdd={onAddBlock} areas={areas} />
+          <SuggestedSections
+            sources={sources}
+            blocks={blocks}
+            onAddBlock={onAddBlock}
+          />
+        </div>
         {areas.map((area) => {
           const indexes = blocks
             .map((block, index) => (areaOf(block) === area.id ? index : -1))
@@ -1022,7 +1325,17 @@ export function SectionsPanel({
 
   return (
     <div className="space-y-2">
-      <BlockTypePicker onAdd={onAddBlock} />
+      <div
+        className="sticky top-0 z-10 -mx-0.5 space-y-2 bg-[var(--as-muted)] px-0.5 pb-1"
+        data-testid="sections-add-top"
+      >
+        <BlockTypePicker onAdd={onAddBlock} />
+        <SuggestedSections
+          sources={sources}
+          blocks={blocks}
+          onAddBlock={onAddBlock}
+        />
+      </div>
       <ul className="space-y-1.5" data-testid="sections-list">
         {blocks.map((block, index) => card(block, index))}
       </ul>

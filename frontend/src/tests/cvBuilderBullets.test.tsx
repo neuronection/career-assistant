@@ -3,7 +3,27 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { TooltipProvider } from "@neuronection/assistant-ui";
-import { bulletsVariantRow, aiAction, createExperienceEntry, createSynthItem, cv, fetchContextSources, fetchContextStatus, fetchCv, fetchExperienceRows, fetchLint, fetchOntology, fetchSynthItems, openInspectorTab, patchCv, preview, previewCv, resetCvStudioMocks, setContext, setSynthPin, updateExperienceEntry } from "@/tests/cvStudioHarness";
+import {
+  aiAction,
+  bulletsVariantRow,
+  createExperienceEntry,
+  createSynthItem,
+  cv,
+  detachSynthPin,
+  fetchContextSources,
+  fetchContextStatus,
+  fetchCv,
+  fetchExperienceRows,
+  fetchLint,
+  fetchOntology,
+  fetchSynthItems,
+  openInspectorTab,
+  patchCv,
+  preview,
+  previewCv,
+  resetCvStudioMocks,
+  setSynthPin,
+} from "@/tests/cvStudioHarness";
 import { CvBuilder } from "@/features/cv/pages/CvBuilder";
 import { CvStudio } from "@/features/cv/pages/CvStudio";
 import { CvTemplateEditor } from "@/features/cv/pages/CvTemplateEditor";
@@ -20,6 +40,34 @@ function renderBuilder() {
       </MemoryRouter>
     </TooltipProvider>
   );
+}
+
+function experiencePreview(achievements: string[]) {
+  return {
+    ...preview,
+    resolution: {
+      ...preview.resolution,
+      snapshot: {
+        experience: [
+          {
+            id: "exp-1",
+            title: "DevOps intern",
+            org: "Acme",
+            description: "Built QA tooling and release automation",
+            achievements: achievements.map((text) => ({ text })),
+          },
+        ],
+      },
+      snapshot_index: { experience: ["exp-1"] },
+    },
+  };
+}
+
+async function openExperienceDrawer() {
+  await openInspectorTab("context");
+  fireEvent.click(screen.getByTestId("context-group-header-experience"));
+  fireEvent.click(await screen.findByTestId("context-open-drawer-experience:exp-1"));
+  await screen.findByTestId("item-drawer");
 }
 
 beforeEach(resetCvStudioMocks);
@@ -55,7 +103,7 @@ describe("CvBuilder — plan 105 context entity editing", () => {
     await waitFor(() => expect(fetchContextSources.mock.calls.length).toBe(2));
   });
 
-  it("edits the profile entry behind a context item through the modal", async () => {
+  it("edits the profile entry through the drawer's explicit profile warning", async () => {
     const user = userEvent.setup();
     fetchOntology.mockResolvedValue([]);
     fetchExperienceRows.mockResolvedValue({
@@ -81,20 +129,13 @@ describe("CvBuilder — plan 105 context entity editing", () => {
       ],
       years_of_experience: 0.9,
     });
-    updateExperienceEntry.mockResolvedValue({});
     renderBuilder();
     await screen.findByTestId("preview-frame");
-    await openInspectorTab("context");
-    await user.click(screen.getByTestId("context-edit-item-experience:exp-1"));
-    const modal = await screen.findByTestId("entity-editor-modal");
-    expect(within(modal).getByTestId("experience-title")).toHaveValue("DevOps intern");
-    await user.click(within(modal).getByTestId("save-experience"));
-    await waitFor(() =>
-      expect(updateExperienceEntry).toHaveBeenCalledWith(
-        "exp-1",
-        expect.objectContaining({ title: "DevOps intern" }),
-      ),
-    );
+    await openExperienceDrawer();
+    await user.click(screen.getByTestId("item-drawer-edit-profile"));
+    expect(
+      await screen.findByText("Changes here apply to every CV that uses this profile item."),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("entity-editor-modal")).not.toBeInTheDocument();
   });
 });
@@ -160,74 +201,36 @@ describe("CvBuilder — plan 105 origin-aware sync", () => {
   });
 });
 
-describe("CvBuilder — plan 106 bullets editor", () => {
-
-  it("saves the bullets as a bullets variant and pins it (single slot)", async () => {
+describe("CvBuilder — plan 230 CV-local item editing", () => {
+  it("saves edited bullets as a CV-local override, not a reusable version", async () => {
     const user = userEvent.setup();
-    previewCv.mockResolvedValue({
-      ...preview,
-      resolution: {
-        ...preview.resolution,
-        snapshot: {
-          experience: [
-            {
-              id: "exp-1",
-              title: "DevOps intern",
-              org_name: "Acme",
-              achievements: [{ text: "Shipped the QA harness" }],
-            },
-          ],
-        },
-        snapshot_index: { experience: ["exp-1"] },
-      },
-    });
-    createSynthItem.mockResolvedValue(
-      bulletsVariantRow("syn-b1", ["Cut the deploy pipeline to minutes"]),
-    );
-    setContext.mockImplementation(async () => ({ ...cv }));
+    previewCv.mockResolvedValue(experiencePreview(["Shipped the QA harness"]));
     renderBuilder();
     await screen.findByTestId("preview-frame");
-    await openInspectorTab("context");
-    await user.click(screen.getByTestId("context-bullets-experience:exp-1"));
-    const modal = await screen.findByTestId("bullets-editor-modal");
-    expect(
-      within(modal).getByTestId("bullets-editor-head")
-    ).toHaveTextContent("DevOps intern · Acme");
-    expect(within(modal).getByTestId("bullets-row-0")).toHaveValue(
-      "Shipped the QA harness"
-    );
-    await user.clear(within(modal).getByTestId("bullets-row-0"));
+    await openExperienceDrawer();
+    const bullet = await screen.findByTestId("item-drawer-bullet-0");
+    await user.clear(within(bullet).getByRole("textbox"));
     await user.type(
-      within(modal).getByTestId("bullets-row-0"),
+      within(bullet).getByRole("textbox"),
       "Cut the deploy pipeline to minutes",
     );
-    await user.click(within(modal).getByTestId("bullets-editor-save"));
-    expect(screen.queryByTestId("bullets-editor-modal")).not.toBeInTheDocument();
-    await waitFor(() =>
-      expect(createSynthItem).toHaveBeenCalledWith({
-        refs: [{ source_key: "experience", item_id: "exp-1" }],
-        scope: "bullets",
-        payload: {
-          achievements: [{ text: "Cut the deploy pipeline to minutes" }],
-        },
-        voice: { language: "en" },
-      }),
-    );
-    await waitFor(() =>
-      expect(setSynthPin).toHaveBeenCalledWith(
-        "cv-1",
-        "experience",
-        "exp-1",
-        "syn-b1",
-      ),
-    );
-    await waitFor(() =>
-      expect(previewCv.mock.calls.length).toBeGreaterThan(1),
-    );
+    await user.click(screen.getByTestId("item-drawer-save"));
+    await waitFor(() => expect(patchCv).toHaveBeenCalled());
+    const body = patchCv.mock.calls[patchCv.mock.calls.length - 1][1] as {
+      working_content: {
+        overrides: Record<string, { achievements: { text: string }[] }>;
+      };
+    };
+    expect(
+      body.working_content.overrides["experience:exp-1"].achievements,
+    ).toEqual([{ text: "Cut the deploy pipeline to minutes" }]);
+    expect(createSynthItem).not.toHaveBeenCalled();
+    expect(setSynthPin).not.toHaveBeenCalled();
   });
 
-  it("shows the edited chip for a pinned bullets variant; reset unpins it", async () => {
+  it("detaches a pinned saved version before the first CV-local edit", async () => {
     const user = userEvent.setup();
+    previewCv.mockResolvedValue(experiencePreview(["Shipped the QA harness"]));
     fetchCv.mockResolvedValue({
       ...cv,
       context: {
@@ -238,35 +241,37 @@ describe("CvBuilder — plan 106 bullets editor", () => {
     fetchSynthItems.mockResolvedValue([
       bulletsVariantRow("syn-b1", ["Tailored bullet"]),
     ]);
-    setContext.mockImplementation(async () => ({ ...cv }));
     renderBuilder();
     await screen.findByTestId("preview-frame");
-    await openInspectorTab("context");
-    await user.click(screen.getByTestId("context-bullets-experience:exp-1"));
-    const modal = await screen.findByTestId("bullets-editor-modal");
-    expect(within(modal).getByTestId("bullets-edited-chip")).toBeInTheDocument();
-    expect(within(modal).getByTestId("bullets-row-0")).toHaveValue(
-      "Tailored bullet",
-    );
-    await user.click(within(modal).getByTestId("bullets-editor-reset"));
-    const confirms = screen.getAllByRole("button", {
-      name: "Reset to profile",
-    });
-    await user.click(confirms[confirms.length - 1]);
+    await openExperienceDrawer();
+    expect(
+      screen.getByTestId("item-drawer-owner-achievements"),
+    ).toHaveTextContent("Saved version");
+    const bullet = await screen.findByTestId("item-drawer-bullet-0");
+    await user.clear(within(bullet).getByRole("textbox"));
+    await user.type(within(bullet).getByRole("textbox"), "Detached bullet");
+    await user.click(screen.getByTestId("item-drawer-save"));
     await waitFor(() =>
-      expect(setSynthPin).toHaveBeenCalledWith(
+      expect(detachSynthPin).toHaveBeenCalledWith(
         "cv-1",
         "experience",
         "exp-1",
-        null,
       ),
     );
-    expect(patchCv).not.toHaveBeenCalled();
+    await waitFor(() => expect(patchCv).toHaveBeenCalled());
+    const body = patchCv.mock.calls[patchCv.mock.calls.length - 1][1] as {
+      working_content: {
+        overrides: Record<string, { achievements: { text: string }[] }>;
+      };
+    };
+    expect(
+      body.working_content.overrides["experience:exp-1"].achievements,
+    ).toEqual([{ text: "Detached bullet" }]);
   });
 });
 
 describe("CvBuilder — plan 106 bullet action retarget", () => {
-  it("lands bullet proposals in the editor as chips; saving writes a bullets variant", async () => {
+  it("lands bullet proposals in the editor as chips; saving writes a CV-local override", async () => {
     const user = userEvent.setup();
     aiAction.mockResolvedValue({
       action: "bullet",
@@ -290,27 +295,7 @@ describe("CvBuilder — plan 106 bullet action retarget", () => {
       coverage: null,
       gaps: [],
     });
-    previewCv.mockResolvedValue({
-      ...preview,
-      resolution: {
-        ...preview.resolution,
-        snapshot: {
-          experience: [
-            {
-              id: "exp-1",
-              title: "DevOps intern",
-              org_name: "Acme",
-              achievements: [{ text: "Shipped the QA harness" }],
-            },
-          ],
-        },
-        snapshot_index: { experience: ["exp-1"] },
-      },
-    });
-    createSynthItem.mockResolvedValue(
-      bulletsVariantRow("syn-b2", ["Shipped the QA harness"]),
-    );
-    setContext.mockImplementation(async () => ({ ...cv }));
+    previewCv.mockResolvedValue(experiencePreview(["Shipped the QA harness"]));
     renderBuilder();
     await screen.findByTestId("preview-frame");
     fireEvent.click(
@@ -328,27 +313,25 @@ describe("CvBuilder — plan 106 bullet action retarget", () => {
       within(modal).getByTestId("bullets-row-1"),
     ).toHaveValue("Cut the deploy pipeline to minutes");
     await user.click(within(modal).getByTestId("bullets-editor-save"));
-    await waitFor(() =>
-      expect(createSynthItem).toHaveBeenCalledWith({
-        refs: [{ source_key: "experience", item_id: "exp-1" }],
-        scope: "bullets",
-        payload: {
-          achievements: [
-            { text: "Shipped the QA harness" },
-            { text: "Cut the deploy pipeline to minutes" },
-            { text: "Cut flaky retries by ~<your number>%" },
-          ],
-        },
-        voice: { language: "en" },
-      }),
-    );
-    const body = createSynthItem.mock.calls[createSynthItem.mock.calls.length - 1][0];
-    expect(body.payload.description).toBeUndefined();
+    await waitFor(() => expect(patchCv).toHaveBeenCalled());
+    const body = patchCv.mock.calls[patchCv.mock.calls.length - 1][1] as {
+      working_content: {
+        overrides: Record<string, { achievements: { text: string }[] }>;
+      };
+    };
+    expect(
+      body.working_content.overrides["experience:exp-1"].achievements,
+    ).toEqual([
+      { text: "Shipped the QA harness" },
+      { text: "Cut the deploy pipeline to minutes" },
+      { text: "Cut flaky retries by ~<your number>%" },
+    ]);
+    expect(createSynthItem).not.toHaveBeenCalled();
   });
 });
 
 describe("CvBuilder — plan 106 slice 5 generate-fill", () => {
-  it("generates bullets inside the editor from the item's evidence and lands them as chips", async () => {
+  it("generates bullets inside the editor and saves them CV-locally", async () => {
     const user = userEvent.setup();
     aiAction.mockResolvedValue({
       action: "bullet",
@@ -369,34 +352,12 @@ describe("CvBuilder — plan 106 slice 5 generate-fill", () => {
       coverage: null,
       gaps: [],
     });
-    previewCv.mockResolvedValue({
-      ...preview,
-      resolution: {
-        ...preview.resolution,
-        snapshot: {
-          experience: [
-            {
-              id: "exp-1",
-              title: "DevOps intern",
-              org_name: "Acme",
-              description: "Built QA tooling and release automation",
-              achievements: [{ text: "Shipped the QA harness" }],
-            },
-          ],
-        },
-        snapshot_index: { experience: ["exp-1"] },
-      },
-    });
-    createSynthItem.mockResolvedValue(
-      bulletsVariantRow("syn-b3", ["Shipped the QA harness"]),
-    );
-    setContext.mockImplementation(async () => ({ ...cv }));
+    previewCv.mockResolvedValue(experiencePreview(["Shipped the QA harness"]));
     renderBuilder();
     await screen.findByTestId("preview-frame");
-    await openInspectorTab("context");
-    await user.click(screen.getByTestId("context-bullets-experience:exp-1"));
-    const modal = await screen.findByTestId("bullets-editor-modal");
-    await user.click(within(modal).getByTestId("bullets-editor-generate"));
+    await openExperienceDrawer();
+    const generate = screen.getByTestId("item-drawer-generate-bullets");
+    await user.click(generate);
     await waitFor(() =>
       expect(aiAction).toHaveBeenCalledWith("cv-1", "bullet", {
         source_key: "experience",
@@ -406,23 +367,8 @@ describe("CvBuilder — plan 106 slice 5 generate-fill", () => {
     );
     await waitFor(() =>
       expect(
-        within(modal).getByTestId("bullet-chip-0"),
-      ).toHaveTextContent("Automated the release train end to end"),
-    );
-    await user.click(within(modal).getByTestId("bullet-chips-confirm"));
-    await user.click(within(modal).getByTestId("bullets-editor-save"));
-    await waitFor(() =>
-      expect(createSynthItem).toHaveBeenCalledWith({
-        refs: [{ source_key: "experience", item_id: "exp-1" }],
-        scope: "bullets",
-        payload: {
-          achievements: [
-            { text: "Shipped the QA harness" },
-            { text: "Automated the release train end to end" },
-          ],
-        },
-        voice: { language: "en" },
-      }),
+        within(screen.getByTestId("item-drawer-bullet-1")).getByRole("textbox"),
+      ).toHaveValue("Automated the release train end to end"),
     );
   });
 });

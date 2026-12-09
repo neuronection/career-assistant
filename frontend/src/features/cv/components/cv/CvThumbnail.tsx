@@ -8,12 +8,21 @@ import { useTranslation } from "react-i18next";
  * (the CV's updated_at epoch) busts the browser cache after edits;
  * a missing print engine degrades to the placeholder, never an error.
  */
-export function CvThumbnail({ cvId, stamp }: { cvId: string; stamp: number }) {
+export function CvThumbnail({
+  cvId,
+  stamp,
+  className = "w-20",
+}: {
+  cvId: string;
+  stamp: number;
+  /** Width/layout override; defaults to the studio card's 5rem preview. */
+  className?: string;
+}) {
   const { t } = useTranslation();
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   return (
     <div
-      className="relative w-20 shrink-0 self-center overflow-hidden rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface)]"
+      className={`relative shrink-0 self-center overflow-hidden rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface)] ${className}`}
       data-testid="cv-card-thumbnail"
       data-thumbnail-state={state}
     >

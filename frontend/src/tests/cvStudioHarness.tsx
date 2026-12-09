@@ -63,6 +63,8 @@ export const fetchContextStatus = vi.fn();
 export const compileCv = vi.fn();
 export const patchCv = vi.fn();
 export const setContext = vi.fn();
+export const setContextItem = vi.fn();
+export const detachSynthPin = vi.fn();
 export const setSynthPin = vi.fn();
 export const aiAction = vi.fn();
 export const exportCv = vi.fn();
@@ -186,6 +188,8 @@ vi.mock("@/api/cv", async (importOriginal) => {
     compileCv: (...args: unknown[]) => compileCv(...args),
     patchCv: (...args: unknown[]) => patchCv(...args),
     setContext: (...args: unknown[]) => setContext(...args),
+    setContextItem: (...args: unknown[]) => setContextItem(...args),
+    detachSynthPin: (...args: unknown[]) => detachSynthPin(...args),
     setSynthPin: (...args: unknown[]) => setSynthPin(...args),
     aiAction: (...args: unknown[]) => aiAction(...args),
     exportCv: (...args: unknown[]) => exportCv(...args),
@@ -343,6 +347,7 @@ export const sidebarTemplate = {
 
 export async function resetCvStudioMocks() {
   vi.clearAllMocks();
+  cv.context = { mode: "all", include: [], exclude: [] };
   vi.mocked(
     (await import("@/api/cvIntake")).listCvDraftHistory
   ).mockResolvedValue([]);
@@ -498,11 +503,66 @@ export async function resetCvStudioMocks() {
     html: preview.html,
     metrics: preview.metrics,
   });
-  patchCv.mockImplementation(async (_id: string, body: Record<string, unknown>) => ({
-    ...cv,
-    ...body,
-  }));
-  setContext.mockImplementation(async () => ({ ...cv }));
+  patchCv.mockImplementation(async (_id: string, body: Record<string, unknown>) => {
+    const last = fetchCv.mock.results[fetchCv.mock.results.length - 1]?.value as
+      | typeof cv
+      | Promise<typeof cv>
+      | undefined;
+    const base =
+      last && typeof (last as Promise<typeof cv>).then === "function"
+        ? await (last as Promise<typeof cv>)
+        : ((last as typeof cv | undefined) ?? cv);
+    return { ...base, ...body };
+  });
+  setContext.mockImplementation(
+    async (_id: string, context: CvContextSelection) => {
+      cv.context = context;
+      return { ...cv, context };
+    }
+  );
+  setContextItem.mockImplementation(
+    async (
+      _id: string,
+      sourceKey: string,
+      itemId: string,
+      included: boolean
+    ) => {
+      const context = {
+        mode: cv.context?.mode ?? ("all" as "all" | "none" | "custom"),
+        include: cv.context?.include ?? [],
+        exclude: cv.context?.exclude ?? [],
+        synth_pins: cv.context?.synth_pins,
+      };
+      const ref = { source_key: sourceKey, item_id: itemId };
+      const same = (row: { source_key: string; item_id: string }) =>
+        row.source_key === sourceKey && row.item_id === itemId;
+      const include = (context.include ?? []).filter((row) => !same(row));
+      const exclude = (context.exclude ?? []).filter((row) => !same(row));
+      let next: typeof context;
+      if (context.mode === "all") {
+        next = {
+          ...context,
+          include,
+          exclude: included ? exclude : [...exclude, ref],
+        };
+      } else if (context.mode === "none") {
+        next = {
+          ...context,
+          include: included ? [...include, ref] : include,
+          exclude,
+        };
+      } else {
+        next = {
+          ...context,
+          include: included ? [...include, ref] : include,
+          exclude: included ? exclude : [...exclude, ref],
+        };
+      }
+      cv.context = next;
+      return { ...cv, context: next };
+    }
+  );
+  detachSynthPin.mockImplementation(async () => ({ ...cv }));
   setSynthPin.mockImplementation(
     async (
       _id: string,

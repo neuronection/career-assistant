@@ -1,8 +1,9 @@
 # CV engine
 
 CV Studio is the most mature surface in the app, and it has the most moving
-parts. This page is the developer map: how a CV is composed, rendered,
-resolved, generated and measured. The user-facing view is
+parts. This page is the engine map: how a CV is composed, rendered, generated
+and measured. The editing document model, endpoints, precedence and caps live
+in [cv-builder.md](cv-builder.md); the user-facing view is
 [user/cv-studio.md](../user/cv-studio.md).
 
 ## Block kinds
@@ -63,38 +64,34 @@ older `context.synth_mode` switch is gone.
 
 ## One content projection
 
-`app/services/cv/cv_projection.py` — `project(blocks, snapshot)` derives the
-exact per-block content the renderer prints: hidden blocks, per-kind source
-resolution, `kinds`, `exclude_proficiency`, `order`, `max_items`, every
-`show_*` switch, date formats, summary `max_chars`, skills
-`selected`/`order`/`display`/`show_levels`, language display, and the fixed
-caps (`max_bullets` for item bullets, synth 8, achievements 10, item skills
-8, item links 3). The renderer, page-estimator, Markdown, DOCX, ATS text and
-lint all consume this one projection — item links print after skills,
-`synth_items` source labels honour `show_source_chips`, grouped skills carry
-their category headings, and a sidebar layout is read in the same
-left/right column order — so the preview and every export print the same
-content in the same order. The projection is derived at read time
-and never stored. Renderer-only page-fit policy (`truncate`/`shrink`) is not
-part of it: exports print the full projection and do not measure pages.
+`app/services/cv/cv_projection.py` derives the exact per-block content the
+renderer, page-estimator, Markdown, DOCX, ATS text and lint all consume. It is
+derived at read time and never stored, so the preview and every export print
+the same content in the same order. The projection rules and their caps are
+documented in [cv-builder.md](cv-builder.md#projection-and-caps); renderer-only
+page-fit policy (`truncate`/`shrink`) is not part of it — exports print the full
+projection and do not measure pages.
 
 ## Bullets and overrides
 
 `working_content.overrides` carries typed per-item CV edits
-(`CvOverridePatch`). Bullets are the canonical `[{"text"}]` `achievements`
-list in that layer; `set_bullets` stores up to 12 and each `items` block
-applies its own `max_bullets` (default 8, range 1–12). New writes are
-strict (unrenderable fields and non-canonical bullets are refused); stored
-rows are read tolerantly. A write to a field owned by a pinned version is
-refused — edit the version or detach the pin first (`detach_pin`
-materializes the pinned text into the override layer, then unpins).
+(`CvOverridePatch`); bullets are the canonical `[{"text"}]` `achievements`
+list in that layer. `set_bullets` stores up to 12 and each `items` block
+applies its own `max_bullets` (default 8, range 1–12). New writes are strict
+(unrenderable fields and non-canonical bullets are refused); stored rows are
+read tolerantly. A write to a field owned by a pinned version is refused —
+edit the version or detach the pin first. See
+[cv-builder.md](cv-builder.md#precedence-and-invariants) for the full layer
+model.
 
 ## The builder service and ops
 
-`app/services/cv/cv_builder_service.py` owns the builder document, resolution and
-the `BuilderOp` vocabulary. Both the UI (`POST /cv/{id}/ops`) and the copilot
-converge on `cv_builder_chat.apply_operation` — one audited code path. Bank
-templates auto-customize to a private copy on first edit.
+`app/services/cv/cv_builder_service.py` owns the builder document, resolution
+and the document render. Both the UI (`POST /cv/{id}/ops`) and the copilot
+converge on `cv_builder_chat.apply_operation` — one audited code path — and the
+`BuilderOp` vocabulary is catalogued in
+[cv-builder.md](cv-builder.md#builderop-vocabulary). Bank templates
+auto-customize to a private copy on first edit.
 
 ## Generation and the polish loop
 
@@ -166,6 +163,7 @@ tests do.
 
 ## Related
 
+- [CV builder](cv-builder.md) — the editing layer, endpoints, caps and tests
 - [AI layer](ai-layer.md) — the gateway the CV flows use
 - [Data model](data-model.md) — `cv_documents`, `cv_versions`, `cv_templates`, `cv_synth_items`
 - [UI conventions](ui-conventions.md) — the CV workspace patterns

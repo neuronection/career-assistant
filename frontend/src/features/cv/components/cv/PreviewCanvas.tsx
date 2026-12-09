@@ -127,8 +127,14 @@ export function PreviewCanvas({
           )}
         </div>
       </div>
+      <p
+        className="mt-2 shrink-0 text-center text-[11px] text-[var(--as-muted-fg)]"
+        data-testid="canvas-edit-hint"
+      >
+        {t("cvBuilder.canvas.editHint")}
+      </p>
       <div
-        className="mx-auto mt-2 flex shrink-0 items-center gap-1 rounded-full border border-[var(--as-border)] bg-[var(--as-surface-raised)] px-1 py-0.5 shadow-sm"
+        className="mx-auto mt-1 flex shrink-0 items-center gap-1 rounded-full border border-[var(--as-border)] bg-[var(--as-surface-raised)] px-1 py-0.5 shadow-sm"
         role="group"
         aria-label={t("cvBuilder.preview.zoom")}
         data-testid="zoom-bar"

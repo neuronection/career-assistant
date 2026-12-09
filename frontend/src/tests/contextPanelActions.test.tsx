@@ -35,8 +35,7 @@ const sources: CvContextSourceOut[] = [
 
 function renderPanel(overrides: {
   onAddItem?: (sourceKey: string) => void;
-  onEditItem?: (sourceKey: string, itemId: string) => void;
-  onAddVariant?: (sourceKey: string) => void;
+  onOpenItem?: (sourceKey: string, itemId: string) => void;
 } = {}) {
   const onToggle = vi.fn();
   const onToggleGroup = vi.fn();
@@ -48,15 +47,14 @@ function renderPanel(overrides: {
         onToggle={onToggle}
         onToggleGroup={onToggleGroup}
         onAddItem={overrides.onAddItem}
-        onEditItem={overrides.onEditItem}
-        onAddVariant={overrides.onAddVariant}
+        onOpenItem={overrides.onOpenItem}
       />
     </MemoryRouter>
   );
   return { onToggle, onToggleGroup };
 }
 
-describe("ContextPanel — plan 105 entity affordances", () => {
+describe("ContextPanel — plan 230 dispositions", () => {
   it("shows a create button only for sources with an editor", () => {
     renderPanel({ onAddItem: vi.fn() });
     expect(screen.getByTestId("context-add-experience")).toBeInTheDocument();
@@ -78,11 +76,11 @@ describe("ContextPanel — plan 105 entity affordances", () => {
     expect(screen.queryByTestId("context-open-group-experience")).toBeNull();
   });
 
-  it("edits and opens the profile entry behind focusable rows", () => {
-    const onEditItem = vi.fn();
-    renderPanel({ onEditItem });
-    fireEvent.click(screen.getByTestId("context-edit-item-experience:exp-1"));
-    expect(onEditItem).toHaveBeenCalledWith("experience", "exp-1");
+  it("opens the drawer from the row label and keeps the profile link", () => {
+    const onOpenItem = vi.fn();
+    renderPanel({ onOpenItem });
+    fireEvent.click(screen.getByTestId("context-open-drawer-experience:exp-1"));
+    expect(onOpenItem).toHaveBeenCalledWith("experience", "exp-1");
     expect(
       screen
         .getByTestId("context-open-item-experience:exp-1")
@@ -95,9 +93,14 @@ describe("ContextPanel — plan 105 entity affordances", () => {
     ).toBe("/profile/education?entity=certifications&focus=c1");
   });
 
-  it("keeps card-backed rows action-free", () => {
+  it("removes the old content-edit affordances (pencil, bullets, variant +)", () => {
     renderPanel();
-    expect(screen.queryByTestId("context-edit-item-skills:sk-1")).toBeNull();
+    expect(screen.queryByTestId("context-edit-item-experience:exp-1")).toBeNull();
+    expect(screen.queryByTestId("context-bullets-experience:exp-1")).toBeNull();
+    expect(screen.queryByTestId("ai-add-variant-exp-1")).toBeNull();
+    expect(
+      screen.queryByTestId("context-open-drawer-skills:sk-1")
+    ).toBeNull();
     expect(screen.queryByTestId("context-open-item-skills:sk-1")).toBeNull();
     expect(screen.queryByTestId("context-edit-item-languages:lang-1")).toBeNull();
   });
@@ -109,11 +112,12 @@ describe("ContextPanel — plan 105 entity affordances", () => {
     expect(onAddItem).toHaveBeenCalledWith("volunteer");
   });
 
-  it("keeps the variant affordance and the switch intact", () => {
-    const onAddVariant = vi.fn();
-    const { onToggle } = renderPanel({ onAddVariant });
-    expect(screen.getByTestId("ai-add-variant-exp-1")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("context-toggle-experience:exp-1"));
+  it("uses a plain checkbox sibling and toggles context inclusion", () => {
+    const { onToggle } = renderPanel();
+    const checkbox = screen.getByTestId("context-toggle-experience:exp-1");
+    expect(checkbox).toHaveAttribute("type", "checkbox");
+    expect(checkbox).not.toHaveAttribute("role", "switch");
+    fireEvent.click(checkbox);
     expect(onToggle).toHaveBeenCalledWith("experience", "exp-1");
   });
 });

@@ -67,6 +67,31 @@ them.
    never runs in tests.
 5. Docs in [scheduler-and-jobs.md](scheduler-and-jobs.md).
 
+## Change the CV editing surface
+
+A CV field is a contract across five places; change them together or the
+preview/export drift:
+
+1. **Source → field matrix** — `frontend/src/features/cv/components/cv/itemFields.ts`
+   (`DRAWER_FIELDS` + `pinnedOwnedFields`) and the resolver payload in
+   `app/services/cv/cv_context_service.py`. Only fields the renderer prints
+   may be editable.
+2. **Block props + caps** — `app/services/cv/cv_blocks.py` (`ItemsBlockProps`,
+   `SkillsProps`, `max_bullets`) and `app/services/cv/cv_projection.py` (the
+   one projection every renderer/export reads). Keep client bounds in
+   `formPrimitives.tsx` matched to the pydantic `ge/le`.
+3. **Write path** — the drawer save in `CvBuilder.tsx` (`PATCH` with
+   `expected_updated_at`; detach-then-write for a pinned item) or a
+   `BuilderOp` in `app/ai/agents/cv_builder_chat.py`. Never add a fourth
+   editor.
+4. **Restore** — a version payload must keep enough state to round-trip;
+   if you add persisted state, extend `cv_builder_service.render_state`,
+   `restore`, and the migration fold (see `data-model.md`).
+5. **Docs + tests** — `docs/dev/cv-builder.md` and the two user pages
+   (`cv-builder-editing.md`, `cv-context-and-precedence.md`), plus
+   `itemDrawer.test.tsx`/`cvBuilderEditing.test.tsx` and the backend
+   projection/context suites.
+
 ## Add a CV block kind
 
 1. Register the kind in `app/services/cv/cv_blocks.py`
