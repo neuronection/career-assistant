@@ -252,8 +252,11 @@ def _screenshot_on_failure(page, request):
         request.node.rep_call.failed
     ):
         import os as _os
+        from pathlib import Path
 
-        path = f"/tmp/e2e-fail-{request.node.name}.png"
+        artifact_dir = Path(_os.environ.get("E2E_ARTIFACTS_DIR", "test-results"))
+        artifact_dir.mkdir(parents=True, exist_ok=True)
+        path = str(artifact_dir / f"e2e-fail-{request.node.name}.png")
         try:
             page.screenshot(path=path, full_page=True)
             print(f"SCREENSHOT {_os.path.abspath(path)}")

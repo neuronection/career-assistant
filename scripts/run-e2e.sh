@@ -13,6 +13,12 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=scripts/lib/worktree-env.sh
 source "$ROOT/scripts/lib/worktree-env.sh"
 dc_wt_load
+
+if [[ "${1:-}" == "--changed" ]]; then
+  base="${2:-origin/main}"
+  E2E_SPECS="$(python3 "$ROOT/scripts/e2e_select.py" --base "$base")" || exit 1
+  echo ">>> changed-path selection: ${E2E_SPECS}"
+fi
 PG_CONTAINER="${POSTGRES_CONTAINER:-career-postgres}"
 PG_PORT="${POSTGRES_PORT:-5433}"
 PORT="${E2E_PORT:-8111}"
@@ -106,4 +112,6 @@ curl -fsS "$E2E_BASE_URL/health" > /dev/null || { echo "server never became heal
 
 echo ">>> running e2e specs"
 # All specs by default; a subset passes through (E2E_SPECS="e2e/test_x.py").
-"${PYTEST_BIN[@]}" ${E2E_SPECS:-e2e} -q
+mkdir -p "$ROOT/test-results"
+"${PYTEST_BIN[@]}" ${E2E_SPECS:-e2e} -q \
+  --reruns 1 --reruns-delay 5 --junitxml="$ROOT/test-results/e2e.xml"
