@@ -60,6 +60,9 @@ const SESSIONS: adminApi.UserSession[] = [
   {
     id: "fam-1",
     client_label: "Firefox on Linux",
+    ip: null,
+    user_agent: null,
+    last_seen_at: null,
     created_at: "2026-09-01T10:00:00Z",
     expires_at: "2026-10-01T10:00:00Z",
     revoked_at: null,
@@ -68,6 +71,9 @@ const SESSIONS: adminApi.UserSession[] = [
   {
     id: "fam-2",
     client_label: "Phone",
+    ip: null,
+    user_agent: null,
+    last_seen_at: null,
     created_at: null,
     expires_at: "2026-10-01T10:00:00Z",
     revoked_at: null,
@@ -76,6 +82,9 @@ const SESSIONS: adminApi.UserSession[] = [
   {
     id: "fam-3",
     client_label: "Old laptop",
+    ip: null,
+    user_agent: null,
+    last_seen_at: null,
     created_at: "2026-08-01T10:00:00Z",
     expires_at: "2026-09-01T10:00:00Z",
     revoked_at: "2026-08-15T10:00:00Z",

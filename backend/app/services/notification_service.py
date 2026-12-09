@@ -396,6 +396,8 @@ class NotificationService:
             query = query.where(NotificationRecipient.status == "unread")
         if status:
             query = query.where(NotificationRecipient.status == status)
+        else:
+            query = query.where(NotificationRecipient.status != NotificationStatus.DISMISSED.value)
         if kind:
             query = query.where(NotificationKind.key == kind)
         rows = (await self.db.execute(query)).all()

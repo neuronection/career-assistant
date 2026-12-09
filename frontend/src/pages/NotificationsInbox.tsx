@@ -22,6 +22,7 @@ export function NotificationsInbox() {
   const navigate = useNavigate();
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const load = () => {
     setLoading(true);
@@ -34,38 +35,45 @@ export function NotificationsInbox() {
   useEffect(load, []);
 
   const openItem = (item: NotificationItem) => {
-    const wasUnread = item.status === "unread";
-    void markNotificationsRead([item.id]).then(() => {
-      if (wasUnread) {
-        setItems((prev) =>
-          prev.map((x) =>
-            x.id === item.id
-              ? { ...x, status: "read", read_at: new Date().toISOString() }
-              : x,
-          ),
-        );
-      }
-      const link = notificationLink(item);
-      if (link) navigate(link);
-    });
-  };
-
-  const dismiss = (item: NotificationItem) => {
-    void dismissNotifications([item.id]).then(() => {
-      setItems((prev) => prev.filter((x) => x.id !== item.id));
-    });
-  };
-
-  const markAll = () => {
-    void markNotificationsRead([]).then(() => {
+    setError(null);
+    const link = notificationLink(item);
+    if (item.status === "unread") {
       setItems((prev) =>
         prev.map((x) =>
-          x.status === "unread"
+          x.id === item.id
             ? { ...x, status: "read", read_at: new Date().toISOString() }
             : x,
         ),
       );
-    });
+    }
+    // Navigating is the row's primary action; the mark-read call is an
+    // optional side effect and must never swallow the link.
+    void markNotificationsRead([item.id]).catch(() =>
+      setError(t("notificationsPage.actionError")),
+    );
+    if (link) navigate(link);
+  };
+
+  const dismiss = (item: NotificationItem) => {
+    setError(null);
+    setItems((prev) => prev.filter((x) => x.id !== item.id));
+    void dismissNotifications([item.id]).catch(() =>
+      setError(t("notificationsPage.actionError")),
+    );
+  };
+
+  const markAll = () => {
+    setError(null);
+    setItems((prev) =>
+      prev.map((x) =>
+        x.status === "unread"
+          ? { ...x, status: "read", read_at: new Date().toISOString() }
+          : x,
+      ),
+    );
+    void markNotificationsRead([]).catch(() =>
+      setError(t("notificationsPage.actionError")),
+    );
   };
 
   const unread = items.filter((x) => x.status === "unread").length;
@@ -99,6 +107,15 @@ export function NotificationsInbox() {
           </Link>
         </div>
       </header>
+
+      {error ? (
+        <p
+          role="alert"
+          className="mb-3 rounded-lg border border-[var(--as-danger)] px-3 py-2 text-xs text-[var(--as-danger)]"
+        >
+          {error}
+        </p>
+      ) : null}
 
       {loading ? (
         <p className="py-10 text-center text-sm text-slate-400">

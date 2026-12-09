@@ -33,6 +33,9 @@ export interface AdminUserPatch {
 export interface UserSession {
   id: string;
   client_label: string;
+  ip: string | null;
+  user_agent: string | null;
+  last_seen_at: string | null;
   created_at: string | null;
   expires_at: string;
   revoked_at: string | null;

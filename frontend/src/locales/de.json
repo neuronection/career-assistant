@@ -1713,6 +1713,10 @@
     "sessionCurrent": "dieses Gerät",
     "sessionCreated": "Angemeldet {{when}}",
     "sessionExpires": "läuft {{when}} ab",
+    "sessionLastSeen": "Zuletzt gesehen {{when}}",
+    "sessionIp": "IP {{ip}}",
+    "sessionClient": "Client {{client}}",
+    "sessionUnknown": "Unbekannt",
     "sessionRevoked": "Abgemeldet",
     "revoke": "Abmelden",
     "revoking": "Wird abgemeldet…",
@@ -7906,6 +7910,7 @@
     "openProviders": "Datenquellen"
   },
   "notificationsPage": {
-    "preferences": "Einstellungen"
+    "preferences": "Einstellungen",
+    "actionError": "Benachrichtigungen konnten nicht aktualisiert werden — bitte erneut versuchen."
   }
 }

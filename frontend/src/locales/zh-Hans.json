@@ -4280,6 +4280,10 @@
     "sessionCurrent": "此设备",
     "sessionCreated": "登录时间：{{when}}",
     "sessionExpires": "到期时间：{{when}}",
+    "sessionLastSeen": "最后活动：{{when}}",
+    "sessionIp": "IP：{{ip}}",
+    "sessionClient": "客户端：{{client}}",
+    "sessionUnknown": "未知",
     "sessionRevoked": "已退出登录",
     "revoke": "退出登录",
     "revoking": "正在退出登录……",
@@ -7816,6 +7820,7 @@
     "openProviders": "数据提供商"
   },
   "notificationsPage": {
-    "preferences": "偏好设置"
+    "preferences": "偏好设置",
+    "actionError": "无法更新通知，请重试。"
   }
 }

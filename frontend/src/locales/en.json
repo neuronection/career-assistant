@@ -1713,6 +1713,10 @@
     "sessionCurrent": "this device",
     "sessionCreated": "Signed in {{when}}",
     "sessionExpires": "expires {{when}}",
+    "sessionLastSeen": "Last seen {{when}}",
+    "sessionIp": "IP {{ip}}",
+    "sessionClient": "Client {{client}}",
+    "sessionUnknown": "Unknown",
     "sessionRevoked": "Signed out",
     "revoke": "Sign out",
     "revoking": "Signing out…",
@@ -7907,6 +7911,7 @@
     "openProviders": "Data providers"
   },
   "notificationsPage": {
-    "preferences": "Preferences"
+    "preferences": "Preferences",
+    "actionError": "Couldn't update notifications — try again."
   }
 }

@@ -7,7 +7,7 @@
 
 **For students, career switchers and returners alike — anyone navigating a career path.**
 
-[![Version](https://img.shields.io/badge/version-v0.22.0--rc.2-blue.svg)](https://github.com/neuronection/career-assistant/releases)
+[![Version](https://img.shields.io/badge/version-v0.22.0--rc.3-blue.svg)](https://github.com/neuronection/career-assistant/releases)
 [![Status](https://img.shields.io/badge/status-beta-yellow.svg)](#scope--limitations)
 [![License](https://img.shields.io/badge/license-Apache%202.0-green.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20Docker%20%7C%20Self--Hosted-lightgrey.svg)](#quick-start)
@@ -320,7 +320,7 @@ Interactive API docs are also available at `/docs` on a running backend.
 
 ## Scope & limitations
 
-Career Assistant is in **public beta** (`0.17.x`). The points below are honest boundaries — not every limitation is a bug.
+Career Assistant is in **public beta** (`0.22.x`). The points below are honest boundaries — not every limitation is a bug.
 
 - **Pre-1.0 APIs.** REST endpoints and DB schemas may change before `1.0`. Pin a version if you depend on it.
 - **Fresh-baseline schema.** v0.17 replaces the whole migration history with one baseline; a pre-v0.17 database is not upgradeable. The desktop app moves the old datastore aside on first launch (nothing is deleted, with a one-time notice); PostgreSQL deployments are refused at boot with guidance — recreate dev/test/production databases (`alembic upgrade head` + seed) instead of migrating.

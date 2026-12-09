@@ -4425,6 +4425,10 @@
     "sessionCurrent": "cet appareil",
     "sessionCreated": "Connecté {{when}}",
     "sessionExpires": "expire {{when}}",
+    "sessionLastSeen": "Vu pour la dernière fois {{when}}",
+    "sessionIp": "IP {{ip}}",
+    "sessionClient": "Client {{client}}",
+    "sessionUnknown": "Inconnu",
     "sessionRevoked": "Déconnecté",
     "revoke": "Déconnecter",
     "revoking": "Déconnexion…",
@@ -7982,6 +7986,7 @@
     "openProviders": "Fournisseurs de données"
   },
   "notificationsPage": {
-    "preferences": "Préférences"
+    "preferences": "Préférences",
+    "actionError": "Impossible de mettre à jour les notifications — réessayez."
   }
 }

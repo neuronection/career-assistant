@@ -1713,6 +1713,10 @@
     "sessionCurrent": "αυτή η συσκευή",
     "sessionCreated": "Είστε συνδεδεμένοι {{when}}",
     "sessionExpires": "λήγει {{when}}",
+    "sessionLastSeen": "Τελευταία δραστηριότητα {{when}}",
+    "sessionIp": "IP {{ip}}",
+    "sessionClient": "Πελάτης {{client}}",
+    "sessionUnknown": "Άγνωστο",
     "sessionRevoked": "Έχετε αποσυνδεθεί",
     "revoke": "Αποσυνδεθεί",
     "revoking": "Αποσύνδεση…",
@@ -7906,6 +7910,7 @@
     "openProviders": "Πηγές δεδομένων"
   },
   "notificationsPage": {
-    "preferences": "Ρυθμίσεις"
+    "preferences": "Ρυθμίσεις",
+    "actionError": "Δεν ήταν δυνατή η ενημέρωση των ειδοποιήσεων — δοκιμάστε ξανά."
   }
 }
