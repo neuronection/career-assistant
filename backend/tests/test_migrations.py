@@ -17,7 +17,7 @@ from alembic.config import Config
 
 from alembic import command
 
-BASELINE = "0022"
+BASELINE = "0023"
 
 
 def _configured() -> Config:
@@ -154,6 +154,62 @@ async def test_quality_denylist_seeds_as_editable_rows(db):
 
 def test_baseline_matches_the_models():
     assert _model_drift_ops() == []
+
+
+def test_0023_adds_session_device_facts_without_backfill_on_sqlite(tmp_path, monkeypatch):
+    """86d.1: the three device-fact columns are additive and nullable; a
+    session row written before the revision reads back NULL after upgrade."""
+    import sqlite3
+    import uuid
+
+    from app.core.config import settings
+
+    db_url = f"sqlite+aiosqlite:///{tmp_path / 'session-facts.db'}"
+    monkeypatch.setenv("CAREER_DATABASE_URL", db_url)
+    monkeypatch.setattr(settings, "database_url", db_url, raising=False)
+    config = _configured()
+    command.upgrade(config, "0022")
+
+    path = tmp_path / "session-facts.db"
+    session_id = uuid.uuid4().hex
+    con = sqlite3.connect(path)
+    con.execute(
+        "INSERT INTO auth_sessions (id, user_id, refresh_jti_hash, expires_at, "
+        "absolute_expires_at, revoked_at, client_label, created_at) "
+        "VALUES (?, ?, ?, ?, ?, NULL, '', ?)",
+        (
+            session_id,
+            uuid.uuid4().hex,
+            "0" * 64,
+            "2026-12-09 10:00:00",
+            "2027-01-09 10:00:00",
+            "2026-12-09 09:00:00",
+        ),
+    )
+    con.commit()
+    con.close()
+
+    command.upgrade(config, "head")
+
+    con = sqlite3.connect(path)
+    try:
+        columns = {row[1] for row in con.execute("PRAGMA table_info(auth_sessions)")}
+        assert {"ip", "user_agent", "last_seen_at"} <= columns
+        assert con.execute(
+            "SELECT ip, user_agent, last_seen_at FROM auth_sessions WHERE id = ?",
+            (session_id,),
+        ).fetchone() == (None, None, None)
+    finally:
+        con.close()
+
+    command.downgrade(config, "0022")
+
+    con = sqlite3.connect(path)
+    try:
+        columns = {row[1] for row in con.execute("PRAGMA table_info(auth_sessions)")}
+        assert {"ip", "user_agent", "last_seen_at"}.isdisjoint(columns)
+    finally:
+        con.close()
 
 
 def _sqlite_indexes(path) -> set[str]:

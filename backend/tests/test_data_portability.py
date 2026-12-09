@@ -85,6 +85,9 @@ async def test_export_download_is_private(client, db, auth_headers):
 
 
 async def test_delete_account_cascades_and_requires_password(client, db):
+    # The kit (v0.7.0, 86d.1 pin) refuses the last admin's self-deletion;
+    # register a separate admin so "deleteme" is a regular user.
+    await _register(client, "dp-delete-admin@example.com")
     headers = await _register(client, "deleteme@example.com")
     user = (
         (await db.execute(select(User).where(User.email == "deleteme@example.com")))
@@ -112,30 +115,29 @@ async def test_delete_account_cascades_and_requires_password(client, db):
     assert me_again.status_code == 401
 
 
-async def test_last_admin_can_self_delete(client, db):
-    """§12 `DELETE /api/v1/me` is password-confirmed cascade delete for
-    every user — the kit (family reference, shared with study) carries no
-    last-admin self-delete guard; the guard rails live on
-    `PATCH /api/v1/admin/users` (no self-demotion, no last-admin demote).
-    Plan 16 P3a note: career's in-tree self-delete guard shipped away
-    with its auth code — recorded in the changelog."""
+async def test_last_admin_self_delete_is_refused(client, db):
+    """§12 `DELETE /api/v1/me` is password-confirmed cascade delete, but
+    the instance never loses its last admin: the kit refuses the sole
+    admin's self-deletion (v0.7.0, 86d.1 pin). The row survives."""
     admin = await _register(client, "dp-admin@example.com")
     await _register(client, "second@example.com")
     me = (await client.get("/api/v1/auth/me", headers=admin)).json()
     assert me["is_admin"] is True
 
-    ok = await client.request(
+    refused = await client.request(
         "DELETE", "/api/v1/me", json={"password": "supersecret1"}, headers=admin
     )
-    assert ok.status_code == 204
+    assert refused.status_code == 403
+    assert (await client.get("/api/v1/auth/me", headers=admin)).status_code == 200
 
 
-async def test_sole_user_can_delete_account(client, db):
+async def test_sole_admin_cannot_delete_account(client):
     headers = await _register(client, "lonely@example.com")
-    ok = await client.request(
+    refused = await client.request(
         "DELETE", "/api/v1/me", json={"password": "supersecret1"}, headers=headers
     )
-    assert ok.status_code == 204
+    assert refused.status_code == 403
+    assert (await client.get("/api/v1/auth/me", headers=headers)).status_code == 200
 
 
 def test_desktop_backup_roundtrip(tmp_path, monkeypatch):

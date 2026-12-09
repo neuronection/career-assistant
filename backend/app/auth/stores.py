@@ -22,12 +22,12 @@ from __future__ import annotations
 import contextlib
 import threading
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from nx_auth.audit import AuditEvent, AuditSink
 from nx_auth.lockout import ensure_aware
 from nx_auth.protocols import EmailAlreadyExists, SessionRecord, UserRecord
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.models.identity_model import AuditEvent as AuditEventRow
@@ -64,6 +64,9 @@ def _session(row: AuthSessionRow) -> SessionRecord:
         absolute_expires_at=ensure_aware(row.absolute_expires_at) or _EPOCH,
         revoked_at=ensure_aware(row.revoked_at),
         client_label=row.client_label,
+        ip=row.ip,
+        user_agent=row.user_agent,
+        last_seen_at=ensure_aware(row.last_seen_at),
         created_at=ensure_aware(row.created_at),
     )
 
@@ -313,6 +316,8 @@ class CareerSessionStore:
         expires_at: datetime,
         absolute_expires_at: datetime,
         client_label: str = "",
+        ip: str | None = None,
+        user_agent: str | None = None,
     ) -> str:
         row = AuthSessionRow(
             id=uuid.uuid4(),
@@ -321,6 +326,11 @@ class CareerSessionStore:
             expires_at=expires_at,
             absolute_expires_at=absolute_expires_at,
             client_label=client_label,
+            ip=ip[:45] if ip else None,
+            user_agent=user_agent,
+            # The issuance request is the first activity: seed the stamp so
+            # the device list is meaningful before the first verification.
+            last_seen_at=datetime.now(UTC),
         )
         with self._factory() as session:
             session.add(row)
@@ -339,13 +349,49 @@ class CareerSessionStore:
             if row is not None and row.revoked_at is None:
                 row.refresh_jti_hash = refresh_jti_hash
                 row.expires_at = expires_at
+                # Rotation is activity too (kit semantics): refreshes are
+                # infrequent enough that no extra throttle is needed.
+                row.last_seen_at = datetime.now(UTC)
                 session.commit()
+
+    def touch(
+        self,
+        family_id: str,
+        *,
+        last_seen_at: datetime,
+        min_interval_seconds: int = 300,
+    ) -> None:
+        """Conditional activity stamp (kit `SessionStore.touch`): one
+        UPDATE that only fires when the stored stamp is NULL or older than
+        the interval. Revoked families are never touched; `ip`/`user_agent`
+        stay as first observed."""
+        stamp = (ensure_aware(last_seen_at) or last_seen_at).astimezone(UTC)
+        cutoff = stamp - timedelta(seconds=min_interval_seconds)
+        with self._factory() as session:
+            session.execute(
+                update(AuthSessionRow)
+                .where(
+                    AuthSessionRow.id == family_id,
+                    AuthSessionRow.revoked_at.is_(None),
+                    or_(
+                        AuthSessionRow.last_seen_at.is_(None),
+                        AuthSessionRow.last_seen_at < cutoff,
+                    ),
+                )
+                .values(last_seen_at=stamp)
+            )
+            session.commit()
 
     def revoke(self, family_id: str) -> None:
         with self._factory() as session:
             row = session.get(AuthSessionRow, family_id)
             if row is not None and row.revoked_at is None:
                 row.revoked_at = datetime.now(UTC)
+                # Retention (identity-auth §5): device facts live for the
+                # session's lifetime only — revoke drops IP/UA, keeping the
+                # time stamps on the revoked-family record.
+                row.ip = None
+                row.user_agent = None
                 session.commit()
 
     def revoke_all_for_user(self, user_id: str) -> int:
@@ -358,6 +404,8 @@ class CareerSessionStore:
             ).all()
             for row in rows:
                 row.revoked_at = datetime.now(UTC)
+                row.ip = None
+                row.user_agent = None
             session.commit()
             return len(rows)
 

@@ -108,7 +108,7 @@ result is now folded into the baseline; the lesson stays.
 Both revisions are covered by fresh SQLite and temp-Postgres round-trip/data
 tests; the head literals live in `test_migrations.py` and `test_autopilot.py`.
 
-The current head is **`0022`**. Recent additions: `0018` is the seed-provider
+The current head is **`0023`**. Recent additions: `0018` is the seed-provider
 schema (sources, versions, runs, presets/endpoints, subscriptions/prefs,
 provenance, deferred refs, migration archive; `job_sources` provenance columns;
 widened schedule vocabulary), `0019` folds the legacy stored
@@ -127,12 +127,15 @@ templates, metric dimensions, skill packs), adds `metric_dimensions.status`
 and the `metric_category_anchors` table, and backfills only embedded literal
 keys/prompts/categories — the migration imports no `app.seeds.*` module, so
 it stays runnable now that the bank cutover has removed those modules from
-code. Both
+code. `0023` adds the nullable session device facts (`ip`, `user_agent`,
+`last_seen_at`) the auth kit v0.7.0 records; existing rows read back NULL.
+Both
 downgrades are runnable (`0021` maps retired paths back to published;
-`0022` drops the table/indexes/columns and the status). The historical list
+`0022` drops the table/indexes/columns and the status; `0023` drops the
+device-fact columns). The historical list
 below starts at `0004`.
 
-## Later revisions (`0004`–`0012`, historical; head `0022`)
+## Later revisions (`0004`–`0012`, historical; head `0023`)
 
 - `0004_ai_cost_provenance` — call-time cost columns on `ai_generations`
   (cost, usage/price provenance, estimate method) and the new
