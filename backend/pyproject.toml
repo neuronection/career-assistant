@@ -80,6 +80,7 @@ careerassistant = "app.shell:run"
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6.170.36",
     "jsonschema>=4.26.0",
     "mypy>=1.11",
     "pyinstaller>=6.0",
@@ -88,6 +89,7 @@ dev = [
     "pytest-cov>=5.0",
     "pytest-dotenv>=0.5",
     "pytest-playwright>=0.5",
+    "pytest-rerunfailures>=16.7",
     "pytest-timeout>=2.3",
     "pytest-xdist>=3.6",
     "ruff>=0.14",
