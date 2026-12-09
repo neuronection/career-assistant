@@ -4425,6 +4425,10 @@
     "sessionCurrent": "este dispositivo",
     "sessionCreated": "Sesión iniciada {{when}}",
     "sessionExpires": "Caduca {{when}}",
+    "sessionLastSeen": "Visto por última vez {{when}}",
+    "sessionIp": "IP {{ip}}",
+    "sessionClient": "Cliente {{client}}",
+    "sessionUnknown": "Desconocido",
     "sessionRevoked": "Sesión cerrada",
     "revoke": "Cerrar sesión",
     "revoking": "Cerrando sesión…",
@@ -7982,6 +7986,7 @@
     "openProviders": "Proveedores de datos"
   },
   "notificationsPage": {
-    "preferences": "Preferencias"
+    "preferences": "Preferencias",
+    "actionError": "No se pudieron actualizar las notificaciones — inténtalo de nuevo."
   }
 }

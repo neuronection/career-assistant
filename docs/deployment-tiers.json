@@ -25,12 +25,12 @@
     {
       "path": "desktop",
       "support": "supported",
-      "verified": "v0.17.0-rc.2"
+      "verified": "v0.22.0-rc.3"
     },
     {
       "path": "compose-selfhosted",
       "support": "supported",
-      "verified": "v0.17.0-rc.2"
+      "verified": "v0.22.0-rc.3"
     },
     {
       "path": "cloud-vm",

@@ -276,6 +276,40 @@ async def test_read_dismiss_and_unread_flow(db, kinds):
     assert states == {"dismissed"}
 
 
+async def test_dismissed_rows_leave_the_default_inbox_and_threads(db, kinds):
+    user = await _make_user(db, "dismissinbox@example.com")
+    service = NotificationService(db)
+    await service.emit(
+        "new_posting_match",
+        [user.id],
+        title="Keep",
+        source_ref={"posting_ref": "KEEP01"},
+    )
+    await service.emit(
+        "new_posting_match",
+        [user.id],
+        title="Drop",
+        source_ref={"posting_ref": "DROP01"},
+    )
+    await db.commit()
+    inbox = await service.list_inbox(user.id)
+    drop = next(item for item in inbox["items"] if item["title"] == "Drop")
+    assert await service.dismiss(user.id, [drop["id"]]) == 1
+    await db.commit()
+
+    default = await service.list_inbox(user.id)
+    titles = [item["title"] for item in default["items"]]
+    assert "Drop" not in titles
+    assert "Keep" in titles
+
+    dismissed = await service.list_inbox(user.id, status="dismissed")
+    assert [item["title"] for item in dismissed["items"]] == ["Drop"]
+
+    threads = await service.inbox_threads(user.id)
+    assert "Drop" not in [thread["title"] for thread in threads["threads"]]
+    assert "Keep" in [thread["title"] for thread in threads["threads"]]
+
+
 async def test_kind_channel_override(db, kinds):
     user = await _make_user(db, "override36@example.com")
     service = NotificationService(db)

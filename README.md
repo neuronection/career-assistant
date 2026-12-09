@@ -320,7 +320,7 @@ Interactive API docs are also available at `/docs` on a running backend.
 
 ## Scope & limitations
 
-Career Assistant is in **public beta** (`0.17.x`). The points below are honest boundaries — not every limitation is a bug.
+Career Assistant is in **public beta** (`0.22.x`). The points below are honest boundaries — not every limitation is a bug.
 
 - **Pre-1.0 APIs.** REST endpoints and DB schemas may change before `1.0`. Pin a version if you depend on it.
 - **Fresh-baseline schema.** v0.17 replaces the whole migration history with one baseline; a pre-v0.17 database is not upgradeable. The desktop app moves the old datastore aside on first launch (nothing is deleted, with a one-time notice); PostgreSQL deployments are refused at boot with guidance — recreate dev/test/production databases (`alembic upgrade head` + seed) instead of migrating.

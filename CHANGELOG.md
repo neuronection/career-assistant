@@ -8,14 +8,15 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Added
 
-- **Sessions now show device facts.** The family auth kit is pinned at its session-facts release: the device list carries IP, user agent and last-seen, supports signing out every other device, and refuses to delete the last admin.
+- **Sessions now show device facts.** The family auth kit is pinned to the session-facts commit: the device list carries IP, user agent and last-seen, supports signing out every other device, and refuses to delete the last admin.
 - **A read-only user-profile envelope is available at `GET /api/v1/me/profile`.** It projects the account identity and the user's Default profile (name, headline, timezone, links) onto the family user-profile contract; the rich profile editor and account settings remain the write surfaces.
 - **The notifications inbox has its own page.** The bell now links to `/notifications`, which lists persisted notifications, marks all read, dismisses rows and follows app links; preferences stay at `/settings/notifications`. The account menu uses the inbox route.
-
-### Added
-
 - **Login and registration now use the shared AuthShell.** The sign-in surface carries the Career Assistant mark, interface-language selection, a link back to Neuronection, the app version and a small footer. The sign-in language selector previews the UI; after login the saved account preference, then the admin default, then English wins.
 - **The account menu carries the standard entries.** Profile, Settings, Notifications and About join the language switch, release notes and sign-out.
+- **Settings → General is the default settings landing.** Interface language
+  moved from Account to General and now has a single owner (`localeStore`); the
+  account menu is the only quick language switch, and the standalone header
+  picker is gone. Account keeps identity, sessions, security, data and delete.
 
 ### Changed
 
@@ -88,13 +89,6 @@ All notable changes to **Career Assistant** are documented here.
   `expected_updated_at`; a stale token answers 409 with the current document.
   Preview/status reads no longer stamp variant `last_used_at` — compile and
   export do.
-
-### Added
-
-- **Settings → General is the default settings landing.** Interface language
-  moved from Account to General and now has a single owner (`localeStore`); the
-  account menu is the only quick language switch, and the standalone header
-  picker is gone. Account keeps identity, sessions, security, data and delete.
 
 ## [v0.22.0-rc.2] - 2026-12-06
 

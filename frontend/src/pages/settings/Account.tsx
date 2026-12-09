@@ -382,6 +382,17 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
               current: session.current,
               label: session.client_label || "—",
               details: [
+                t("account.sessionLastSeen", {
+                  when: session.last_seen_at
+                    ? formatDate(session.last_seen_at)
+                    : t("account.sessionUnknown"),
+                }),
+                t("account.sessionIp", {
+                  ip: session.ip ?? t("account.sessionUnknown"),
+                }),
+                t("account.sessionClient", {
+                  client: session.user_agent ?? t("account.sessionUnknown"),
+                }),
                 session.created_at
                   ? t("account.sessionCreated", { when: formatDate(session.created_at) })
                   : "—",
