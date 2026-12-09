@@ -12457,8 +12457,11 @@ export interface components {
          *
          *     `timezone` is the IANA zone quiet hours (36), digests/check-ins (29)
          *     and misfire scheduling resolve against — never a UTC offset string.
-         *     Contact fields (full_name/email/phone/headline/links) land with;
-         *     `full_name` mirrors the account's display name.
+         *     `None` means the user has not chosen a zone: computations fall back to
+         *     UTC at dispatch time, but the unset value is preserved (never written
+         *     as `"UTC"` on the user's behalf). Contact fields
+         *     (full_name/email/phone/headline/links) land with; `full_name` mirrors
+         *     the account's display name.
          */
         BasicSection: {
             /** Birth Year */
@@ -12501,11 +12504,8 @@ export interface components {
              * @default
              */
             phone: string;
-            /**
-             * Timezone
-             * @default UTC
-             */
-            timezone: string;
+            /** Timezone */
+            timezone?: string | null;
             /** Work Authorization */
             work_authorization?: ("citizen" | "permanent_resident" | "student_visa" | "needs_sponsorship" | "other") | null;
         };

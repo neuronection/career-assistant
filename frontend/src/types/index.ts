@@ -379,7 +379,7 @@ export interface Profile {
     onboarding_path?: OnboardingPath | null;
     country: string;
     city: string;
-    timezone?: string;
+    timezone?: string | null;
     full_name: string;
     email: string;
     phone: string;

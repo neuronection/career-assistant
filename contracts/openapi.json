@@ -2011,7 +2011,7 @@
         "type": "string"
       },
       "BasicSection": {
-        "description": "Stage-aware basics: grade/years fields are student-only.\n\n`timezone` is the IANA zone quiet hours (36), digests/check-ins (29)\nand misfire scheduling resolve against \u2014 never a UTC offset string.\nContact fields (full_name/email/phone/headline/links) land with;\n`full_name` mirrors the account's display name.",
+        "description": "Stage-aware basics: grade/years fields are student-only.\n\n`timezone` is the IANA zone quiet hours (36), digests/check-ins (29)\nand misfire scheduling resolve against \u2014 never a UTC offset string.\n`None` means the user has not chosen a zone: computations fall back to\nUTC at dispatch time, but the unset value is preserved (never written\nas `\"UTC\"` on the user's behalf). Contact fields\n(full_name/email/phone/headline/links) land with; `full_name` mirrors\nthe account's display name.",
         "properties": {
           "birth_year": {
             "anyOf": [
@@ -2107,10 +2107,16 @@
             "type": "string"
           },
           "timezone": {
-            "default": "UTC",
-            "maxLength": 60,
-            "title": "Timezone",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
           },
           "work_authorization": {
             "anyOf": [
