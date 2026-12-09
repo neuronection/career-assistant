@@ -4,6 +4,10 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A prerelease upgrade now compares correctly.** The bootstrap's version check ordered two release candidates of the same line with a prefix test, so `--ref v0.22.0-rc.4` on a v0.22.0-rc.1 install read the target as *older* ("ahead of the latest stable") and upgraded nothing. Prerelease identifiers now compare field by field (`rc.4` > `rc.1`, `rc.10` > `rc.9`), and an explicit `--ref` or exact-tag run reports the *requested release* rather than "latest stable".
+
 ## [v0.22.0-rc.4] - 2026-12-09
 
 ### Added
