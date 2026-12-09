@@ -229,6 +229,75 @@ export const scenes = [
     viewports: ["desktop"],
     waitForSelector: "[data-testid='cv-builder']",
   },
+  // Plan 230 U6: the editing surfaces. Two entries because the pane
+  // switcher only exists below the workspace's 48rem container breakpoint —
+  // `--strict` captures must not click a hidden control.
+  {
+    name: "cv-builder-edit",
+    group: "Working life",
+    caption: "CV editing — one item drawer for every field, the Skills manager beside the page.",
+    narration: "Edit any item in one drawer — text, dates and bullets for this CV — and include, uncheck or reorder every skill in one list.",
+    path: "/cv/{cvId}",
+    beats: [
+      {
+        id: "drawer",
+        caption: "The item drawer — title, org, dates, description and bullets, each field marked Profile or This CV only.",
+        waitForSelector: "[data-testid='item-drawer']",
+        actions: [
+          { action: "waitFor", selector: "[data-testid='builder-inspector']", timeout: 20000 },
+          { action: "click", selector: "[data-testid^='section-item-'][data-testid*='-edit-']" },
+          { action: "waitFor", selector: "[data-testid='item-drawer-input-title']", timeout: 20000 },
+          { action: "wait", ms: 800 },
+        ],
+        holdMs: 2500,
+      },
+      {
+        id: "skills",
+        caption: "The Skills manager — every profile skill with include, uncheck and order in one list.",
+        actions: [
+          { action: "click", selector: "[data-testid='item-drawer-cancel']" },
+          { action: "wait", ms: 400 },
+          { action: "click", selector: "[data-testid^='skills-handle-']" },
+          { action: "wait", ms: 800 },
+        ],
+      },
+    ],
+    viewports: ["desktop"],
+    waitForSelector: "[data-testid='cv-builder']",
+  },
+  {
+    name: "cv-builder-edit-narrow",
+    group: "Working life",
+    caption: "CV editing at 640×480 and on a phone — the same drawer and Skills manager in the inspector pane.",
+    narration: "On a small screen the drawer takes the whole screen — same one editor, same skills list.",
+    path: "/cv/{cvId}",
+    beats: [
+      {
+        id: "drawer",
+        caption: "The item drawer at a narrow width — the one content editor.",
+        waitForSelector: "[data-testid='item-drawer']",
+        actions: [
+          { action: "click", selector: "[data-testid='pane-inspector']" },
+          { action: "click", selector: "[data-testid^='section-item-'][data-testid*='-edit-']" },
+          { action: "waitFor", selector: "[data-testid='item-drawer-input-title']", timeout: 20000 },
+          { action: "wait", ms: 800 },
+        ],
+        holdMs: 2500,
+      },
+      {
+        id: "skills",
+        caption: "The Skills manager in the inspector pane.",
+        actions: [
+          { action: "click", selector: "[data-testid='item-drawer-cancel']" },
+          { action: "wait", ms: 400 },
+          { action: "click", selector: "[data-testid^='skills-handle-']" },
+          { action: "wait", ms: 800 },
+        ],
+      },
+    ],
+    viewports: ["compact", "mobile"],
+    waitForSelector: "[data-testid='cv-builder']",
+  },
   {
     name: "chat",
     group: "AI assistant",

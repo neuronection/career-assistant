@@ -8,7 +8,7 @@
 
 Welcome to the visual tour of Career Assistant. These reproducible screenshots showcase the main pages and use cases of the application, generated against a deterministic seeded demo workspace (synthetic personas, mock AI).
 
-> Mobile views: not captured this run — pass `--viewport mobile` to `./scripts/capture_ui.sh` to generate.
+> Mobile views: [SCREENSHOTS.mobile.md](SCREENSHOTS.mobile.md)
 
 ## Authentication
 
@@ -119,6 +119,42 @@ _CV Studio — three routes to a CV, versions and exports, with rendered page th
 _CV builder — live preview of a modern sidebar CV (profile, skills and languages in the sidepanel) with version history._
 
 ![cv-builder — CV builder — live preview of a modern sidebar CV (profile, skills and languages in the sidepanel) with version history.](images/cv-builder-desktop.png)
+
+### cv-builder-edit
+
+_CV editing — one item drawer for every field, the Skills manager beside the page._
+
+![cv-builder-edit — CV editing — one item drawer for every field, the Skills manager beside the page.](images/cv-builder-edit-desktop--skills.png)
+
+#### Storyboard
+
+_2 frames in order._
+
+**The item drawer — title, org, dates, description and bullets, each field marked Profile or This CV only.**
+
+![cv-builder-edit — The item drawer — title, org, dates, description and bullets, each field marked Profile or This CV only.](images/cv-builder-edit-desktop--drawer.png)
+
+**The Skills manager — every profile skill with include, uncheck and order in one list.**
+
+![cv-builder-edit — The Skills manager — every profile skill with include, uncheck and order in one list.](images/cv-builder-edit-desktop--skills.png)
+
+### cv-builder-edit-narrow
+
+_CV editing at 640×480 and on a phone — the same drawer and Skills manager in the inspector pane._
+
+![cv-builder-edit-narrow — CV editing at 640×480 and on a phone — the same drawer and Skills manager in the inspector pane.](images/cv-builder-edit-narrow-compact--skills.png)
+
+#### Storyboard
+
+_2 frames in order._
+
+**The item drawer at a narrow width — the one content editor.**
+
+![cv-builder-edit-narrow — The item drawer at a narrow width — the one content editor.](images/cv-builder-edit-narrow-compact--drawer.png)
+
+**The Skills manager in the inspector pane.**
+
+![cv-builder-edit-narrow — The Skills manager in the inspector pane.](images/cv-builder-edit-narrow-compact--skills.png)
 
 ## Your profile
 

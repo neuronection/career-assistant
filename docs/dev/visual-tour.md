@@ -41,9 +41,16 @@ Single scene / strict mode / gallery-only rebuilds:
 ```bash
 ./scripts/capture_ui.sh --scene dashboard
 ./scripts/capture_ui.sh --viewport mobile
+./scripts/capture_ui.sh --viewport compact   # the 640×480 pywebview minimum
 ./scripts/capture_ui.sh --strict
 ./scripts/capture_ui.sh --gallery-only
 ```
+
+Viewports live in `ui-capture.config.json`: `desktop` 1280×960, `compact`
+640×480, `mobile` 390×844, plus the 2x/4x desktop scales. The desktop
+gallery document carries each scene's `desktop` capture and the mobile
+companion its `mobile` capture; `compact` frames land beside them as PNGs
+and in `tour.manifest.json` (CV editing: `cv-builder-edit-narrow`).
 
 Recommended system tools (otherwise the GIF step is skipped and PNGs stay
 large): `pngquant`, `gifsicle`, `ffmpeg`.

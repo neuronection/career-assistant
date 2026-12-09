@@ -5,7 +5,7 @@
   "generatedBy": "scripts/ui-capture (Neuronection family template)",
   "gallery": {
     "desktop": "docs/SCREENSHOTS.md",
-    "mobile": null
+    "mobile": "docs/SCREENSHOTS.mobile.md"
   },
   "gif": "docs/images/visual-tour.gif",
   "scenes": [
@@ -260,6 +260,75 @@
       "files": {
         "desktop": "career-paths-desktop.png"
       }
+    },
+    {
+      "name": "cv-builder-edit",
+      "group": "Working life",
+      "caption": "CV editing — one item drawer for every field, the Skills manager beside the page.",
+      "narration": "Edit any item in one drawer — text, dates and bullets for this CV — and include, uncheck or reorder every skill in one list.",
+      "viewports": [
+        "desktop"
+      ],
+      "files": {
+        "desktop": "cv-builder-edit-desktop--skills.png"
+      },
+      "frames": [
+        {
+          "viewport": "desktop",
+          "id": "drawer",
+          "file": "cv-builder-edit-desktop--drawer.png",
+          "caption": "The item drawer — title, org, dates, description and bullets, each field marked Profile or This CV only.",
+          "holdMs": 2500
+        },
+        {
+          "viewport": "desktop",
+          "id": "skills",
+          "file": "cv-builder-edit-desktop--skills.png",
+          "caption": "The Skills manager — every profile skill with include, uncheck and order in one list."
+        }
+      ]
+    },
+    {
+      "name": "cv-builder-edit-narrow",
+      "group": "Working life",
+      "caption": "CV editing at 640×480 and on a phone — the same drawer and Skills manager in the inspector pane.",
+      "narration": "On a small screen the drawer takes the whole screen — same one editor, same skills list.",
+      "viewports": [
+        "compact",
+        "mobile"
+      ],
+      "files": {
+        "compact": "cv-builder-edit-narrow-compact--skills.png",
+        "mobile": "cv-builder-edit-narrow-mobile--skills.png"
+      },
+      "frames": [
+        {
+          "viewport": "compact",
+          "id": "drawer",
+          "file": "cv-builder-edit-narrow-compact--drawer.png",
+          "caption": "The item drawer at a narrow width — the one content editor.",
+          "holdMs": 2500
+        },
+        {
+          "viewport": "compact",
+          "id": "skills",
+          "file": "cv-builder-edit-narrow-compact--skills.png",
+          "caption": "The Skills manager in the inspector pane."
+        },
+        {
+          "viewport": "mobile",
+          "id": "drawer",
+          "file": "cv-builder-edit-narrow-mobile--drawer.png",
+          "caption": "The item drawer at a narrow width — the one content editor.",
+          "holdMs": 2500
+        },
+        {
+          "viewport": "mobile",
+          "id": "skills",
+          "file": "cv-builder-edit-narrow-mobile--skills.png",
+          "caption": "The Skills manager in the inspector pane."
+        }
+      ]
     },
     {
       "name": "settings-account",

@@ -75,6 +75,11 @@
         "height": 844,
         "deviceScaleFactor": 2
       },
+      "compact": {
+        "width": 640,
+        "height": 480,
+        "deviceScaleFactor": 1
+      },
       "desktop2x": {
         "width": 1280,
         "height": 960,
