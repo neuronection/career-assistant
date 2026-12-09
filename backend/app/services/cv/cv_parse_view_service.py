@@ -16,7 +16,11 @@ import pypdfium2 as pdfium
 
 from app.schemas.cv_export import CvParseViewFinding, CvParseViewOut, CvParseViewPage
 from app.services.cv.cv_builder_service import CvBuilderService
-from app.services.cv.cv_export_service import _heading_of, _visible_blocks
+from app.services.cv.cv_export_service import (
+    _heading_of,
+    _template_design,
+    _visible_blocks,
+)
 from app.services.cv.cv_pdf_service import html_to_pdf
 
 # A printed CV line longer than this reads as two spans joined without
@@ -55,14 +59,11 @@ def _line_count(text: str) -> int:
 def _rendered_headings(payload: dict, template: object | None) -> list[str]:
     """Section headings in rendered reading order (lint parity: the
     sidebar column first when `side=left`)."""
-    from app.services.cv.cv_export_service import _render_order
-
     snapshot = payload.get("snapshot") or {}
+    design = payload.get("design") or _template_design(template)
     return [
         _heading_of(kind, props).strip().lower()
-        for kind, props, _data in _visible_blocks(
-            _render_order(payload.get("blocks") or [], template), snapshot
-        )
+        for kind, props, _data in _visible_blocks(payload.get("blocks") or [], snapshot, design)
         if kind not in ("header", "letter")
     ]
 

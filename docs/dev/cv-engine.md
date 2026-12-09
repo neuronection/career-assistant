@@ -70,8 +70,11 @@ resolution, `kinds`, `exclude_proficiency`, `order`, `max_items`, every
 `selected`/`order`/`display`/`show_levels`, language display, and the fixed
 caps (`max_bullets` for item bullets, synth 8, achievements 10, item skills
 8, item links 3). The renderer, page-estimator, Markdown, DOCX, ATS text and
-lint all consume this one projection, so the preview and every export print
-the same content in the same order. The projection is derived at read time
+lint all consume this one projection — item links print after skills,
+`synth_items` source labels honour `show_source_chips`, grouped skills carry
+their category headings, and a sidebar layout is read in the same
+left/right column order — so the preview and every export print the same
+content in the same order. The projection is derived at read time
 and never stored. Renderer-only page-fit policy (`truncate`/`shrink`) is not
 part of it: exports print the full projection and do not measure pages.
 

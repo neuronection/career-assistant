@@ -107,18 +107,23 @@ def _blocks(**items_props) -> list[dict]:
     ]
 
 
-def _lanes(blocks: list[dict], snapshot: dict | None = None) -> dict[str, object]:
+def _lanes(
+    blocks: list[dict],
+    snapshot: dict | None = None,
+    design: DesignTokens | None = None,
+) -> dict[str, object]:
     snapshot = snapshot or _snapshot()
-    content = TemplateContent(blocks=blocks, design=DesignTokens())
+    design = design or DesignTokens()
+    content = TemplateContent(blocks=blocks, design=design)
     page = render_cv(content, snapshot).html
-    md = to_markdown({"blocks": blocks, "snapshot": snapshot})
-    ats = to_ats_text({"blocks": blocks, "snapshot": snapshot})
-    docx = "\n".join(
-        p.text
-        for p in open_docx(
-            BytesIO(to_docx({"blocks": blocks, "snapshot": snapshot}, "CV"))
-        ).paragraphs
-    )
+    payload = {
+        "blocks": blocks,
+        "snapshot": snapshot,
+        "design": design.model_dump(mode="json"),
+    }
+    md = to_markdown(payload)
+    ats = to_ats_text(payload)
+    docx = "\n".join(p.text for p in open_docx(BytesIO(to_docx(payload, "CV"))).paragraphs)
     return {
         "html": _body_html(page),
         "md": md,
@@ -127,8 +132,12 @@ def _lanes(blocks: list[dict], snapshot: dict | None = None) -> dict[str, object
     }
 
 
-def _assert_parity(blocks: list[dict], snapshot: dict | None = None) -> None:
-    out = _lanes(blocks, snapshot)
+def _assert_parity(
+    blocks: list[dict],
+    snapshot: dict | None = None,
+    design: DesignTokens | None = None,
+) -> None:
+    out = _lanes(blocks, snapshot, design)
     expected = _tokens(str(out["html"]))
     for lane in ("md", "ats", "docx"):
         assert _tokens(str(out[lane])) == expected, f"{lane} diverges from the preview"
@@ -174,6 +183,80 @@ def test_show_links_parity():
     blocks = _blocks()
     blocks[0] = {"kind": "header", "props": {"show_links": False}}
     _assert_parity(blocks, snapshot)
+
+
+def test_item_links_parity():
+    """An item's repo/demo link prints in every lane, with the same cap."""
+    _assert_parity(_blocks(show_links=True))
+    out = _lanes(_blocks(show_links=False))
+    for lane in ("html", "md", "ats", "docx"):
+        assert "example.com/repo" not in str(out[lane]), f"{lane} leaks a hidden item link"
+
+
+def test_synth_source_chips_parity():
+    """`show_source_chips=False` drops the labels from preview and exports."""
+    snapshot = _snapshot()
+    snapshot["synth"][0]["source_refs"][0]["label"] = "Profiled Experience"
+    blocks = [
+        *_blocks(),
+        {
+            "kind": "synth_items",
+            "props": {"title": "Highlights", "selected": ["synth-1"]},
+        },
+    ]
+    _assert_parity(blocks, snapshot)
+    out = _lanes(blocks, snapshot)
+    assert "Based on: Profiled Experience" in out["md"]
+    off = [
+        *_blocks(),
+        {
+            "kind": "synth_items",
+            "props": {
+                "title": "Highlights",
+                "selected": ["synth-1"],
+                "show_source_chips": False,
+            },
+        },
+    ]
+    _assert_parity(off, snapshot)
+    lanes = _lanes(off, snapshot)
+    assert "profiled" not in _tokens(str(lanes["html"]))
+    assert "Based on:" not in lanes["md"]
+    assert "Based on:" not in lanes["docx"]
+    assert "profiled" not in _tokens(str(lanes["md"]))
+
+
+def test_grouped_skills_parity():
+    """`display="grouped"` prints the same category headings in every lane."""
+    snapshot = _snapshot()
+    snapshot["skills"] = [
+        {"id": "s1", "label": "Python", "level": 7, "category": "programming"},
+        {"id": "s2", "label": "SQL", "level": 5, "category": "programming"},
+        {"id": "s3", "label": "Sketching", "level": 3, "category": "design"},
+    ]
+    blocks = [{"kind": "skills", "props": {"title": "Skills", "display": "grouped"}}]
+    _assert_parity(blocks, snapshot)
+    out = _lanes(blocks, snapshot)
+    assert "Programming" in out["md"]
+    assert "Design" in out["docx"]
+
+
+def test_sidebar_reading_order_parity():
+    """Exports read a sidebar column in the renderer's order for both sides."""
+    blocks = [
+        {"kind": "header"},
+        {"kind": "items", "props": {"title": "Work", "source_key": "experience"}},
+        {"kind": "skills", "props": {"title": "Skills"}, "area": "sidebar"},
+        {"kind": "summary"},
+    ]
+    for side in ("left", "right"):
+        design = DesignTokens(layout="sidebar", sidebar_side=side)
+        _assert_parity(blocks, None, design)
+        out = _lanes(blocks, None, design)
+        if side == "left":
+            assert out["md"].index("## Skills") < out["md"].index("## Summary")
+        else:
+            assert out["md"].index("## Skills") > out["md"].index("## Summary")
 
 
 def test_date_format_parity():

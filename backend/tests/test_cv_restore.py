@@ -534,6 +534,17 @@ def test_0024_sanitizes_legacy_documents_and_versions(tmp_path, monkeypatch):
     )
 
 
+def test_normalize_keeps_individually_valid_fields():
+    """One over-bound scalar must not discard a printable sibling (0024)."""
+    from app.services.cv.cv_state_sanitize import normalize_override_patch
+
+    patch = normalize_override_patch(
+        "experience",
+        {"description": "Valid printable text", "title": "x" * 250},
+    )
+    assert patch == {"description": "Valid printable text"}
+
+
 def test_0023_upgrades_and_downgrades_a_seeded_sqlite_row(tmp_path, monkeypatch):
     """The real migration folds a stored row and its down-revision un-folds it."""
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine

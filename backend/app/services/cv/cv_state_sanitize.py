@@ -2,8 +2,8 @@
 
 Existing `cv_documents` rows may carry override keys the renderer cannot
 print (`basics.photo`, `languages.code`, …) or a `context` above the model
-caps. `CvDocumentOut` re-validates `context` on every response, so a legacy
->100-pin row would 500 on GET; a full-map autosave would 400 on a
+caps. `CvDocumentOut` re-validates `context` on every response, so a
+pre-gate >100-pin row would 500 on GET; a full-map autosave would 400 on a
 non-allowlisted override. Revision 0024 normalizes those rows once.
 """
 
@@ -38,14 +38,24 @@ def normalize_override_patch(source_key: str, patch: dict) -> dict:
     try:
         typed = CvOverridePatch.model_validate(filtered)
     except PydanticValidationError:
-        # A legacy value that still violates a scalar bound is dropped rather
-        # than left to 422 the next autosave.
-        return {}
+        # A pre-gate value can still violate one scalar bound. Keep every
+        # field that validates on its own instead of dropping the whole
+        # patch — revision 0024 is irreversible, so a printable sibling
+        # (e.g. a valid `description` beside an oversized `title`) must
+        # survive.
+        kept: dict = {}
+        for field, value in filtered.items():
+            try:
+                one = CvOverridePatch.model_validate({field: value})
+            except PydanticValidationError:
+                continue
+            kept.update(one.model_dump(mode="json", exclude_unset=True))
+        return kept
     return typed.model_dump(mode="json", exclude_unset=True)
 
 
 def sanitize_cv_state(working_content: dict | None, context: dict | None):
-    """Return `(working_content, context, changed)` with legacy noise removed."""
+    """Return `(working_content, context, changed)` with pre-gate noise removed."""
     changed = False
     working = dict(working_content) if isinstance(working_content, dict) else {}
     if working != (working_content or {}):

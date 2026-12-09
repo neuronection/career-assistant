@@ -24,6 +24,8 @@ from app.services.cv.cv_projection import (
     is_empty,
     project,
     safe_photo_uri,
+    skill_groups,
+    synth_source_labels,
 )
 from app.services.cv.cv_projection import (
     display_link as _display_link,
@@ -289,7 +291,7 @@ def _block_lines(
             for bullet in entry.get("achievements") or []:
                 lines += max(1, _wrap_lines(str(bullet.get("text") or ""), chars))
             if props.show_source_chips:
-                lines += 1
+                lines += 2  # "Based on:" caption + chip row
         return lines
     if kind == "skills":
         skill_rows = content or []
@@ -569,13 +571,12 @@ def _render_block(
                 bullet_html = "".join(f"<li>{inline_md(str(text))}</li>" for text in bullets)
                 fragments.append(f"<ul class='ach'>{bullet_html}</ul>")
             if props.show_source_chips:
-                chips = "".join(
-                    f"<span class='chip'>{esc(str(ref.get('label') or ref.get('item_id') or ''))}</span>"
-                    for ref in entry.get("source_refs") or []
-                    if isinstance(ref, dict)
-                )
+                labels = synth_source_labels(entry)
+                chips = "".join(f"<span class='chip'>{esc(label)}</span>" for label in labels)
                 if chips:
-                    fragments.append(f"<div class='chips'>{chips}</div>")
+                    fragments.append(
+                        f"<p class='source-note'>Based on:</p><div class='chips'>{chips}</div>"
+                    )
             fragments.append("</li>")
             rows.append("".join(fragments))
         return (
@@ -629,16 +630,10 @@ def _render_block(
                 )
             body = "<div class='bars'>" + "".join(rows) + "</div>"
         elif props.display == "grouped":
-            groups: dict[str, list[str]] = {}
-            for skill in shown:
-                category = (
-                    str(skill.get("category") or "").strip() if isinstance(skill, dict) else ""
-                )
-                groups.setdefault(category.title() or "General", []).append(_chip(skill))
             body = "".join(
                 f"<div class='skill-group'><p class='skill-cat'>{esc(category)}</p>"
-                f"<div class='chips'>{''.join(chips)}</div></div>"
-                for category, chips in groups.items()
+                f"<div class='chips'>{''.join(_chip(skill) for skill in group)}</div></div>"
+                for category, group in skill_groups(shown)
             )
         else:
             body = "<div class='chips'>" + "".join(_chip(s) for s in shown) + "</div>"

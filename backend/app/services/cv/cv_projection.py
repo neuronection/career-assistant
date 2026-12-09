@@ -167,6 +167,24 @@ def skill_text(skill: dict, props: Any) -> str:
     return f"{label} {skill['level']}/10"
 
 
+def skill_groups(skills: list[dict]) -> list[tuple[str, list[dict]]]:
+    """Ordered `display="grouped"` buckets: title-cased category, then rows."""
+    groups: dict[str, list[dict]] = {}
+    for skill in skills:
+        category = str(skill.get("category") or "").strip() if isinstance(skill, dict) else ""
+        groups.setdefault(category.title() or "General", []).append(skill)
+    return list(groups.items())
+
+
+def synth_source_labels(entry: dict) -> list[str]:
+    """The source labels a synth entry prints (chips and exports share them)."""
+    return [
+        str(ref.get("label") or ref.get("item_id") or "")
+        for ref in entry.get("source_refs") or []
+        if isinstance(ref, dict) and (ref.get("label") or ref.get("item_id"))
+    ]
+
+
 def _ordered(rows: list[dict], order: list[str], keys: tuple[str, ...]) -> list[dict]:
     """Apply a partial id order: named rows first, then the remainder."""
     if not order or not rows:
@@ -287,6 +305,8 @@ def _project_synth(props: Any, snapshot: dict) -> list[dict]:
     entries = entries[: props.max_items]
     for entry in entries:
         entry["achievements"] = _clean_bullets(entry.get("achievements"))[:8]
+        if not getattr(props, "show_source_chips", True):
+            entry["source_refs"] = []
     return entries
 
 
@@ -389,6 +409,8 @@ __all__ = [
     "language_entry_text",
     "project",
     "safe_href",
+    "skill_groups",
     "skill_text",
     "summary_text",
+    "synth_source_labels",
 ]

@@ -7,8 +7,9 @@ All notable changes to **Career Assistant** are documented here.
 ### Changed
 
 - **CV Studio has one truthful content contract.** The preview and every
-  export (PDF/DOCX/Markdown/ATS) now share one projection — section order,
-  `show_*` switches, date formats, skills display and bullet caps can no
+  export (PDF/DOCX/Markdown/ATS) now share one projection — section order
+  (including sidebar reading order), `show_*` switches (item links, synth
+  source labels), date formats, grouped skills display and bullet caps can no
   longer drift between what you see and what you download. Item bullets cap
   per section (`max_bullets`, default 8) and the editor reports the rest.
 - **CV bullet edits are CV-local.** Saving bullets writes a typed
