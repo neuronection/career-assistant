@@ -255,6 +255,23 @@ async def shutdown_engine() -> None:
             pass
 
 
+def _render_url_allowed(url: str) -> bool:
+    """Only inline data/about URLs may load inside the print engine."""
+    return str(url or "").startswith(("data:", "about:"))
+
+
+async def _install_no_network(page) -> None:
+    """Block every non-inline request the printed document could make."""
+
+    async def _no_network(route, request):
+        if _render_url_allowed(request.url):
+            await route.continue_()
+        else:
+            await route.abort()
+
+    await page.route("**/*", _no_network)
+
+
 async def _render_page(html: str) -> bytes:
     """Print one HTML document to PDF bytes through the persistent browser."""
     p = await _get_playwright()
@@ -263,6 +280,7 @@ async def _render_page(html: str) -> bytes:
     try:
         page = await browser.new_page()
         try:
+            await _install_no_network(page)
             await page.set_content(html, wait_until="load")
             with contextlib.suppress(Exception):
                 await page.evaluate("document.fonts && document.fonts.ready")

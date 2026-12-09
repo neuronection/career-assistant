@@ -6,7 +6,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.errors import AINotConfiguredError, NotFoundError, ValidationError
+from app.core.errors import AINotConfiguredError, ConflictError, NotFoundError, ValidationError
 from app.models.background_job_model import BackgroundJob
 from app.models.cv_model import CvVersion
 from app.models.enums import (
@@ -24,14 +24,16 @@ from app.schemas.cv import (
     CvCompileOut,
     CvContextItemInfo,
     CvContextItemRef,
-    CvContextSelection,
+    CvContextItemToggleIn,
     CvContextSourceOut,
     CvContextSourcesOut,
     CvContextStatusOut,
+    CvContextUpdate,
     CvDesignOut,
     CvDocumentCreate,
     CvDocumentOut,
     CvDocumentUpdate,
+    CvPinRefIn,
     CvPreviewOut,
     CvResolutionOut,
     CvSynthPinIn,
@@ -316,8 +318,19 @@ async def update_cv(
     db: AsyncSession = Depends(get_db),
 ) -> CvDocumentOut:
     """Autosave working content / metadata (versions stay immutable)."""
+    user_id = user.id
     try:
-        cv = await CvService(db).update(cv_id, user.id, payload)
+        cv = await CvService(db).update(cv_id, user_id, payload)
+    except ConflictError as exc:
+        service = CvService(db)
+        current = await service.get_owned(cv_id, user_id)
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={
+                "message": str(exc),
+                "current": (await _out(db, service, current)).model_dump(mode="json"),
+            },
+        ) from exc
     except ValidationError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     return await _out(db, CvService(db), cv)
@@ -685,7 +698,16 @@ async def preview_version(
     target = rows.scalars().first()
     if target is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Version not found")
-    return HTMLResponse(await builder.render_version(cv, target))
+    return HTMLResponse(
+        await builder.render_version(cv, target),
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": (
+                "default-src 'none'; style-src 'unsafe-inline'; "
+                "img-src data:; font-src data:; base-uri 'none'; form-action 'none'"
+            ),
+        },
+    )
 
 
 @router.post("/{cv_id}/versions/{version}/restore", response_model=CvDocumentOut)
@@ -726,13 +748,42 @@ async def duplicate_cv(
 @router.put("/{cv_id}/context", response_model=CvDocumentOut)
 async def set_context(
     cv_id: uuid.UUID,
-    payload: CvContextSelection,
+    payload: CvContextUpdate,
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> CvDocumentOut:
-    """Replace the per-CV context selection (all-minus / none-plus / custom)."""
+    """Replace the per-CV selection; pinned variants always survive."""
     service = CvService(db)
-    updated = await service.update(cv_id, user.id, CvDocumentUpdate(context=payload))
+    try:
+        updated = await service.replace_context(cv_id, user.id, payload)
+    except ValidationError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    return await _out(db, service, updated)
+
+
+@router.put("/{cv_id}/context/item", response_model=CvDocumentOut)
+async def set_context_item(
+    cv_id: uuid.UUID,
+    payload: CvContextItemToggleIn,
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> CvDocumentOut:
+    """Surgical per-item include/exclude toggle (never a whole rewrite).
+
+    Per-mode transitions live in `CvService.set_context_item`; pins and
+    the other dimension survive, so the Skills manager and the Context
+    row can write the same truth."""
+    service = CvService(db)
+    try:
+        updated = await service.set_context_item(
+            cv_id,
+            user.id,
+            payload.source_key,
+            payload.item_id,
+            payload.included,
+        )
+    except ValidationError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     return await _out(db, service, updated)
 
 
@@ -760,6 +811,31 @@ async def set_synth_pin(
             payload.source_key,
             payload.item_id,
             payload.synth_id,
+        )
+    except ValidationError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    return await _out(db, service, updated)
+
+
+@router.put("/{cv_id}/context/pin/detach", response_model=CvDocumentOut)
+async def detach_synth_pin(
+    cv_id: uuid.UUID,
+    payload: CvPinRefIn,
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> CvDocumentOut:
+    """Materialize a pinned variant's text into the CV, then unpin it.
+
+    The write-then-unpin order means a failed unpin leaves the override
+    stored (still hidden behind the pin), so a retry loses nothing. The
+    saved version is unchanged; only this CV's local text is detached."""
+    from app.services.cv.cv_synth_service import CvSynthService
+
+    service = CvService(db)
+    cv = await service.get_owned(cv_id, user.id)
+    try:
+        updated = await CvSynthService(db).detach_pin(
+            cv, user.id, payload.source_key, payload.item_id
         )
     except ValidationError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc

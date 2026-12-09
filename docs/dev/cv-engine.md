@@ -37,24 +37,57 @@ machinery's `section kind == source_key` invariant.
 
 Synthesized variants live in the user-level `cv_synth_items` library
 (`app/services/cv/cv_synth_service.py`), not in the profile. Each variant cites
-typed source refs + source content hashes (staleness/orphan detection) and
-applies through the per-CV `context.synth_mode` overlay **before** editor
-overrides. Precedence is always **override > synth > source**, and every
-application is traced via `synth_applied` in the version's
-`context_resolution` and the live resolution payloads.
+typed source refs + source content hashes (staleness/orphan detection). A
+pinned variant applies **first** at resolution; the CV-local override layer
+merges next; the pin overlay then re-asserts the pinned row's own fields.
+Precedence is always **pin > override > source, per field** (an unpinned
+variant never renders), and every application is traced via `synth_applied`
+in the version's `context_resolution` and the live resolution payloads. The
+older `context.synth_mode` switch is gone.
 
-- **One variant per item** collapsed the two-layer pin slots into a
-  single pin. `swap_variant_payload` applies by **field presence**
+- **One pin per item.** `swap_variant_payload` applies by **field presence**
   (description → text layer; `achievements` → bullets; both → full entry)
-  regardless of the row's `scope` (now pure provenance). `_supersede_slot` is
-  whole-row (one-variant window per refset/variant_key/posting) and remaps any
-  star pointing at an archived sibling onto the new owner.
+  regardless of the row's `scope` (now pure provenance). The library is
+  multi-active; the per-CV pin is the single rendering truth. A pin is
+  refused unless the variant's `source_refs` cover the target item, and
+  archiving a row (single PATCH or bulk) strips its stars.
 - Pins are written **surgically** via `PUT /cv/{id}/context/pin`
   (`{source_key, item_id, synth_id|null}`) — read-modify-write of the one slot,
   promoting a pinned draft to active in the same commit, so a stale client map
   cannot erase another slot's star.
 - A pinned ref is **exclusive** in the highlights snapshot: when the star
   cannot apply, the item renders profile text and no other variant jumps in.
+  A `synth_items` (Highlights) block lists **only explicitly selected**
+  variants (`props.selected`); the automatic all-candidates listing is a
+  Wave-2 decision, never an implicit default.
+
+## One content projection
+
+`app/services/cv/cv_projection.py` — `project(blocks, snapshot)` derives the
+exact per-block content the renderer prints: hidden blocks, per-kind source
+resolution, `kinds`, `exclude_proficiency`, `order`, `max_items`, every
+`show_*` switch, date formats, summary `max_chars`, skills
+`selected`/`order`/`display`/`show_levels`, language display, and the fixed
+caps (`max_bullets` for item bullets, synth 8, achievements 10, item skills
+8, item links 3). The renderer, page-estimator, Markdown, DOCX, ATS text and
+lint all consume this one projection — item links print after skills,
+`synth_items` source labels honour `show_source_chips`, grouped skills carry
+their category headings, and a sidebar layout is read in the same
+left/right column order — so the preview and every export print the same
+content in the same order. The projection is derived at read time
+and never stored. Renderer-only page-fit policy (`truncate`/`shrink`) is not
+part of it: exports print the full projection and do not measure pages.
+
+## Bullets and overrides
+
+`working_content.overrides` carries typed per-item CV edits
+(`CvOverridePatch`). Bullets are the canonical `[{"text"}]` `achievements`
+list in that layer; `set_bullets` stores up to 12 and each `items` block
+applies its own `max_bullets` (default 8, range 1–12). New writes are
+strict (unrenderable fields and non-canonical bullets are refused); stored
+rows are read tolerantly. A write to a field owned by a pinned version is
+refused — edit the version or detach the pin first (`detach_pin`
+materializes the pinned text into the override layer, then unpins).
 
 ## The builder service and ops
 

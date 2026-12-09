@@ -579,7 +579,7 @@ async def test_new_reference_templates_seed_and_render(db):
         assert not result.metrics.overflow
 
     snapshot = copy.deepcopy(SAMPLE_SNAPSHOT)
-    snapshot["basics"]["photo"] = "data:image/svg+xml,svg"
+    snapshot["basics"]["photo"] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
     coral = next(t for t in bank_items("cv_templates") if t["key"] == "coral-banner")
     html = render_cv(TemplateContent.model_validate(coral["content"]), snapshot).html
     assert "padding: 4mm 5mm" in html, "band header paints its accent panel"

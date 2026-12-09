@@ -13,6 +13,7 @@ from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.config import settings
 from app.core.errors import ValidationError
@@ -21,8 +22,9 @@ from app.models.cv_template_model import CvTemplate
 from app.models.enums import CvTemplateStatus, CvVersionCreator
 from app.schemas.cv import CvContextSelection
 from app.schemas.cv_template import TemplateContent
+from app.services.cv.cv_blocks import validate_blocks
 from app.services.cv.cv_context_service import CvResolution, apply_overrides, resolve
-from app.services.cv.cv_renderer import RenderMetrics, render_cv, validate_blocks
+from app.services.cv.cv_renderer import RenderMetrics, render_cv
 from app.services.cv.cv_service import CvService
 from app.services.cv.cv_template_service import CvTemplateService
 from app.services.postings.engagement_service import canonical_hash
@@ -256,6 +258,14 @@ class CvBuilderService:
             "pages": template_content.pages.model_dump(mode="json"),
             "snapshot": snapshot,
             "snapshot_index": resolution.snapshot_index,
+            # Restore fidelity (plan 229 S0.6): the immutable version keeps
+            # the exact working state and selection it was compiled from.
+            "working_content": {
+                **working,
+                "blocks": blocks,
+                "overrides": dict(working.get("overrides") or {}),
+            },
+            "context": dict(cv.context or {}),
         }
         return result.html, payload, resolution, result.metrics
 
@@ -315,6 +325,24 @@ class CvBuilderService:
                 "synth_applied": getattr(resolution, "synth_applied", {}) or {},
             },
         )
+        # Reads never write (plan 229 S0.7): a variant is "used" when the
+        # CV is compiled/exported, not every time the UI polls a preview.
+        applied = {
+            value for value in (getattr(resolution, "synth_applied", {}) or {}).values() if value
+        }
+        if applied:
+            import uuid as _uuid
+
+            from app.services.cv.cv_synth_service import CvSynthService
+
+            ids = []
+            for value in applied:
+                try:
+                    ids.append(_uuid.UUID(str(value)))
+                except ValueError:
+                    continue
+            if ids:
+                await CvSynthService(self.db).mark_used(ids)
         return version, html, asdict(metrics)
 
     async def render_version(self, cv: CvDocument, version: CvVersion) -> str:
@@ -372,12 +400,43 @@ class CvBuilderService:
         return png, render_hash
 
     async def restore(self, cv: CvDocument, version: CvVersion) -> CvDocument:
-        """Copy a version's blocks forward into the working state."""
-        blocks = (version.content or {}).get("blocks")
+        """Copy a version's full working state and context forward.
+
+        No runtime fallback: pre-change rows are folded by the S0.6 data
+        migration, so a version without `working_content`/`context` is
+        reported honestly instead of guessing a shape. If the template's
+        current version differs, layout follows the current template; the
+        saved text/order/context/pins are what restore owns.
+        """
+        from uuid import UUID
+
+        content = version.content or {}
+        working = content.get("working_content")
+        if not isinstance(working, dict):
+            raise ValidationError(
+                "Version carries no working content — recompile it before restoring"
+            )
+        blocks = working.get("blocks")
         if not blocks:
             raise ValidationError("Version carries no blocks")
         validate_blocks(blocks)
-        cv.working_content = {"blocks": blocks, "overrides": {}}
+        context = content.get("context")
+        if not isinstance(context, dict):
+            raise ValidationError("Version carries no context selection")
+        cv.working_content = dict(working)
+        cv.context = dict(context)
+        template_id = content.get("template_id")
+        if template_id:
+            from app.services.cv.cv_template_service import CvTemplateService
+
+            template = await CvTemplateService(self.db).get_readable(
+                UUID(str(template_id)), cv.user_id
+            )
+            cv.template_id = template.id
+        else:
+            cv.template_id = None
+        flag_modified(cv, "working_content")
+        flag_modified(cv, "context")
         self.db.add(cv)
         await self.db.commit()
         await self.db.refresh(cv)

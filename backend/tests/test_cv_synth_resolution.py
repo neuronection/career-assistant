@@ -63,11 +63,18 @@ async def _cv_with_pins(client, auth_headers, db, *, item_id: str = "", synth_id
         )
     ).json()
     pins = {"experience:" + item_id: synth_id} if synth_id else {}
-    await client.put(
-        f"/api/v1/cv/{cv['id']}/context",
-        json={"mode": "all", "synth_pins": pins},
-        headers=auth_headers,
-    )
+    for ref_key, pinned_id in pins.items():
+        source_key, _, pinned_item_id = ref_key.partition(":")
+        pinned = await client.put(
+            f"/api/v1/cv/{cv['id']}/context/pin",
+            json={
+                "source_key": source_key,
+                "item_id": pinned_item_id,
+                "synth_id": pinned_id,
+            },
+            headers=auth_headers,
+        )
+        assert pinned.status_code == 200, pinned.text
     return cv
 
 
@@ -153,11 +160,18 @@ async def _cv_with_pin_map(client, auth_headers, pins: dict) -> dict:
             headers=auth_headers,
         )
     ).json()
-    await client.put(
-        f"/api/v1/cv/{cv['id']}/context",
-        json={"mode": "all", "synth_pins": pins},
-        headers=auth_headers,
-    )
+    for ref_key, synth_id in pins.items():
+        source_key, _, item_id = ref_key.partition(":")
+        pinned = await client.put(
+            f"/api/v1/cv/{cv['id']}/context/pin",
+            json={
+                "source_key": source_key,
+                "item_id": item_id,
+                "synth_id": synth_id,
+            },
+            headers=auth_headers,
+        )
+        assert pinned.status_code == 200, pinned.text
     return cv
 
 
@@ -274,11 +288,13 @@ async def test_pin_beats_override_overrides_return_on_unpin(client, db, auth_hea
         "the pinned variant's text renders over the captured override"
     )
     # Unpin (remove the synth star) — the override text returns.
-    await client.patch(
-        f"/api/v1/cv/{cv['id']}",
-        json={"context": {"synth_pins": {}}},
+    source_key, _, item_id = ref_key.partition(":")
+    unpin = await client.put(
+        f"/api/v1/cv/{cv['id']}/context/pin",
+        json={"source_key": source_key, "item_id": item_id, "synth_id": None},
         headers=auth_headers,
     )
+    assert unpin.status_code == 200, unpin.text
     unpinned = await client.post(
         "/api/v1/cv/" + cv["id"] + "/preview", json={}, headers=auth_headers
     )
@@ -363,11 +379,21 @@ async def test_lint_warns_when_pin_points_at_draft(client, db, auth_headers):
             headers=auth_headers,
         )
     ).json()["items"][0]
-    cv = await _cv_with_pins(client, auth_headers, db, item_id=str(item.id), synth_id=row["id"])
+    cv = await _cv_with_pins(client, auth_headers, db)
+    from app.models.cv_model import CvDocument
+
+    model = await db.get(CvDocument, uuid.UUID(cv["id"]))
+    model.context = {
+        "mode": "all",
+        "include": [],
+        "exclude": [],
+        "synth_pins": {f"experience:{item.id}": row["id"]},
+    }
+    await db.commit()
     lint = (await client.get(f"/api/v1/cv/{cv['id']}/lint", headers=auth_headers)).json()
     checks = {c["id"]: c for c in lint["checks"]}
     assert "synth_pin_inactive" in checks
-    assert checks["synth_pin_inactive"]["level"] == "warn"
+    assert checks["synth_pin_inactive"]["level"] == "fail"
     assert "draft" in checks["synth_pin_inactive"]["message"]
     assert checks["synth_pin_inactive"]["ref"] == f"experience:{item.id}"
 

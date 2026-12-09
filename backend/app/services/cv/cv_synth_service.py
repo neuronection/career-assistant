@@ -28,14 +28,13 @@ from typing import cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm.attributes import flag_modified
 
 from app.ai.gateway import RunRef
 from app.core.errors import NotFoundError, ValidationError
 from app.models.cv_model import CvDocument
 from app.models.cv_synth_model import CvSynthItem
 from app.models.enums import CvSynthSource, CvSynthStatus
-from app.schemas.cv import CvContextRef
+from app.schemas.cv import CvContextRef, CvContextSelection
 from app.schemas.cv_synth import (
     CvSynthAction,
     CvSynthItemCreate,
@@ -43,6 +42,7 @@ from app.schemas.cv_synth import (
     CvSynthItemUpdate,
 )
 from app.services.cv.cv_context_service import CV_CONTEXT_SOURCES, resolve_sources
+from app.services.cv.cv_override_rules import typed_override_fields
 from app.services.postings.engagement_service import canonical_hash
 
 NO_SYNTH_SOURCES = {"basics"}
@@ -175,6 +175,27 @@ def _refs_dump(refs: list) -> list[dict]:
     return [{"source_key": ref[0], "item_id": ref[1]} for ref in refs]
 
 
+async def pinned_fields_for(
+    db: AsyncSession, cv: CvDocument, source_key: str, item_id: str
+) -> set[str]:
+    """Fields a pinned variant owns for one CV ref (empty when unpinned).
+
+    A write to any of these fields is refused until the pin is detached or
+    the version itself is edited: precedence is `pin > override > source`
+    per field (plan 229 S0.1)."""
+    from app.services.cv.cv_override_rules import typed_override_fields
+
+    pins = (cv.context or {}).get("synth_pins") if isinstance(cv.context, dict) else None
+    pin = (pins or {}).get(f"{source_key}:{item_id}")
+    if not pin:
+        return set()
+    try:
+        row = await CvSynthService(db).get_owned(uuid.UUID(str(pin)), cv.user_id)
+    except (NotFoundError, ValueError):
+        return set()
+    return typed_override_fields(row.payload)
+
+
 class CvSynthService:
     """CRUD + the matching policy for the caller's synthesized variants."""
 
@@ -288,6 +309,18 @@ class CvSynthService:
         content hashes refresh and `stale` clears unless the source
         drifts again afterwards."""
         row = await self.get_owned(item_id, user_id)
+        if (
+            payload.status == CvSynthStatus.ARCHIVED.value
+            and row.status != CvSynthStatus.ARCHIVED.value
+        ):
+            # Plan 229 S0.4: a PATCH archive must strip stars exactly like
+            # bulk archive does — a retired row never dangles. Strip through
+            # the locked CAS writer BEFORE editing the row, so an early
+            # commit cannot leave this update half-applied.
+            await self._strip_pins_for_user(user_id, {str(row.id)})
+            # The strip commits (and expires this row); reload before the
+            # payload edit below reads its refs.
+            await self.db.refresh(row)
         if payload.payload is not None:
             row.payload = payload.payload.model_dump(mode="json")
             await self._refresh_source_state(row)
@@ -323,13 +356,7 @@ class CvSynthService:
 
     async def delete(self, item_id: uuid.UUID, user_id: uuid.UUID) -> None:
         row = await self.get_owned(item_id, user_id)
-        cvs = await self.db.execute(
-            select(CvDocument).where(
-                CvDocument.user_id == user_id,
-                CvDocument.context.isnot(None),
-            )
-        )
-        self._strip_pins(cvs.scalars().all(), {str(item_id)})
+        await self._strip_pins_for_user(user_id, {str(item_id)})
         await self.db.delete(row)
         await self.db.commit()
 
@@ -343,34 +370,134 @@ class CvSynthService:
     ) -> CvDocument:
         """Star (or unstar) ONE item's variant on one CV.
 
-        A surgical read-modify-write of `context.synth_pins` — never a
-        whole-map replace, so concurrent writers cannot erase each
-        other's stars. Pinning promotes a draft to active (plan 102:
-        the star IS the approval); archived rows refuse. Returns the
-        refreshed CV document."""
+        A surgical atomic read-modify-write of `context.synth_pins` — the
+        row is locked/CAS-checked, so concurrent writers cannot erase each
+        other's stars (plan 229 security pass S2). Pinning promotes a draft
+        to active (plan 102: the star IS the approval); archived rows
+        refuse. Returns the refreshed CV document."""
+        from app.services.cv.cv_service import CvService
+
         if ":" in item_id:
             raise ValidationError(f"malformed item id: {item_id!r}")
         key = f"{source_key}:{item_id}"
-        context = dict(cv.context or {})
-        pins = dict(context.get("synth_pins") or {})
-        if synth_id:
+        cv_id = cv.id
+
+        async def mutate(current: CvDocument) -> dict:
+            context = dict(current.context or {})
+            pins = dict(context.get("synth_pins") or {})
+            if synth_id:
+                try:
+                    row_id = uuid.UUID(synth_id)
+                except ValueError as exc:
+                    raise ValidationError(f"malformed variant id: {synth_id!r}") from exc
+                row = await self.get_owned(row_id, user_id)
+                if row.status == CvSynthStatus.ARCHIVED.value:
+                    raise ValidationError(
+                        "archived variants cannot be pinned — restore the row first"
+                    )
+                refs = {
+                    (str(ref.get("source_key") or ""), str(ref.get("item_id") or ""))
+                    for ref in row.source_refs or []
+                    if isinstance(ref, dict)
+                }
+                if (source_key, item_id) not in refs:
+                    raise ValidationError(
+                        "this variant does not cover that item — pin one of its source items"
+                    )
+                if key not in pins and len(pins) >= 100:
+                    raise ValidationError("a CV supports at most 100 pinned refs")
+                if row.status == CvSynthStatus.DRAFT.value:
+                    row.status = CvSynthStatus.ACTIVE.value
+                pins[key] = str(row.id)
+            else:
+                pins.pop(key, None)
+            context["synth_pins"] = pins
+            return {"context": CvContextSelection.model_validate(context).model_dump(mode="json")}
+
+        return await CvService(self.db).mutate_locked_state(
+            cv_id,
+            user_id,
+            mutate,
+            conflict_message="The CV context changed concurrently — retry the pin.",
+        )
+
+    async def detach_pin(
+        self, cv: CvDocument, user_id: uuid.UUID, source_key: str, item_id: str
+    ) -> CvDocument:
+        """Materialize a pinned variant's fields, then unpin (plan 229 S0.1).
+
+        A pin owns `description`/`achievements` for its item. Editing one
+        field of a pinned item must not let the other pinned fields fall
+        back to the profile (the saved version would silently lose its
+        text), so the pinned payload is copied into the CV-local override
+        FIRST and the pin is removed after. A failed unpin leaves the
+        override stored (still hidden behind the pin), so a retry loses
+        nothing. The saved version row is never touched.
+        """
+        if ":" in item_id:
+            raise ValidationError(f"malformed item id: {item_id!r}")
+        pin_key = f"{source_key}:{item_id}"
+        cv_id = cv.id
+        from app.services.cv.cv_override_rules import override_storage_error
+        from app.services.cv.cv_state_sanitize import normalize_override_patch
+
+        async def mutate(current: CvDocument) -> dict:
+            selection = CvContextSelection.model_validate(current.context or {})
+            pins = dict(selection.synth_pins)
+            if not pins.get(pin_key):
+                return {}
             try:
-                row_id = uuid.UUID(synth_id)
-            except ValueError as exc:
-                raise ValidationError(f"malformed variant id: {synth_id!r}") from exc
-            row = await self.get_owned(row_id, user_id)
-            if row.status == CvSynthStatus.ARCHIVED.value:
-                raise ValidationError("archived variants cannot be pinned — restore the row first")
-            if row.status == CvSynthStatus.DRAFT.value:
-                row.status = CvSynthStatus.ACTIVE.value
-            pins[key] = str(row.id)
-        else:
-            pins.pop(key, None)
-        context["synth_pins"] = pins
-        cv.context = context
-        await self.db.commit()
-        await self.db.refresh(cv)
-        return cv
+                row = await self.get_owned(uuid.UUID(str(pins[pin_key])), user_id)
+            except (NotFoundError, ValueError):
+                pins.pop(pin_key, None)
+                selection.synth_pins = pins
+                return {"context": selection.model_dump(mode="json")}
+            owned = typed_override_fields(row.payload)
+            payload = row.payload or {}
+            materialized: dict = {}
+            if "description" in owned and override_storage_error(source_key, "description") is None:
+                materialized["description"] = str(payload.get("description") or "")
+            if "summary" in owned and override_storage_error(source_key, "summary") is None:
+                materialized["summary"] = str(payload.get("summary") or "")
+            if (
+                "achievements" in owned
+                and override_storage_error(source_key, "achievements") is None
+            ):
+                materialized["achievements"] = [
+                    {"text": str(entry.get("text") or "")}
+                    for entry in payload.get("achievements") or []
+                    if isinstance(entry, dict)
+                ]
+            if not materialized:
+                raise ValidationError("this pinned source has no text fields a CV can detach")
+            working = dict(current.working_content or {})
+            overrides = {
+                key: dict(value)
+                for key, value in (working.get("overrides") or {}).items()
+                if isinstance(value, dict)
+            }
+            patch = normalize_override_patch(
+                source_key, {**(overrides.get(pin_key) or {}), **materialized}
+            )
+            if not patch:
+                raise ValidationError("this pinned source has no text fields a CV can detach")
+            overrides[pin_key] = patch
+            working["overrides"] = overrides
+            pins.pop(pin_key, None)
+            selection.synth_pins = pins
+            return {
+                "context": selection.model_dump(mode="json"),
+                "working_content": working,
+            }
+
+        from app.services.cv.cv_service import CvService
+
+        return await CvService(self.db).mutate_locked_state(
+            cv_id,
+            user_id,
+            mutate,
+            conflict_message="The CV changed concurrently — retry the detach.",
+        )
 
     async def bulk(
         self,
@@ -404,21 +531,13 @@ class CvSynthService:
         id_set = {str(item_id) for item_id in ids}
         affected: list[uuid.UUID] = []
         deleted: list[uuid.UUID] = []
-        cvs = await self.db.execute(
-            select(CvDocument).where(
-                CvDocument.user_id == user_id,
-                CvDocument.context.isnot(None),
-            )
-        )
-        cv_rows = cvs.scalars().all()
         if action == "archive":
-            for row in found:
-                if row.status == CvSynthStatus.ARCHIVED.value:
-                    continue
-                row.status = CvSynthStatus.ARCHIVED.value
-                affected.append(row.id)
+            to_archive = [row for row in found if row.status != CvSynthStatus.ARCHIVED.value]
+            affected = [row.id for row in to_archive]
             if affected:
-                self._strip_pins(cv_rows, {str(i) for i in affected})
+                await self._strip_pins_for_user(user_id, {str(i) for i in affected})
+            for row in to_archive:
+                row.status = CvSynthStatus.ARCHIVED.value
         elif action == "unarchive":
             # Back to draft — restoring N rows of one slot must NOT
             # cascade-supersede each other (a loop of activations would
@@ -429,25 +548,41 @@ class CvSynthService:
                     row.status = CvSynthStatus.DRAFT.value
                     affected.append(row.id)
         else:
-            for cv in cv_rows:
-                self._strip_pins([cv], id_set)
+            await self._strip_pins_for_user(user_id, id_set)
             for row in found:
                 await self.db.delete(row)
             deleted = list(ids)
         await self.db.commit()
         return affected, deleted
 
-    @staticmethod
-    def _strip_pins(cv_rows, doomed: set[str]) -> None:
-        """Drop `synth_pins` keys whose star points at a doomed row id."""
-        for cv in cv_rows:
-            pins = (cv.context or {}).get("synth_pins")
+    async def _strip_pins_for_user(self, user_id: uuid.UUID, doomed: set[str]) -> None:
+        """Drop stars pointing at doomed rows through the locked CAS writer."""
+        from app.services.cv.cv_service import CvService
+
+        rows = await self.db.execute(
+            select(CvDocument).where(
+                CvDocument.user_id == user_id,
+                CvDocument.context.isnot(None),
+            )
+        )
+
+        async def mutate(current: CvDocument) -> dict:
+            context = dict(current.context or {})
+            pins = context.get("synth_pins")
             if not isinstance(pins, dict) or not pins:
-                continue
+                return {}
             keep = {key: value for key, value in pins.items() if str(value) not in doomed}
-            if len(keep) != len(pins):
-                (cv.context or {})["synth_pins"] = keep
-                flag_modified(cv, "context")
+            if len(keep) == len(pins):
+                return {}
+            context["synth_pins"] = keep
+            return {"context": context}
+
+        for cv_id in [cv.id for cv in rows.scalars().all()]:
+            try:
+                await CvService(self.db).mutate_locked_state(cv_id, user_id, mutate)
+            except NotFoundError:
+                # The CV vanished under the caller — there is no pin to strip.
+                continue
 
     async def mark_used(self, ids: list[uuid.UUID]) -> None:
         """Stamp `last_used_at` on the applying rows (resolver hook)."""
@@ -472,33 +607,34 @@ class CvSynthService:
         """
         if not rows or cv_id is None:
             return False
-        from app.schemas.cv import CvContextSelection, CvDocumentUpdate
         from app.services.cv.cv_service import CvService
 
-        owned = await self.db.execute(
-            select(CvDocument).where(CvDocument.user_id == user_id, CvDocument.id == cv_id)
-        )
-        cv = owned.scalars().first()
-        if cv is None:
+        async def mutate(cv: CvDocument) -> dict:
+            selection = CvContextSelection.model_validate(cv.context or {})
+            pins = dict(selection.synth_pins)
+            for row in rows:
+                for ref in row.source_refs or []:
+                    key = f"{ref['source_key']}:{ref['item_id']}"
+                    if key not in pins and len(pins) >= 100:
+                        raise ValidationError("a CV supports at most 100 pinned refs")
+                    pins[key] = str(row.id)
+            merged = CvContextSelection(
+                mode=selection.mode,
+                include=selection.include,
+                exclude=selection.exclude,
+                synth_pins=pins,
+            )
+            return {"context": merged.model_dump(mode="json")}
+
+        try:
+            await CvService(self.db).mutate_locked_state(
+                cv_id,
+                user_id,
+                mutate,
+                conflict_message="The CV context changed concurrently — retry the pin.",
+            )
+        except NotFoundError:
             return False
-        selection = CvContextSelection.model_validate(cv.context or {})
-        pins = dict(selection.synth_pins)
-        for row in rows:
-            for ref in row.source_refs or []:
-                key = f"{ref['source_key']}:{ref['item_id']}"
-                pins[key] = str(row.id)
-        await CvService(self.db).update(
-            cv.id,
-            user_id,
-            CvDocumentUpdate(
-                context=CvContextSelection(
-                    mode=selection.mode,
-                    include=selection.include,
-                    exclude=selection.exclude,
-                    synth_pins=pins,
-                )
-            ),
-        )
         await self.mark_used([row.id for row in rows])
         return True
 
@@ -928,9 +1064,11 @@ class CvSynthService:
         `"{source}:{id}"` — a row applies what its payload carries, so
         text and bullets compose on one starred row; matches are
         scope-agnostic).
-        Precedence `override > synth > source` holds because the
-        editor's `apply_overrides` runs AFTER this (the builder calls
-        it in `render_state`), so a manual field patch always wins.
+        Layer precedence is `pin > override > source` per field: the
+        builder applies overrides first and then re-asserts the pinned
+        fields (`pin_overlay_snapshot`), so an older captured override
+        never mutes the pinned variant's own text. Fields the row does not
+        carry fall through to the override/source layer.
         Returns the `synth_applied` trace map (`{ref_key: synth_id}`)
         recorded into `CvVersion` `context_resolution` at compile."""
         if not pins:
@@ -957,8 +1095,6 @@ class CvSynthService:
             for (source_key, item_id), variant in matches.items():
                 self._swap_ref(resolution, source_key, item_id, variant)
                 applied[f"{source_key}:{item_id}"] = str(variant.id)
-            if matches:
-                await self.mark_used([variant.id for variant in matches.values()])
         return applied
 
     @staticmethod

@@ -8,7 +8,6 @@ import pytest
 from sqlalchemy import select
 
 from app.core.errors import ValidationError
-from app.models.cv_synth_model import CvSynthItem
 from app.models.experience_model import ExperienceItem
 from app.models.user_model import User
 from app.schemas.cv import CvDocumentCreate
@@ -154,7 +153,7 @@ async def test_create_rejects_item_off_the_cv(db, auth_headers):
         )
 
 
-async def test_apply_writes_a_bullets_variant_and_pins_it(db, auth_headers):
+async def test_apply_writes_a_cv_local_bullets_override(db, auth_headers):
     user = await _auth_user(db)
     cv = await _cv(db, user)
     item = await _experience(db, user)
@@ -163,11 +162,9 @@ async def test_apply_writes_a_bullets_variant_and_pins_it(db, auth_headers):
     _proposal, applied, _idempotent = await _approve(db, user, proposal)
     assert applied["kind"] == "cv_set_bullets"
     fresh = await CvService(db).get_owned(cv.id, user.id)
-    pins = (fresh.context or {}).get("synth_pins") or {}
-    variant_id = pins[f"experience:{item.id}"]
-    variant = await db.get(CvSynthItem, uuid.UUID(variant_id))
-    assert variant.scope == "bullets"
-    assert variant.payload["achievements"] == [{"text": "CV bullet A"}]
+    patch = ((fresh.working_content or {}).get("overrides") or {}).get(f"experience:{item.id}")
+    assert patch["achievements"] == [{"text": "CV bullet A"}]
+    assert not (fresh.context or {}).get("synth_pins"), "bullets are CV-local, not a pin"
 
 
 async def _approve(db, user, proposal):
@@ -232,12 +229,14 @@ async def test_sibling_bullets_cards_apply_after_one_approval(db, auth_headers):
     applied = await _approve(db, user, sibling)
 
     assert applied is not None
-    pins = ((await CvService(db).get_owned(cv.id, user.id)).context or {}).get("synth_pins") or {}
-    assert f"experience:{item.id}" in pins
-    assert f"experience:{other.id}" in pins
+    overrides = ((await CvService(db).get_owned(cv.id, user.id)).working_content or {}).get(
+        "overrides"
+    ) or {}
+    assert f"experience:{item.id}" in overrides
+    assert f"experience:{other.id}" in overrides
 
 
-async def test_revert_unpins_the_bullets_variant(db, auth_headers):
+async def test_revert_restores_the_prior_bullets(db, auth_headers):
     user = await _auth_user(db)
     cv = await _cv(db, user)
     item = await _experience(db, user)
@@ -247,8 +246,10 @@ async def test_revert_unpins_the_bullets_variant(db, auth_headers):
 
     assert reverted.status == "reverted"
     fresh = await CvService(db).get_owned(cv.id, user.id)
-    pins = (fresh.context or {}).get("synth_pins") or {}
-    assert f"experience:{item.id}" not in pins, "revert unpins — the profile bullets render again"
+    patch = ((fresh.working_content or {}).get("overrides") or {}).get(f"experience:{item.id}")
+    assert patch["achievements"] == [{"text": "Profile bullet one"}], (
+        "revert restores the captured before list in the same override layer"
+    )
 
 
 async def test_revert_without_a_variant_is_a_clean_noop(db, auth_headers):
@@ -261,8 +262,8 @@ async def test_revert_without_a_variant_is_a_clean_noop(db, auth_headers):
     await ProfileProposalService(db).revert(user.id, proposal.id)
 
     fresh = await CvService(db).get_owned(cv.id, user.id)
-    pins = (fresh.context or {}).get("synth_pins") or {}
-    assert f"experience:{item.id}" not in pins
+    patch = ((fresh.working_content or {}).get("overrides") or {}).get(f"experience:{item.id}")
+    assert patch["achievements"] == [{"text": "Profile bullet one"}]
     rows = await db.execute(select(User).where(User.id == user.id))
     assert rows.scalars().one() is not None
 
@@ -391,10 +392,10 @@ async def test_chat_proposes_and_approval_applies_cv_bullets(client, db, auth_he
     assert body["proposal"]["status"] == "approved", body["proposal"].get("resolve_error")
 
     fetched = await client.get(f"/api/v1/cv/{cv.id}", headers=auth_headers)
-    assert fetched.status_code == 200, fetched.text()
-    pins = (fetched.json().get("context") or {}).get("synth_pins") or {}
-    variant_id = pins[f"experience:{item.id}"]
-    variant = await db.get(CvSynthItem, uuid.UUID(variant_id))
-    assert variant.payload["achievements"] == [{"text": "tailored for this CV"}], (
+    assert fetched.status_code == 200, fetched.text
+    patch = ((fetched.json().get("working_content") or {}).get("overrides") or {}).get(
+        f"experience:{item.id}"
+    )
+    assert patch["achievements"] == [{"text": "tailored for this CV"}], (
         "the echoed heading lead is stripped at card creation"
     )

@@ -288,8 +288,6 @@ async def _pin_variant(db, ctx: ToolContext, args: VariantPinInput):
     The rest of the context selection (mode/include/exclude) is
     preserved."""
     from app.core.errors import ValidationError
-    from app.schemas.cv import CvDocumentUpdate
-    from app.services.cv.cv_service import CvService
     from app.services.cv.cv_synth_service import CvSynthService
 
     if ctx.user_id is None:
@@ -343,18 +341,16 @@ async def _pin_variant(db, ctx: ToolContext, args: VariantPinInput):
             "this CV and swaps in at render time."
         )
         removed = []
-    await CvService(db).update(
-        cv.id,
-        user_id,
-        CvDocumentUpdate(
-            context=CvContextSelection(
-                mode=selection.mode,
-                include=selection.include,
-                exclude=selection.exclude,
-                synth_pins=pins,
-            )
-        ),
-    )
+    cv.context = CvContextSelection(
+        mode=selection.mode,
+        include=selection.include,
+        exclude=selection.exclude,
+        synth_pins=pins,
+    ).model_dump(mode="json")
+    from sqlalchemy.orm.attributes import flag_modified
+
+    flag_modified(cv, "context")
+    await db.commit()
     return {
         "cv_id": str(cv.id),
         "pinned": {} if args.unpin else pinned,
@@ -489,6 +485,7 @@ async def _read_items(db, ctx: ToolContext, args: CvReadItemsInput):
     cv = await _owned_cv(db, ctx, args.cv_id)
     resolution = await CvBuilderService(db).resolution(cv)
     selection = CvContextSelection.model_validate(cv.context or {})
+    overrides = (cv.working_content or {}).get("overrides") or {}
     # Plan 110: scope-agnostic — a pinned row can be bullets-only, a
     # composed full row or a text row; the slot is one pin key now.
     synth_by_id = {
@@ -523,11 +520,20 @@ async def _read_items(db, ctx: ToolContext, args: CvReadItemsInput):
             pinned_payload = pinned_row.payload if pinned_row is not None else {}
             replaces = bool(pinned_payload.get("achievements"))
             omits = bool(pinned_payload.get("omit_bullets"))
-            overridden = replaces or omits
+            override_patch = overrides.get(f"{source_key}:{item_id}")
+            override_entries = (
+                override_patch.get("achievements")
+                if isinstance(override_patch, dict)
+                and override_patch.get("achievements") is not None
+                else None
+            )
+            overridden = replaces or omits or override_entries is not None
             if replaces:
                 source_entries: Any = pinned_payload["achievements"]
             elif omits:
                 source_entries = []
+            elif override_entries is not None:
+                source_entries = override_entries
             else:
                 source_entries = row.get("achievements") or []
             bullets = [

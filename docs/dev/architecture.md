@@ -84,24 +84,24 @@ There is no side door around it.
 - **Synthesized CV variants** live in the user-level
   `cv_synth_items` library (`app/services/cv/cv_synth_service.py`), not in
   the profile: each variant cites typed source refs + source content
-  hashes (staleness/orphan detection) and applies through the per-CV
-  `context.synth_mode` overlay BEFORE editor overrides — precedence is
-  override > synth > source; every application is traced via
+  hashes (staleness/orphan detection). A pinned variant applies FIRST at
+  resolution, the CV-local overrides merge next, and the pin overlay
+  re-asserts the pinned row's own fields — precedence is
+  **pin > override > source, per field**; every application is traced via
   `synth_applied` (the version's `context_resolution`, AND the live
   `GET /cv/{id}/context` / `POST /cv/{id}/preview` resolution payloads,
-  so the UI's stars cross-check what actually rendered). **One variant per
-  item** collapsed the two-layer pin slots into a single pin:
+  so the UI's stars cross-check what actually rendered). The old
+  `context.synth_mode` switch is gone. **One pin per item**:
   `swap_variant_payload` applies by FIELD PRESENCE
   (description present → text layer swapped; `achievements` present →
   the bullet list; both → full entry) regardless of the row's `scope`
   (now pure provenance shown as a badge — a bullets-only pin swaps just
-  bullets; a merged row composes both). `_supersede_slot` is whole-row
-  (one-variant window per refset/variant_key/posting) and remaps any
-  star pointing at an archived sibling onto the new owner so a pinned
-  star never goes silently dead. `snapshotted variants apply through
-  `match_for_user` scope-agnostically; the synth_items highlights
-  block filters rows by payload presence (bullets-only winners render
-  via their item, not an empty highlight). The pin map carries one plain
+  bullets; a merged row composes both). The library is multi-active; the
+  per-CV pin is the single rendering truth. A pin is refused unless its
+  `source_refs` cover the target item, and archiving (single PATCH or bulk)
+  strips stars so a pinned star never dangles. A `synth_items` Highlights
+  block lists only explicitly selected variants (`props.selected`) — the
+  automatic all-candidates listing is a Wave-2 decision. The pin map carries one plain
   key per item (`{ref}`) — the `:bullets`-suffixed form is gone (nothing
   reads it any more) and all write paths, the bullets editor and `variant_pin` emit only the
   single key; the retired fold (formerly revision 0041) folded the
@@ -133,7 +133,7 @@ There is no side door around it.
 - **Synth maturity in CV Studio**: the builder context panel
   renders the variant library as a synth tree under its sources
   (cross-listed per touched source, stale/orphan badges, status toggles
-  with the one-variant-window supersede hint of `_supersede_slot`);
+  with the per-item pin as the single rendering truth);
   manual variants are first-class — `POST /cv/synth` writes live
   variants through the shared `VariantEditor` (library page + builder
   context entry; language and posting scope recorded at creation, not

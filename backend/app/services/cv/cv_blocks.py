@@ -9,9 +9,10 @@ contract kit: props round-trip + sample renders + renderer parity.
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.errors import ValidationError
+from app.services.cv.rich_text import validate_rich_text
 
 HEX_COLOR = "^#[0-9a-fA-F]{6}$"
 
@@ -171,7 +172,10 @@ class ItemsBlockProps(BaseModel):
     # context `id`). A partial list means "these first, then the
     # remainder in resolved order" — robust against removed items. The
     # user's order also decides what `max_items` truncation keeps.
-    order: list[str] = Field(default_factory=list, max_length=40)
+    order: list[str] = Field(default_factory=list, max_length=200)
+    # Bullets printed per item (plan 229): the projection owns the cap;
+    # `set_bullets` stores up to 12 and each block decides what shows.
+    max_bullets: int = Field(default=8, ge=1, le=12)
     show_skills: bool = True
     show_achievements: bool = True
     # Per-item links (repo / demo / article) — print-first short urls.
@@ -200,7 +204,9 @@ class SkillsProps(BaseModel):
     max_items: int = Field(default=18, ge=1, le=40)
     # Per-item subset of the resolved skills (context item ids = skill
     # uuids); empty or absent = render all (default behavior).
-    selected: list[str] = Field(default_factory=list, max_length=40)
+    selected: list[str] = Field(default_factory=list, max_length=200)
+    # Explicit display order (context item ids), like ItemsBlockProps.order.
+    order: list[str] = Field(default_factory=list, max_length=200)
     container: BlockContainer = Field(default_factory=BlockContainer)
 
 
@@ -246,6 +252,21 @@ class CustomTextProps(BaseModel):
     title: str = Field(min_length=1, max_length=60)
     text: str = Field(default="", max_length=2000)
     container: BlockContainer = Field(default_factory=BlockContainer)
+
+    @field_validator("text")
+    @classmethod
+    def _rich(cls, value: str) -> str:
+        # Custom text intentionally carries `- ` bullet lines (rendered by
+        # `custom_text_blocks`); normalize each line's inline markdown while
+        # preserving the bullet prefix and paragraph breaks.
+        lines: list[str] = []
+        for raw_line in str(value or "").splitlines():
+            stripped = raw_line.strip()
+            if stripped.startswith(("- ", "* ")):
+                lines.append(stripped[:2] + validate_rich_text(stripped[2:], 2000))
+            else:
+                lines.append(validate_rich_text(stripped, 2000))
+        return "\n".join(lines)[:2000]
 
 
 class LetterProps(BaseModel):

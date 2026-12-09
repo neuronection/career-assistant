@@ -6543,9 +6543,33 @@ export interface paths {
         get: operations["get_context_api_v1_cv__cv_id__context_get"];
         /**
          * Set Context
-         * @description Replace the per-CV context selection (all-minus / none-plus / custom).
+         * @description Replace the per-CV selection; pinned variants always survive.
          */
         put: operations["set_context_api_v1_cv__cv_id__context_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cv/{cv_id}/context/item": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Context Item
+         * @description Surgical per-item include/exclude toggle (never a whole rewrite).
+         *
+         *     Per-mode transitions live in `CvService.set_context_item`; pins and
+         *     the other dimension survive, so the Skills manager and the Context
+         *     row can write the same truth.
+         */
+        put: operations["set_context_item_api_v1_cv__cv_id__context_item_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6571,6 +6595,30 @@ export interface paths {
          *     updated document (context included).
          */
         put: operations["set_synth_pin_api_v1_cv__cv_id__context_pin_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cv/{cv_id}/context/pin/detach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Detach Synth Pin
+         * @description Materialize a pinned variant's text into the CV, then unpin it.
+         *
+         *     The write-then-unpin order means a failed unpin leaves the override
+         *     stored (still hidden behind the pin), so a retry loses nothing. The
+         *     saved version is unchanged; only this CV's local text is detached.
+         */
+        put: operations["detach_synth_pin_api_v1_cv__cv_id__context_pin_detach_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -14100,6 +14148,14 @@ export interface components {
             };
         };
         /**
+         * CvBullet
+         * @description One canonical CV bullet: `{"text"}` everywhere (plan 229).
+         */
+        CvBullet: {
+            /** Text */
+            text: string;
+        };
+        /**
          * CvChoiceApproveIn
          * @description Approve body for option pickers: the selected option keys.
          *
@@ -14153,6 +14209,18 @@ export interface components {
             updated_at?: string | null;
         };
         /**
+         * CvContextItemToggleIn
+         * @description One surgical include/exclude toggle (per-mode transitions server-side).
+         */
+        CvContextItemToggleIn: {
+            /** Included */
+            included: boolean;
+            /** Item Id */
+            item_id: string;
+            /** Source Key */
+            source_key: string;
+        };
+        /**
          * CvContextRef
          * @description A typed context item reference.
          */
@@ -14167,9 +14235,10 @@ export interface components {
          * @description Per-CV context selection: include-all-minus / none-plus / custom.
          *
          *     `synth_pins`: per-item variant pinning — `{"source_key:item_id":
-         *     synth_id}`; a pinned variant's text swaps in at resolution for that
-         *     ref (before overrides). Unpinned items render verbatim profile text;
-         *     starred variants make the default for their item.
+         *     synth_id}`; a pinned variant's text wins over the CV-local override and
+         *     the profile source for the fields it carries (the pin overlay runs last).
+         *     Unpinned items render verbatim profile text; starred variants make the
+         *     default for their item.
          */
         CvContextSelection: {
             /** Exclude */
@@ -14215,6 +14284,25 @@ export interface components {
             removed?: components["schemas"]["CvContextItemRef"][];
             /** Stale */
             stale: boolean;
+        };
+        /**
+         * CvContextUpdate
+         * @description PUT /cv/{id}/context body: selection only, never the pins.
+         *
+         *     The endpoint reads the stored context and replaces these three keys;
+         *     `synth_pins` survive every context write (plan 229 S0.5).
+         */
+        CvContextUpdate: {
+            /** Exclude */
+            exclude?: components["schemas"]["CvContextRef"][];
+            /** Include */
+            include?: components["schemas"]["CvContextRef"][];
+            /**
+             * Mode
+             * @default all
+             * @enum {string}
+             */
+            mode: "all" | "none" | "custom";
         };
         /**
          * CvDesignOut
@@ -14303,6 +14391,8 @@ export interface components {
         /** CvDocumentUpdate */
         CvDocumentUpdate: {
             context?: components["schemas"]["CvContextSelection"] | null;
+            /** Expected Updated At */
+            expected_updated_at?: string | null;
             /** Language */
             language?: string | null;
             /** Max Pages */
@@ -14317,10 +14407,7 @@ export interface components {
             template_id?: string | null;
             /** Title */
             title?: string | null;
-            /** Working Content */
-            working_content?: {
-                [key: string]: unknown;
-            } | null;
+            working_content?: components["schemas"]["CvWorkingContent"] | null;
         };
         /**
          * CvEvidenceRef
@@ -14541,7 +14628,65 @@ export interface components {
          */
         CvOpsRequest: {
             /** Ops */
-            ops?: (components["schemas"]["SetTemplateOp"] | components["schemas"]["ApplyThemeOp"] | components["schemas"]["UpdateDesignOp"] | components["schemas"]["SetContextOp"] | components["schemas"]["SetDocOptionsOp"] | components["schemas"]["AddBlockOp"] | components["schemas"]["RemoveBlockOp"] | components["schemas"]["MoveBlockOp"] | components["schemas"]["SetBlockAreaOp"] | components["schemas"]["UpdateBlockPropsOp"] | components["schemas"]["SetOverrideOp"] | components["schemas"]["UpsertVariantOp"])[];
+            ops?: (components["schemas"]["SetTemplateOp"] | components["schemas"]["ApplyThemeOp"] | components["schemas"]["UpdateDesignOp"] | components["schemas"]["SetContextOp"] | components["schemas"]["SetDocOptionsOp"] | components["schemas"]["AddBlockOp"] | components["schemas"]["RemoveBlockOp"] | components["schemas"]["MoveBlockOp"] | components["schemas"]["SetBlockAreaOp"] | components["schemas"]["UpdateBlockPropsOp"] | components["schemas"]["SetOverrideOp"] | components["schemas"]["SetBulletsOp"] | components["schemas"]["UpsertVariantOp"])[];
+        };
+        /**
+         * CvOverridePatch
+         * @description Typed per-item CV override.
+         *
+         *     New writes are strict (the write gates refuse unrenderable fields and
+         *     bad achievements); stored rows are read tolerantly — unknown keys ride
+         *     along (`extra="allow"`), but every drawer field is typed and bounded.
+         */
+        CvOverridePatch: {
+            /** Achievements */
+            achievements?: components["schemas"]["CvBullet"][] | null;
+            /** Category */
+            category?: string | null;
+            /** Cefr */
+            cefr?: string | null;
+            /** Code */
+            code?: string | null;
+            /** Date */
+            date?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Email */
+            email?: string | null;
+            /** End */
+            end?: string | null;
+            /** Headline */
+            headline?: string | null;
+            /** Issuer */
+            issuer?: string | null;
+            /** Kind */
+            kind?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Level */
+            level?: number | string | null;
+            /** Links */
+            links?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Location */
+            location?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Org */
+            org?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Skills */
+            skills?: string[] | null;
+            /** Start */
+            start?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /** Title */
+            title?: string | null;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * CvPageSize
@@ -14598,6 +14743,16 @@ export interface components {
             line_count: number;
             /** Text */
             text: string;
+        };
+        /**
+         * CvPinRefIn
+         * @description One pinned item ref (detach materializes then unpins).
+         */
+        CvPinRefIn: {
+            /** Item Id */
+            item_id: string;
+            /** Source Key */
+            source_key: string;
         };
         /** CvPreviewOut */
         CvPreviewOut: {
@@ -15183,6 +15338,27 @@ export interface components {
             id: string;
             /** Version */
             version: number;
+        };
+        /**
+         * CvWorkingContent
+         * @description Typed working-content state; unknown top-level keys are preserved.
+         *
+         *     `model_dump(exclude_unset=True)` on a write emits only the keys the
+         *     caller provided, so an omitted `overrides` never erases the stored
+         *     map (plan 229 S0.3). Blocks are capped and validated at write time so
+         *     an unrenderable document can never be persisted.
+         */
+        CvWorkingContent: {
+            /** Blocks */
+            blocks?: {
+                [key: string]: unknown;
+            }[];
+            /** Overrides */
+            overrides?: {
+                [key: string]: components["schemas"]["CvOverridePatch"];
+            };
+        } & {
+            [key: string]: unknown;
         };
         /**
          * DashboardOut
@@ -18657,6 +18833,11 @@ export interface components {
              * @default
              */
             detail: string;
+            /**
+             * Dropped Bullets
+             * @default 0
+             */
+            dropped_bullets: number;
             /** Ok */
             ok: boolean;
             /** Op */
@@ -22338,6 +22519,26 @@ export interface components {
              * @enum {string}
              */
             op: "set_block_area";
+        };
+        /**
+         * SetBulletsOp
+         * @description Bullet-list rewrite over one resolved item on THIS CV (plan 107).
+         */
+        SetBulletsOp: {
+            /** Bullets */
+            bullets: string[];
+            /** Item Id */
+            item_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_bullets";
+            /**
+             * Source Key
+             * @enum {string}
+             */
+            source_key: "experience" | "projects" | "volunteer";
         };
         /**
          * SetContextOp
@@ -36160,7 +36361,42 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CvContextSelection"];
+                "application/json": components["schemas"]["CvContextUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CvDocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_context_item_api_v1_cv__cv_id__context_item_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cv_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CvContextItemToggleIn"];
             };
         };
         responses: {
@@ -36196,6 +36432,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CvSynthPinIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CvDocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detach_synth_pin_api_v1_cv__cv_id__context_pin_detach_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cv_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CvPinRefIn"];
             };
         };
         responses: {

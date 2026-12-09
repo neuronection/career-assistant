@@ -316,10 +316,9 @@ structured profile.
 - **Per-CV context selection** — controls which profile items can render; the
   renderer snapshot carries per-item traceability, and AI writing (summaries,
   bullet rewrites, tailor-to-posting with must-have coverage,
-  translate-assist) only sees what you included. Precedence:
-  override > variant > source — and bullets are strictly two-layer:
-  per-item bullets variants (pinned through their own slot) replace an
-  item's achievement list; overrides never carry achievements.
+  translate-assist) only sees what you included. Precedence is
+  **pin > override > profile source**, per field — and bullets are a
+  CV-local `achievements` override (a pinned version still wins its fields).
 - **Deep UI/template customization** — full design-token editor (colors,
   typography with embedded fonts, spacing per area, page margins, two-column
   newspaper flow, section heading icons, photo shapes, skill bars, grouped
@@ -350,8 +349,8 @@ structured profile.
   edit), the whole card opens the CV, and the list shows exactly your CVs —
   imported source files live in the import workspace, not here.
 - **Honesty tools everywhere** — live ATS lint with a one-click score report,
-  page-count meter with over-budget warnings, versions with diff/image-diff/
-  restore, and exports to PDF/DOCX/Markdown/JSON/ATS text (the PDF is the
+  page-count meter with over-budget warnings, versions compared in two frames
+  with one-click restore, and exports to PDF/DOCX/Markdown/JSON/ATS text (the PDF is the
   page-count truth, via a real print engine). Drafts announce "review before
   exporting".
 

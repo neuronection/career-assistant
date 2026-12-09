@@ -172,6 +172,7 @@ BuilderOp = Annotated[
     | SetBlockAreaOp
     | UpdateBlockPropsOp
     | SetOverrideOp
+    | SetBulletsOp
     | UpsertVariantOp,
     Field(discriminator="op"),
 ]
@@ -191,6 +192,9 @@ class OpResult(BaseModel):
     op: str
     ok: bool
     detail: str = Field(default="", max_length=300)
+    # Bullets the section(s) will not print because `max_bullets` is lower
+    # than the stored list (Plan 230 renders "N more not shown").
+    dropped_bullets: int = 0
     # The styled template version the op landed on — polish-loop
     # coalescing reads this to keep restyling the SAME draft.
     styled: dict | None = None

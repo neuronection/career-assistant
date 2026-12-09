@@ -52,11 +52,18 @@ async def _cv(client, auth_headers, *, pins: dict | None = None) -> dict:
             headers=auth_headers,
         )
     ).json()
-    await client.put(
-        f"/api/v1/cv/{cv['id']}/context",
-        json={"mode": "all", "synth_pins": pins or {}},
-        headers=auth_headers,
-    )
+    for ref_key, synth_id in (pins or {}).items():
+        source_key, _, item_id = ref_key.partition(":")
+        pinned = await client.put(
+            f"/api/v1/cv/{cv['id']}/context/pin",
+            json={
+                "source_key": source_key,
+                "item_id": item_id,
+                "synth_id": synth_id,
+            },
+            headers=auth_headers,
+        )
+        assert pinned.status_code == 200, pinned.text
     return cv
 
 
@@ -151,9 +158,14 @@ async def test_synth_snapshot_dedupes_multi_ref_variant(client, db, auth_headers
 async def test_synth_items_block_renders_entries_and_chips(client, db, auth_headers):
     uid = _uid_of(auth_headers)
     item = await _make_item(db, uid)
-    await _create_variant(client, auth_headers, [item])
+    variant = await _create_variant(client, auth_headers, [item])
     cv = await _cv(client, auth_headers)
-    preview = await _synth_block_preview(client, auth_headers, cv, {"title": "Highlights"})
+    preview = await _synth_block_preview(
+        client,
+        auth_headers,
+        cv,
+        {"title": "Highlights", "selected": [str(variant["id"])]},
+    )
     assert "Tailored text for Backend Intern" in preview["html"]
     assert "item-detail" in preview["html"]
     assert ">Backend Intern<" in preview["html"], "source chip label renders"
@@ -163,10 +175,17 @@ async def test_synth_items_block_renders_entries_and_chips(client, db, auth_head
 async def test_synth_items_block_without_source_chips(client, db, auth_headers):
     uid = _uid_of(auth_headers)
     item = await _make_item(db, uid)
-    await _create_variant(client, auth_headers, [item])
+    variant = await _create_variant(client, auth_headers, [item])
     cv = await _cv(client, auth_headers)
     preview = await _synth_block_preview(
-        client, auth_headers, cv, {"title": "Highlights", "show_source_chips": False}
+        client,
+        auth_headers,
+        cv,
+        {
+            "title": "Highlights",
+            "selected": [str(variant["id"])],
+            "show_source_chips": False,
+        },
     )
     assert "item-detail" in preview["html"]
     assert "<div class='chips'>" not in preview["html"]
@@ -188,9 +207,16 @@ async def test_synth_items_selected_excludes_others(client, db, auth_headers):
     assert "Tailored text for Backend Intern" not in exclusive["html"]
     assert "Tailored text for Frontend Intern" in exclusive["html"]
     everything = await _synth_block_preview(
-        client, auth_headers, cv, {"title": "Highlights", "selected": []}
+        client,
+        auth_headers,
+        cv,
+        {
+            "title": "Highlights",
+            "selected": [str(pinned_variant["id"]), str(other_variant["id"])],
+        },
     )
     assert "Tailored text for Backend Intern" in everything["html"]
+    assert "Tailored text for Frontend Intern" in everything["html"]
     pinned = await _synth_block_preview(
         client,
         auth_headers,
@@ -227,7 +253,10 @@ async def test_synth_items_starred_variant_excludes_overlay_applied(client, db, 
                 "kind": "items",
                 "props": {"title": "Work", "source_key": "experience"},
             },
-            {"kind": "synth_items", "props": {"title": "Highlights"}},
+            {
+                "kind": "synth_items",
+                "props": {"title": "Highlights", "selected": [str(variant["id"])]},
+            },
         ],
     )
     preview = await _preview(client, auth_headers, cv)
@@ -337,6 +366,7 @@ async def test_items_ordering_full_partial_and_truncation(client, db, auth_heade
 
 async def test_estimator_honors_order_and_synth():
     from app.services.cv.cv_blocks import ItemsBlockProps, SynthItemsProps
+    from app.services.cv.cv_projection import project
     from app.services.cv.cv_renderer import DesignTokens
 
     design = DesignTokens()
@@ -347,11 +377,16 @@ async def test_estimator_honors_order_and_synth():
             {"id": "a", "title": "A", "description": "Short"},
         ]
     }
-    ordered = _block_lines("items", props, snapshot, design)
-    unshuffled = _block_lines("items", props.model_copy(update={"order": []}), snapshot, design)
+
+    def item_lines(block_props, snap):
+        block = project([{"kind": "items", "props": block_props.model_dump(mode="json")}], snap)[0]
+        return _block_lines(block, design)
+
+    ordered = item_lines(props, snapshot)
+    unshuffled = item_lines(props.model_copy(update={"order": []}), snapshot)
     assert ordered < unshuffled, "the estimator prices the user's survivor, not the tail"
 
-    synth_props = SynthItemsProps(title="Highlights", max_items=6)
+    synth_props = SynthItemsProps(title="Highlights", max_items=6, selected=["1", "2"])
     synth_snapshot = {
         "synth": [
             {
@@ -363,12 +398,15 @@ async def test_estimator_honors_order_and_synth():
             {"id": "2", "title": "T2", "description": "d"},
         ]
     }
-    synth = _block_lines("synth_items", synth_props, synth_snapshot, design)
+
+    def synth_lines(block_props):
+        block = project(
+            [{"kind": "synth_items", "props": block_props.model_dump(mode="json")}],
+            synth_snapshot,
+        )[0]
+        return _block_lines(block, design)
+
+    synth = synth_lines(synth_props)
     assert synth > 1
-    truncated = _block_lines(
-        "synth_items",
-        synth_props.model_copy(update={"max_items": 1}),
-        synth_snapshot,
-        design,
-    )
+    truncated = synth_lines(synth_props.model_copy(update={"max_items": 1}))
     assert truncated < synth

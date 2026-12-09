@@ -245,7 +245,8 @@ async def test_custom_text_inline_markup_is_escaped():
     html = render_cv(content, SAMPLE_SNAPSHOT).html
     assert "<strong>bold</strong>" in html
     assert "<em>italic</em>" in html
-    assert "&lt;script&gt;" in html and "<script>" not in html
+    assert "<script>" not in html
+    assert "x</p>" in html, "raw tags are stripped by the write gate, not escaped"
 
 
 def test_custom_text_paragraphs_bullets_and_links():
@@ -277,7 +278,7 @@ def test_custom_text_paragraphs_bullets_and_links():
     assert '<li>Loves <a href="https://python.org">Python</a></li></ul>' in html
     assert '<a href="mailto:me@mail.com">me@mail.com</a>' in html
     assert 'href="javascript:' not in html
-    assert "No [x](javascript:alert(1)) injection" in html
+    assert "No x injection" in html, "an unsafe link degrades to its label"
 
 
 def test_custom_text_blank_is_skipped_and_validates_empty():
@@ -504,7 +505,8 @@ def test_truncate_drops_from_the_overflowing_column():
     content = TemplateContent.model_validate(
         {
             "blocks": [
-                {"kind": "summary", "area": "sidebar"},
+                {"kind": "summary", "area": "sidebar", "props": {"max_chars": 1200}},
+                {"kind": "summary", "area": "sidebar", "props": {"max_chars": 1200}},
                 {
                     "kind": "items",
                     "props": {"source_key": "experience", "title": "Work"},
@@ -514,12 +516,12 @@ def test_truncate_drops_from_the_overflowing_column():
             "pages": {"overflow_policy": "truncate"},
         }
     )
-    snapshot = {**SAMPLE_SNAPSHOT, "summary": "word " * 1200}
+    snapshot = {**SAMPLE_SNAPSHOT, "summary": "word " * 5000}
     result = render_cv(content, snapshot, max_pages=1)
-    # The sidebar column is over budget and its lone summary drops; the
-    # main column stays within budget and keeps its content.
+    # The sidebar column is over budget and one of its summary blocks
+    # drops; the main column stays within budget and keeps its content.
     assert result.metrics.truncated == 1
-    assert "word word" not in result.html, "summary body rendered intact"
+    assert result.html.count("<p class='summary'>") == 1, "one summary block dropped"
     assert "Work</h2>" in result.html
 
 
@@ -537,6 +539,7 @@ def test_overflow_css_keeps_semantic_units_on_one_page_unused():
 def test_estimation_counts_descriptions_and_narrows_sidebar_columns():
     from app.schemas.cv_template import DesignTokens
     from app.services.cv.cv_blocks import ItemsBlockProps
+    from app.services.cv.cv_projection import project
     from app.services.cv.cv_renderer import _block_lines
 
     props = ItemsBlockProps.model_validate(
@@ -552,20 +555,23 @@ def test_estimation_counts_descriptions_and_narrows_sidebar_columns():
         }
     ]
     design = DesignTokens()
-    flat = _block_lines("items", props, {"experience": long_item}, design)
+
+    def lines(item_snapshot, width_share: float = 1.0):
+        block = project(
+            [{"kind": "items", "props": props.model_dump(mode="json")}],
+            {"experience": item_snapshot},
+        )[0]
+        return _block_lines(block, design, width_share=width_share)
+
+    flat = lines(long_item)
     assert flat > 10  # an 800-word description is no longer free
 
     # A sidebar-width column wraps ~3x sooner than the main column.
-    narrow = _block_lines("items", props, {"experience": long_item}, design, width_share=0.34)
+    narrow = lines(long_item, width_share=0.34)
     assert narrow > flat
 
     # Short snippet sanity: head + spacing stays a modest line count.
-    short = _block_lines(
-        "items",
-        props,
-        {"experience": [{"title": "Engineer", "org": "Acme", "start": "2024-01", "end": ""}]},
-        design,
-    )
+    short = lines([{"title": "Engineer", "org": "Acme", "start": "2024-01", "end": ""}])
     assert short <= 4
 
 
@@ -1383,7 +1389,7 @@ def test_arch_photo_and_accent_surname():
     from app.services.cv.cv_blocks import SAMPLE_SNAPSHOT
 
     snapshot = deepcopy(SAMPLE_SNAPSHOT)
-    snapshot["basics"]["photo"] = "data:image/svg+xml,svg"
+    snapshot["basics"]["photo"] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
     content = TemplateContent.model_validate(
         {
             "blocks": [{"kind": "header", "props": {}}],

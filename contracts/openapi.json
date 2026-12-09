@@ -6034,6 +6034,21 @@
         "title": "CvApplyRequest",
         "type": "object"
       },
+      "CvBullet": {
+        "description": "One canonical CV bullet: `{\"text\"}` everywhere (plan 229).",
+        "properties": {
+          "text": {
+            "maxLength": 500,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "CvBullet",
+        "type": "object"
+      },
       "CvChoiceApproveIn": {
         "description": "Approve body for option pickers: the selected option keys.\n\nKeys stay optional at the HTTP edge (plain approvals post `{}`);\n``cv_choice`` semantics enforce them in the service.",
         "properties": {
@@ -6131,6 +6146,34 @@
         "title": "CvContextItemRef",
         "type": "object"
       },
+      "CvContextItemToggleIn": {
+        "description": "One surgical include/exclude toggle (per-mode transitions server-side).",
+        "properties": {
+          "included": {
+            "title": "Included",
+            "type": "boolean"
+          },
+          "item_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Item Id",
+            "type": "string"
+          },
+          "source_key": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Source Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_key",
+          "item_id",
+          "included"
+        ],
+        "title": "CvContextItemToggleIn",
+        "type": "object"
+      },
       "CvContextRef": {
         "description": "A typed context item reference.",
         "properties": {
@@ -6155,7 +6198,7 @@
         "type": "object"
       },
       "CvContextSelection": {
-        "description": "Per-CV context selection: include-all-minus / none-plus / custom.\n\n`synth_pins`: per-item variant pinning \u2014 `{\"source_key:item_id\":\nsynth_id}`; a pinned variant's text swaps in at resolution for that\nref (before overrides). Unpinned items render verbatim profile text;\nstarred variants make the default for their item.",
+        "description": "Per-CV context selection: include-all-minus / none-plus / custom.\n\n`synth_pins`: per-item variant pinning \u2014 `{\"source_key:item_id\":\nsynth_id}`; a pinned variant's text wins over the CV-local override and\nthe profile source for the fields it carries (the pin overlay runs last).\nUnpinned items render verbatim profile text; starred variants make the\ndefault for their item.",
         "properties": {
           "exclude": {
             "items": {
@@ -6277,6 +6320,39 @@
           "stale"
         ],
         "title": "CvContextStatusOut",
+        "type": "object"
+      },
+      "CvContextUpdate": {
+        "description": "PUT /cv/{id}/context body: selection only, never the pins.\n\nThe endpoint reads the stored context and replaces these three keys;\n`synth_pins` survive every context write (plan 229 S0.5).",
+        "properties": {
+          "exclude": {
+            "items": {
+              "$ref": "#/components/schemas/CvContextRef"
+            },
+            "maxItems": 500,
+            "title": "Exclude",
+            "type": "array"
+          },
+          "include": {
+            "items": {
+              "$ref": "#/components/schemas/CvContextRef"
+            },
+            "maxItems": 500,
+            "title": "Include",
+            "type": "array"
+          },
+          "mode": {
+            "default": "all",
+            "enum": [
+              "all",
+              "none",
+              "custom"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "title": "CvContextUpdate",
         "type": "object"
       },
       "CvDesignOut": {
@@ -6528,6 +6604,18 @@
               }
             ]
           },
+          "expected_updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Updated At"
+          },
           "language": {
             "anyOf": [
               {
@@ -6626,14 +6714,12 @@
           "working_content": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/CvWorkingContent"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Working Content"
+            ]
           }
         },
         "title": "CvDocumentUpdate",
@@ -7066,6 +7152,7 @@
                   "move_block": "#/components/schemas/MoveBlockOp",
                   "remove_block": "#/components/schemas/RemoveBlockOp",
                   "set_block_area": "#/components/schemas/SetBlockAreaOp",
+                  "set_bullets": "#/components/schemas/SetBulletsOp",
                   "set_context": "#/components/schemas/SetContextOp",
                   "set_doc_options": "#/components/schemas/SetDocOptionsOp",
                   "set_override": "#/components/schemas/SetOverrideOp",
@@ -7111,6 +7198,9 @@
                   "$ref": "#/components/schemas/SetOverrideOp"
                 },
                 {
+                  "$ref": "#/components/schemas/SetBulletsOp"
+                },
+                {
                   "$ref": "#/components/schemas/UpsertVariantOp"
                 }
               ]
@@ -7121,6 +7211,289 @@
           }
         },
         "title": "CvOpsRequest",
+        "type": "object"
+      },
+      "CvOverridePatch": {
+        "additionalProperties": true,
+        "description": "Typed per-item CV override.\n\nNew writes are strict (the write gates refuse unrenderable fields and\nbad achievements); stored rows are read tolerantly \u2014 unknown keys ride\nalong (`extra=\"allow\"`), but every drawer field is typed and bounded.",
+        "properties": {
+          "achievements": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CvBullet"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Achievements"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "cefr": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cefr"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "headline": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headline"
+          },
+          "issuer": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuer"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "links": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "maxItems": 3,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Links"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "org": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Org"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "skills": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skills"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "CvOverridePatch",
         "type": "object"
       },
       "CvPageSize": {
@@ -7231,6 +7604,29 @@
           "line_count"
         ],
         "title": "CvParseViewPage",
+        "type": "object"
+      },
+      "CvPinRefIn": {
+        "description": "One pinned item ref (detach materializes then unpins).",
+        "properties": {
+          "item_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Item Id",
+            "type": "string"
+          },
+          "source_key": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Source Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_key",
+          "item_id"
+        ],
+        "title": "CvPinRefIn",
         "type": "object"
       },
       "CvPreviewOut": {
@@ -8654,6 +9050,31 @@
           "created_at"
         ],
         "title": "CvVersionOut",
+        "type": "object"
+      },
+      "CvWorkingContent": {
+        "additionalProperties": true,
+        "description": "Typed working-content state; unknown top-level keys are preserved.\n\n`model_dump(exclude_unset=True)` on a write emits only the keys the\ncaller provided, so an omitted `overrides` never erases the stored\nmap (plan 229 S0.3). Blocks are capped and validated at write time so\nan unrenderable document can never be persisted.",
+        "properties": {
+          "blocks": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 25,
+            "title": "Blocks",
+            "type": "array"
+          },
+          "overrides": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CvOverridePatch"
+            },
+            "maxProperties": 500,
+            "title": "Overrides",
+            "type": "object"
+          }
+        },
+        "title": "CvWorkingContent",
         "type": "object"
       },
       "DashboardOut": {
@@ -17740,6 +18161,11 @@
             "maxLength": 300,
             "title": "Detail",
             "type": "string"
+          },
+          "dropped_bullets": {
+            "default": 0,
+            "title": "Dropped Bullets",
+            "type": "integer"
           },
           "ok": {
             "title": "Ok",
@@ -27167,6 +27593,48 @@
           "area"
         ],
         "title": "SetBlockAreaOp",
+        "type": "object"
+      },
+      "SetBulletsOp": {
+        "description": "Bullet-list rewrite over one resolved item on THIS CV (plan 107).",
+        "properties": {
+          "bullets": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "minItems": 0,
+            "title": "Bullets",
+            "type": "array"
+          },
+          "item_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Item Id",
+            "type": "string"
+          },
+          "op": {
+            "const": "set_bullets",
+            "default": "set_bullets",
+            "title": "Op",
+            "type": "string"
+          },
+          "source_key": {
+            "enum": [
+              "experience",
+              "projects",
+              "volunteer"
+            ],
+            "title": "Source Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_key",
+          "item_id",
+          "bullets"
+        ],
+        "title": "SetBulletsOp",
         "type": "object"
       },
       "SetContextOp": {
@@ -50446,7 +50914,7 @@
         ]
       },
       "put": {
-        "description": "Replace the per-CV context selection (all-minus / none-plus / custom).",
+        "description": "Replace the per-CV selection; pinned variants always survive.",
         "operationId": "set_context_api_v1_cv__cv_id__context_put",
         "parameters": [
           {
@@ -50464,7 +50932,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CvContextSelection"
+                "$ref": "#/components/schemas/CvContextUpdate"
               }
             }
           },
@@ -50493,6 +50961,60 @@
           }
         },
         "summary": "Set Context",
+        "tags": [
+          "cv"
+        ]
+      }
+    },
+    "/api/v1/cv/{cv_id}/context/item": {
+      "put": {
+        "description": "Surgical per-item include/exclude toggle (never a whole rewrite).\n\nPer-mode transitions live in `CvService.set_context_item`; pins and\nthe other dimension survive, so the Skills manager and the Context\nrow can write the same truth.",
+        "operationId": "set_context_item_api_v1_cv__cv_id__context_item_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cv_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cv Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CvContextItemToggleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CvDocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Context Item",
         "tags": [
           "cv"
         ]
@@ -50547,6 +51069,60 @@
           }
         },
         "summary": "Set Synth Pin",
+        "tags": [
+          "cv"
+        ]
+      }
+    },
+    "/api/v1/cv/{cv_id}/context/pin/detach": {
+      "put": {
+        "description": "Materialize a pinned variant's text into the CV, then unpin it.\n\nThe write-then-unpin order means a failed unpin leaves the override\nstored (still hidden behind the pin), so a retry loses nothing. The\nsaved version is unchanged; only this CV's local text is detached.",
+        "operationId": "detach_synth_pin_api_v1_cv__cv_id__context_pin_detach_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cv_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cv Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CvPinRefIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CvDocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Detach Synth Pin",
         "tags": [
           "cv"
         ]

@@ -10,9 +10,154 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.enums import CvKind, CvPageSize, CvStatus
+from app.services.cv.rich_text import validate_rich_text
+
+
+class CvBullet(BaseModel):
+    """One canonical CV bullet: `{"text"}` everywhere (plan 229)."""
+
+    text: str = Field(max_length=500)
+
+    @field_validator("text")
+    @classmethod
+    def _rich(cls, value: str) -> str:
+        return validate_rich_text(value, 500)
+
+
+def _tolerant_bullets(value):
+    """Stored rows may carry older bullet shapes; never 500 on read."""
+    if value is None or not isinstance(value, list):
+        return None
+    cleaned = []
+    for entry in value:
+        if isinstance(entry, dict):
+            text = str(entry.get("text") or "").strip()
+            if text:
+                cleaned.append({"text": text[:500]})
+    if value and not cleaned:
+        return None
+    return cleaned
+
+
+class CvOverridePatch(BaseModel):
+    """Typed per-item CV override.
+
+    New writes are strict (the write gates refuse unrenderable fields and
+    bad achievements); stored rows are read tolerantly — unknown keys ride
+    along (`extra="allow"`), but every drawer field is typed and bounded.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    description: str | None = Field(default=None, max_length=4000)
+    summary: str | None = Field(default=None, max_length=2000)
+    achievements: list[CvBullet] | None = None
+    # Drawer fields (typed + bounded; plan 229 security pass).
+    title: str | None = Field(default=None, max_length=200)
+    org: str | None = Field(default=None, max_length=200)
+    start: str | None = Field(default=None, max_length=10)
+    end: str | None = Field(default=None, max_length=10)
+    name: str | None = Field(default=None, max_length=200)
+    headline: str | None = Field(default=None, max_length=200)
+    email: str | None = Field(default=None, max_length=200)
+    phone: str | None = Field(default=None, max_length=50)
+    location: str | None = Field(default=None, max_length=200)
+    issuer: str | None = Field(default=None, max_length=200)
+    date: str | None = Field(default=None, max_length=10)
+    kind: str | None = Field(default=None, max_length=40)
+    label: str | None = Field(default=None, max_length=200)
+    category: str | None = Field(default=None, max_length=100)
+    cefr: str | None = Field(default=None, max_length=10)
+    code: str | None = Field(default=None, max_length=10)
+    level: int | str | None = None
+    skills: list[str] | None = Field(default=None, max_length=200)
+    links: list[dict] | None = Field(default=None, max_length=3)
+
+    @field_validator("description", "summary")
+    @classmethod
+    def _rich(cls, value: str | None, info) -> str | None:
+        if value is None:
+            return None
+        return validate_rich_text(value, 4000 if info.field_name == "description" else 2000)
+
+    @field_validator("achievements", mode="before")
+    @classmethod
+    def _bullets(cls, value):
+        return _tolerant_bullets(value)
+
+    @field_validator("skills")
+    @classmethod
+    def _skill_bounds(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        cleaned = [str(skill)[:100] for skill in value]
+        return cleaned[:200]
+
+    @field_validator("level")
+    @classmethod
+    def _level_bound(cls, value):
+        if isinstance(value, int):
+            return max(0, min(10, value))
+        if isinstance(value, str):
+            return value[:40]
+        return value
+
+
+class CvWorkingContent(BaseModel):
+    """Typed working-content state; unknown top-level keys are preserved.
+
+    `model_dump(exclude_unset=True)` on a write emits only the keys the
+    caller provided, so an omitted `overrides` never erases the stored
+    map (plan 229 S0.3). Blocks are capped and validated at write time so
+    an unrenderable document can never be persisted.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    blocks: list[dict] = Field(default_factory=list, max_length=25)
+    overrides: dict[str, CvOverridePatch] = Field(default_factory=dict, max_length=500)
+
+    @field_validator("blocks")
+    @classmethod
+    def _valid_blocks(cls, value: list[dict]) -> list[dict]:
+        if not value:
+            return value
+        from app.services.cv.cv_blocks import validate_blocks
+
+        validate_blocks(value)
+        return value
+
+    @field_validator("overrides", mode="before")
+    @classmethod
+    def _tolerant_overrides(cls, value):
+        if not isinstance(value, dict):
+            return {}
+        out: dict[str, dict] = {}
+        for ref, patch in value.items():
+            if not isinstance(patch, dict):
+                continue
+            clean = dict(patch)
+            if "achievements" in clean:
+                bullets = _tolerant_bullets(clean.get("achievements"))
+                if bullets is None:
+                    clean.pop("achievements", None)
+                else:
+                    clean["achievements"] = bullets
+            out[str(ref)] = clean
+        return out
+
+    @field_validator("overrides")
+    @classmethod
+    def _patch_size(cls, value: dict[str, CvOverridePatch]) -> dict[str, CvOverridePatch]:
+        import json
+
+        for ref, patch in value.items():
+            if len(json.dumps(patch.model_dump(mode="json"), separators=(",", ":"))) > 8192:
+                raise ValueError(f"override patch {ref!r} exceeds 8 KiB")
+        return value
 
 
 class CvSourcePage(BaseModel):
@@ -63,9 +208,10 @@ class CvContextSelection(BaseModel):
     """Per-CV context selection: include-all-minus / none-plus / custom.
 
     `synth_pins`: per-item variant pinning — `{"source_key:item_id":
-    synth_id}`; a pinned variant's text swaps in at resolution for that
-    ref (before overrides). Unpinned items render verbatim profile text;
-    starred variants make the default for their item."""
+    synth_id}`; a pinned variant's text wins over the CV-local override and
+    the profile source for the fields it carries (the pin overlay runs last).
+    Unpinned items render verbatim profile text; starred variants make the
+    default for their item."""
 
     mode: Literal["all", "none", "custom"] = "all"
     include: list[CvContextRef] = Field(default_factory=list, max_length=500)
@@ -81,6 +227,25 @@ class CvContextSelection(BaseModel):
             if ":" not in ref_key or len(synth_id) > 64:
                 raise ValueError(f"malformed synth pin: {ref_key!r}")
         return pins
+
+
+class CvContextUpdate(BaseModel):
+    """PUT /cv/{id}/context body: selection only, never the pins.
+
+    The endpoint reads the stored context and replaces these three keys;
+    `synth_pins` survive every context write (plan 229 S0.5)."""
+
+    mode: Literal["all", "none", "custom"] = "all"
+    include: list[CvContextRef] = Field(default_factory=list, max_length=500)
+    exclude: list[CvContextRef] = Field(default_factory=list, max_length=500)
+
+
+class CvContextItemToggleIn(BaseModel):
+    """One surgical include/exclude toggle (per-mode transitions server-side)."""
+
+    source_key: str = Field(min_length=1, max_length=60)
+    item_id: str = Field(min_length=1, max_length=64)
+    included: bool
 
 
 class CvDocumentCreate(BaseModel):
@@ -105,8 +270,9 @@ class CvDocumentUpdate(BaseModel):
     target_posting_id: uuid.UUID | None = None
     template_id: uuid.UUID | None = None
     photo_document_id: uuid.UUID | None = None
-    working_content: dict | None = None
+    working_content: CvWorkingContent | None = None
     context: CvContextSelection | None = None
+    expected_updated_at: datetime | None = None
 
 
 class CvVersionOut(BaseModel):
@@ -192,6 +358,13 @@ class CvSynthPinIn(BaseModel):
     source_key: str = Field(min_length=1, max_length=60)
     item_id: str = Field(min_length=1, max_length=64)
     synth_id: str | None = Field(default=None, max_length=64)
+
+
+class CvPinRefIn(BaseModel):
+    """One pinned item ref (detach materializes then unpins)."""
+
+    source_key: str = Field(min_length=1, max_length=60)
+    item_id: str = Field(min_length=1, max_length=64)
 
 
 class CvPreviewOut(BaseModel):

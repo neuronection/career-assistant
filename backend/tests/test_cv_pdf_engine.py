@@ -110,6 +110,9 @@ async def test_html_to_pdf_drops_a_dead_browser_and_retries(monkeypatch):
         def __init__(self, fail: bool):
             self._fail = fail
 
+        async def route(self, *args, **kwargs):
+            return None
+
         async def set_content(self, *args, **kwargs):
             if self._fail:
                 raise RuntimeError("Target closed")

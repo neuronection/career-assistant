@@ -16,11 +16,9 @@ from typing import Any, Literal
 from app.core.errors import ValidationError
 from app.models.cv_model import CvDocument, CvVersion
 from app.models.enums import CvSynthStatus, CvVersionCreator
-from app.services.cv.cv_blocks import block_area, block_hidden
 from app.services.cv.cv_builder_service import CvBuilderService
 from app.services.cv.cv_languages import (
     display_cefr,
-    is_proficiency_cert,
     proficiency_for,
 )
 from app.services.cv.cv_pdf_service import (
@@ -29,11 +27,17 @@ from app.services.cv.cv_pdf_service import (
     html_to_pdf,
     measure_pages,
 )
+from app.services.cv.cv_projection import (
+    display_link,
+    is_empty,
+    project,
+    skill_groups,
+    summary_text,
+    synth_source_labels,
+)
 from app.services.cv.cv_renderer import (
-    _display_link,
     custom_text_blocks,
     default_section_title,
-    summary_text,
 )
 
 logger = logging.getLogger(__name__)
@@ -107,6 +111,9 @@ def slugify(name: str) -> str:
 
 
 def _period(item: dict) -> str:
+    projected = str(item.get("_period") or "")
+    if projected:
+        return projected
     start, end = str(item.get("start") or ""), str(item.get("end") or "")
     return " - ".join(part for part in (start, end) if part)
 
@@ -119,55 +126,43 @@ def _heading_of(kind: str, props: dict) -> str:
     return props.get("title") or kind.replace("_", " ").title()
 
 
-def _visible_blocks(blocks: list[dict], snapshot: dict) -> list[tuple[str, dict, Any]]:
-    """Blocks that carry content, in render order (renderer parity)."""
+def _visible_blocks(
+    blocks: list[dict], snapshot: dict, design: dict | None = None
+) -> list[tuple[str, dict, Any]]:
+    """Blocks that carry content, in render order (the one projection).
+
+    The projection applies every content prop and cap; this adapter keeps
+    the export serializers' historical (kind, props-dict, data) shape. A
+    sidebar layout emits its column first (side=left) or last (side=right),
+    exactly as the renderer does — exports read in the same order.
+    """
     visible: list[tuple[str, dict, Any]] = []
-    for block in blocks:
-        kind, props = str(block.get("kind")), dict(block.get("props") or {})
-        if block_hidden(block):
-            continue
-        if kind == "spacer":
-            continue
-        if kind == "header":
-            if (snapshot.get("basics") or {}).get("name"):
-                visible.append((kind, props, snapshot.get("basics") or {}))
-            continue
-        if kind == "custom_text":
-            if not str(props.get("text") or "").strip():
-                continue
-            visible.append((kind, props, {"text": props.get("text") or ""}))
-            continue
-        if kind == "letter":
-            paragraphs = [str(p) for p in props.get("paragraphs") or [] if str(p).strip()]
-            if not paragraphs:
-                continue
-            visible.append((kind, props, {"paragraphs": paragraphs}))
-            continue
-        if kind == "summary":
-            if snapshot.get("summary"):
-                visible.append((kind, props, {"summary": summary_text(snapshot)}))
-            continue
-        if kind == "synth_items":
-            entries = snapshot.get("synth") or []
-            selected = [str(x) for x in props.get("selected") or []]
-            if selected:
-                chosen = set(selected)
-                entries = [
-                    entry
-                    for entry in entries
-                    if isinstance(entry, dict) and str(entry.get("id")) in chosen
-                ]
-            entries = entries[: int(props.get("max_items") or 20)]
-            if entries:
-                visible.append((kind, props, entries))
-            continue
-        data = snapshot.get(str(props.get("source_key") or kind))
-        if data:
-            if kind == "items" and props.get("exclude_proficiency"):
-                data = [i for i in data if not is_proficiency_cert(i)]
-                if not data:
-                    continue
-            visible.append((kind, props, data))
+
+    def carries(block) -> bool:
+        return not block.hidden and block.kind != "spacer" and not is_empty(block)
+
+    projected = [block for block in project(blocks, snapshot) if carries(block)]
+    if isinstance(design, dict) and design.get("layout") == "sidebar":
+        sidebar = [block for block in projected if block.area == "sidebar"]
+        if sidebar:
+            main = [block for block in projected if block.area != "sidebar"]
+            projected = (
+                sidebar + main if design.get("sidebar_side", "left") == "left" else main + sidebar
+            )
+    for block in projected:
+        props = block.props.model_dump(mode="json")
+        content = block.content
+        if block.kind == "header":
+            data: Any = content
+        elif block.kind == "summary":
+            data = {"summary": content}
+        elif block.kind == "custom_text":
+            data = {"text": content}
+        elif block.kind == "letter":
+            data = {"paragraphs": content}
+        else:
+            data = content
+        visible.append((block.kind, props, data))
     return visible
 
 
@@ -193,23 +188,38 @@ def _language_line(lang: dict, props: dict, snapshot: dict) -> str:
     return line
 
 
-def _item_head(item: dict) -> str:
-    return " — ".join(
-        part
-        for part in (
-            str(item.get("title") or item.get("program") or ""),
-            str(item.get("org") or item.get("institution") or ""),
-        )
-        if part
-    )
+def _item_title(item: dict) -> str:
+    return str(item.get("title") or item.get("program") or "")
+
+
+def _item_org(item: dict) -> str:
+    return str(item.get("org") or item.get("institution") or item.get("issuer") or "")
+
+
+def _skill_line(skill: Any) -> str:
+    return str(skill.get("_text") or skill.get("label") if isinstance(skill, dict) else skill)
+
+
+def _template_design(template: Any) -> dict | None:
+    """The design tokens a template row carries (lint fallback)."""
+    if template is None:
+        return None
+    try:
+        from app.schemas.cv_template import TemplateContent
+
+        return TemplateContent.model_validate(template.content).design.model_dump(mode="json")
+    except Exception:
+        logger.debug("template content unreadable for reading order", exc_info=True)
+        return None
 
 
 def to_markdown(version_payload: dict) -> str:
     """Deterministic markdown of a compiled version (renderer order)."""
     snapshot = version_payload.get("snapshot") or {}
     blocks = version_payload.get("blocks") or []
+    design = version_payload.get("design")
     lines: list[str] = []
-    for kind, props, data in _visible_blocks(blocks, snapshot):
+    for kind, props, data in _visible_blocks(blocks, snapshot, design):
         if kind == "header":
             lines.append(f"# {data.get('name') or ''}")
             contact = " · ".join(
@@ -220,8 +230,7 @@ def to_markdown(version_payload: dict) -> str:
             if contact:
                 lines.append(contact)
             links = " · ".join(
-                f"[{link.get('label') or link.get('kind') or 'link'}]({link.get('url')})"
-                for link in data.get("links") or []
+                display_link(link) for link in data.get("links") or [] if isinstance(link, dict)
             )
             if links:
                 lines.append(links)
@@ -232,13 +241,23 @@ def to_markdown(version_payload: dict) -> str:
             lines.append(f"## {_heading_of(kind, props)}")
             for item in data:
                 period = _period(item)
-                lines.append(f"### {_item_head(item)}" + (f" ({period})" if period else ""))
+                title = _item_title(item) or _item_org(item)
+                org = _item_org(item) if _item_title(item) else ""
+                lines.append(f"### {title}" + (f" ({period})" if period else ""))
+                if org:
+                    lines.append(org)
                 if item.get("description"):
                     lines.append(_prose_lines(str(item["description"])))
                 for achievement in item.get("achievements") or []:
                     lines.append(f"- {achievement.get('text') or ''}")
                 if item.get("skills"):
-                    lines.append("Skills: " + ", ".join(str(skill) for skill in item["skills"]))
+                    lines.append(", ".join(str(skill) for skill in item["skills"]))
+                item_links = [
+                    display_link(link) for link in item.get("links") or [] if isinstance(link, dict)
+                ]
+                item_links = [text for text in item_links if text]
+                if item_links:
+                    lines.append(" · ".join(item_links))
         elif kind == "synth_items":
             lines.append(f"## {_heading_of(kind, props)}")
             for entry in data:
@@ -247,21 +266,24 @@ def to_markdown(version_payload: dict) -> str:
                     lines.append(_prose_lines(str(entry["description"])))
                 for bullet in entry.get("achievements") or []:
                     lines.append(f"- {bullet.get('text') or ''}")
-                labels = [
-                    str(ref.get("label"))
-                    for ref in entry.get("source_refs") or []
-                    if isinstance(ref, dict) and ref.get("label")
-                ]
+                labels = synth_source_labels(entry)
                 if labels:
                     lines.append("Based on: " + ", ".join(labels))
         elif kind == "skills":
             lines.append(f"## {_heading_of(kind, props)}")
-            lines.append(", ".join(str(s.get("label") if isinstance(s, dict) else s) for s in data))
+            if props.get("display") == "grouped":
+                for category, group in skill_groups(data):
+                    lines.append(category)
+                    lines.append(", ".join(_skill_line(skill) for skill in group))
+            else:
+                lines.append(", ".join(_skill_line(skill) for skill in data))
         elif kind == "languages":
             lines.append(f"## {_heading_of(kind, props)}")
             lines.append(
                 ", ".join(
-                    _language_line(lang, props, snapshot) if isinstance(lang, dict) else str(lang)
+                    str(lang.get("_text") or _language_line(lang, props, snapshot))
+                    if isinstance(lang, dict)
+                    else str(lang)
                     for lang in data
                 )
             )
@@ -342,7 +364,8 @@ def to_docx(version_payload: dict, title: str) -> bytes:
     document = Document()
     snapshot = version_payload.get("snapshot") or {}
     blocks = version_payload.get("blocks") or []
-    for kind, props, data in _visible_blocks(blocks, snapshot):
+    design = version_payload.get("design")
+    for kind, props, data in _visible_blocks(blocks, snapshot, design):
         if kind == "header":
             document.add_heading(str(data.get("name") or title), level=0)
             contact = " · ".join(
@@ -353,7 +376,7 @@ def to_docx(version_payload: dict, title: str) -> bytes:
             if contact:
                 document.add_paragraph(contact)
             for link in data.get("links") or []:
-                document.add_paragraph(_display_link(link))
+                document.add_paragraph(display_link(link))
         elif kind == "summary":
             document.add_heading(_heading_of(kind, props), level=1)
             document.add_paragraph(str(data.get("summary") or ""))
@@ -361,15 +384,23 @@ def to_docx(version_payload: dict, title: str) -> bytes:
             document.add_heading(_heading_of(kind, props), level=1)
             for item in data:
                 period = _period(item)
-                document.add_heading(_item_head(item) + (f" ({period})" if period else ""), level=2)
+                title = _item_title(item) or _item_org(item)
+                org = _item_org(item) if _item_title(item) else ""
+                document.add_heading(title + (f" ({period})" if period else ""), level=2)
+                if org:
+                    document.add_paragraph(org)
                 if item.get("description"):
                     _prose_paragraph(document, str(item["description"]))
                 for achievement in item.get("achievements") or []:
                     document.add_paragraph(str(achievement.get("text") or ""), style="List Bullet")
                 if item.get("skills"):
-                    document.add_paragraph(
-                        "Skills: " + ", ".join(str(skill) for skill in item["skills"])
-                    )
+                    document.add_paragraph(", ".join(str(skill) for skill in item["skills"]))
+                links = [
+                    display_link(link) for link in item.get("links") or [] if isinstance(link, dict)
+                ]
+                links = [text for text in links if text]
+                if links:
+                    document.add_paragraph(" · ".join(links))
         elif kind == "synth_items":
             document.add_heading(_heading_of(kind, props), level=1)
             for entry in data:
@@ -378,23 +409,24 @@ def to_docx(version_payload: dict, title: str) -> bytes:
                     _prose_paragraph(document, str(entry["description"]))
                 for bullet in entry.get("achievements") or []:
                     document.add_paragraph(str(bullet.get("text") or ""), style="List Bullet")
-                labels = [
-                    str(ref.get("label"))
-                    for ref in entry.get("source_refs") or []
-                    if isinstance(ref, dict) and ref.get("label")
-                ]
+                labels = synth_source_labels(entry)
                 if labels:
                     document.add_paragraph("Based on: " + ", ".join(labels))
         elif kind == "skills":
             document.add_heading(_heading_of(kind, props), level=1)
-            document.add_paragraph(
-                ", ".join(str(s.get("label") if isinstance(s, dict) else s) for s in data)
-            )
+            if props.get("display") == "grouped":
+                for category, group in skill_groups(data):
+                    document.add_paragraph(category)
+                    document.add_paragraph(", ".join(_skill_line(skill) for skill in group))
+            else:
+                document.add_paragraph(", ".join(_skill_line(skill) for skill in data))
         elif kind == "languages":
             document.add_heading(_heading_of(kind, props), level=1)
             document.add_paragraph(
                 ", ".join(
-                    _language_line(lang, props, snapshot) if isinstance(lang, dict) else str(lang)
+                    str(lang.get("_text") or _language_line(lang, props, snapshot))
+                    if isinstance(lang, dict)
+                    else str(lang)
                     for lang in data
                 )
             )
@@ -464,32 +496,6 @@ def to_json_export(cv: CvDocument, version: CvVersion) -> bytes:
     return json.dumps(package, indent=2, sort_keys=True).encode()
 
 
-def _render_order(blocks: list[dict], template: Any | None) -> list[dict]:
-    """Blocks in the order the renderer emits their headings.
-
-    A sidebar layout renders the sidebar column before (side=left) or
-    after (side=right) the main flow — the section-order lint must
-    compare against that reading order, not the stored block order.
-    Single layouts (or sidebar layouts with no sidebar-assigned block —
-    the renderer flattens those) keep the stored order."""
-    layout, side = "single", "left"
-    if template is not None:
-        try:
-            from app.schemas.cv_template import TemplateContent
-
-            design = TemplateContent.model_validate(template.content).design
-            layout, side = design.layout, design.sidebar_side
-        except Exception:
-            logger.debug("template content unreadable for render order", exc_info=True)
-    if layout != "sidebar":
-        return blocks
-    sidebar = [block for block in blocks if block_area(block) == "sidebar"]
-    if not sidebar:
-        return blocks
-    main = [block for block in blocks if block_area(block) != "sidebar"]
-    return sidebar + main if side == "left" else main + sidebar
-
-
 def lint(
     version_payload: dict,
     html: str,
@@ -499,6 +505,7 @@ def lint(
     """Deterministic ATS lint (no AI): structure, order, extractability."""
     snapshot = version_payload.get("snapshot") or {}
     blocks = version_payload.get("blocks") or []
+    design = version_payload.get("design") or _template_design(template)
     checks: list[dict] = []
 
     def add(check_id: str, level: str, message: str) -> None:
@@ -514,7 +521,7 @@ def lint(
 
     expected = [
         _heading_of(kind, props).strip().lower()
-        for kind, props, _data in _visible_blocks(_render_order(blocks, template), snapshot)
+        for kind, props, _data in _visible_blocks(blocks, snapshot, design)
         if kind not in ("header", "letter")
     ]
     rendered = [
@@ -725,6 +732,9 @@ class CvExportService:
             if ref_key in trace:
                 continue
             reason: str | None = None
+            source_key, _, ref_item_id = str(ref_key).partition(":")
+            if ref_item_id not in (resolution.snapshot_index.get(source_key) or []):
+                reason = "the pinned item no longer exists on this CV"
             try:
                 row = await synth.get_owned(uuid.UUID(synth_id), cv.user_id)
             except ValueError:
@@ -749,8 +759,34 @@ class CvExportService:
             if reason is not None:
                 add(
                     "synth_pin_inactive",
-                    "warn",
+                    "fail",
                     f"Starred variant for {ref_key} is not used: {reason}.",
+                    ref=ref_key,
+                )
+
+        # One-layer rule (plan 229 S0.1): a pinned variant and a stored
+        # override carrying the SAME field is dual ownership — the pin
+        # renders, so the override is dead text. Flag it honestly.
+        from app.services.cv.cv_override_rules import typed_override_fields
+
+        overrides: dict[str, dict] = (cv.working_content or {}).get("overrides") or {}
+        for ref_key, synth_id in (trace or {}).items():
+            try:
+                row = await synth.get_owned(uuid.UUID(str(synth_id)), cv.user_id)
+            except Exception:
+                continue
+            owned = typed_override_fields(row.payload)
+            patch = overrides.get(ref_key)
+            if not owned or not isinstance(patch, dict):
+                continue
+            shared = owned & set(patch)
+            if shared:
+                add(
+                    "dual_layer",
+                    "warn",
+                    f"{ref_key} carries both a pinned variant and an override for "
+                    f"{', '.join(sorted(shared))} — the pinned text wins; "
+                    "remove the stale override.",
                     ref=ref_key,
                 )
 
@@ -787,8 +823,8 @@ class CvExportService:
                     "source — regenerate or review.",
                     ref=ref_key,
                 )
-        overrides: dict[str, dict] = (cv.working_content or {}).get("overrides") or {}
-        for ref, patch in overrides.items():
+        manual_overrides: dict[str, dict] = (cv.working_content or {}).get("overrides") or {}
+        for ref, patch in manual_overrides.items():
             if isinstance(patch, dict) and patch and ref in trace:
                 add(
                     "synth_conflict",
