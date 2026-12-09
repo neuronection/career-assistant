@@ -314,7 +314,8 @@ def project(blocks: list[dict], snapshot: dict, *, language: str = "en") -> list
     """Project blocks + snapshot to the exact per-block content that prints."""
     validated = validate_blocks(blocks)
     projected: list[ProjectedBlock] = []
-    for index, (kind, props) in enumerate(validated):
+    for index, (kind, validated_props) in enumerate(validated):
+        props: Any = validated_props
         block = blocks[index]
         projected_block = ProjectedBlock(
             kind=kind,
