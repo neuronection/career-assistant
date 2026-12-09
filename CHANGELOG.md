@@ -16,6 +16,8 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Changed
 
+- **An unset profile timezone now stays unset.** New profiles no longer default to `"UTC"`; the profile editor shows "Not set" and prompts for an IANA zone. Schedules and quiet hours compute in UTC until the user chooses, and a stored `"UTC"` is left untouched because an old default cannot be told apart from a deliberate choice.
+
 - **The account-menu language rows show the English name and a complete accessible name.** The family language label contract now renders the faint secondary line and `English — native` name; the visible label stays flag + native.
 
 ### Added

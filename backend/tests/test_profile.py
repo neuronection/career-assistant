@@ -6,6 +6,8 @@ async def test_profile_defaults_after_register(client, auth_headers):
     assert response.status_code == 200
     body = response.json()
     assert body["basics"]["education_level"] == "high_school"
+    # Unset is distinguishable from a deliberate "UTC" choice.
+    assert body["basics"]["timezone"] is None
     assert body["interests"] == []
     assert body["completeness"]["percent"] == 0
 
@@ -46,6 +48,23 @@ async def test_profile_rejects_bad_enum(client, auth_headers):
         headers=auth_headers,
     )
     assert response.status_code == 422
+
+
+async def test_profile_validates_a_provided_timezone(client, auth_headers):
+    bad = await client.put(
+        "/api/v1/profile",
+        json={"basics": {"timezone": "Mars/Olympus"}},
+        headers=auth_headers,
+    )
+    assert bad.status_code == 422
+
+    ok = await client.put(
+        "/api/v1/profile",
+        json={"basics": {"timezone": "Europe/Athens"}},
+        headers=auth_headers,
+    )
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["basics"]["timezone"] == "Europe/Athens"
 
 
 async def test_profile_ai_analyze_mock(client, auth_headers, profile_ready, seeded_catalog):

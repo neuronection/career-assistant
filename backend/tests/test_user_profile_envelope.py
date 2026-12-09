@@ -142,6 +142,51 @@ async def test_blank_full_name_falls_back_to_email_local_part(client):
     assert doc["displayName"]  # the schema's minLength: 1
 
 
+async def test_new_profile_without_zone_serves_null_not_utc(client):
+    """A fresh profile has no chosen zone: the envelope must not invent UTC."""
+    headers = await register_user(client, "no.zone@example.com")
+    doc = await _get_envelope(client, headers)
+    assert doc["timezone"] is None
+
+    rich = await client.get("/api/v1/profile", headers=headers)
+    assert rich.status_code == 200, rich.text
+    assert rich.json()["basics"]["timezone"] is None
+
+
+async def test_stored_utc_is_served_unchanged(client, auth_headers):
+    """An explicitly stored "UTC" is a choice, not an unset default."""
+    await _set_basics(client, auth_headers, full_name="Utc User", timezone="UTC")
+    doc = await _get_envelope(client, auth_headers)
+    assert doc["timezone"] == "UTC"
+
+
+async def test_partial_basics_write_preserves_stored_zone(client, auth_headers):
+    await _set_basics(client, auth_headers, timezone="Europe/Athens")
+
+    # A save from a surface that omits timezone must not wipe the choice.
+    response = await client.put(
+        "/api/v1/profile",
+        json={"basics": {"headline": "Edited elsewhere"}},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["basics"]["timezone"] == "Europe/Athens"
+
+
+async def test_explicit_null_clears_stored_zone(client, auth_headers):
+    await _set_basics(client, auth_headers, timezone="Europe/Athens")
+
+    response = await client.put(
+        "/api/v1/profile",
+        json={"basics": {"timezone": None}},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["basics"]["timezone"] is None
+    doc = await _get_envelope(client, auth_headers)
+    assert doc["timezone"] is None
+
+
 async def test_missing_default_profile_falls_back_without_writing(client, auth_headers, db):
     from uuid import UUID
 

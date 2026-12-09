@@ -208,6 +208,47 @@ describe("BasicsCard", () => {
     expect(screen.getByTestId("stepper-birth-year")).toHaveTextContent("2008");
   });
 
+  it("renders an unset timezone as not set, never as UTC", () => {
+    render(
+      <BasicsCard initial={makeBasics()} onSave={vi.fn().mockResolvedValue(undefined)} />
+    );
+    expect(screen.getByTestId("basics-timezone")).toHaveValue("");
+    expect(screen.getByTestId("basics-timezone-unset")).toHaveTextContent(
+      "Not set"
+    );
+    expect(screen.queryByDisplayValue("UTC")).not.toBeInTheDocument();
+  });
+
+  it("renders a stored UTC zone unchanged", () => {
+    render(
+      <BasicsCard
+        initial={{ ...makeBasics(), timezone: "UTC" }}
+        onSave={vi.fn().mockResolvedValue(undefined)}
+      />
+    );
+    expect(screen.getByTestId("basics-timezone")).toHaveValue("UTC");
+    expect(screen.queryByTestId("basics-timezone-unset")).not.toBeInTheDocument();
+  });
+
+  it("clears the timezone to null instead of writing UTC", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(
+      <BasicsCard
+        initial={{ ...makeBasics(), timezone: "Europe/Athens" }}
+        onSave={onSave}
+      />
+    );
+    fireEvent.change(screen.getByTestId("basics-timezone"), {
+      target: { value: "" },
+    });
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1), {
+      timeout: 1500,
+    });
+    expect(onSave).toHaveBeenCalledWith({
+      basics: expect.objectContaining({ timezone: null }),
+    });
+  });
+
   it("autosaves a debounced structured payload (no JSON strings)", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<BasicsCard initial={makeBasics()} onSave={onSave} />);
