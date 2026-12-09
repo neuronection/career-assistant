@@ -1,6 +1,9 @@
-"""Plan 107: the chat rewrites an attached CV's bullets — read-grounded
+"""The chat rewrites an attached CV's bullets — read-grounded
 read_cv_items → cv_set_bullets card → approve → the CV carries the
-override in the plan-106 canonical shape."""
+achievements override in the canonical `[{"text": ...}]` shape.
+
+Bullets are CV-local: the approval writes `working_content.overrides` and
+never a synth pin (one pin slot per item is for starred variants)."""
 
 import json
 import re
@@ -88,17 +91,18 @@ def test_chat_rewrites_attached_cv_bullets(page) -> None:
 
     fetched = page.request.get(f"{API}/cv/{cv_id}", headers=api_headers())
     assert fetched.ok, fetched.text()
-    # Plan 110: one pin slot per item — the approved rewrite lands as an
-    # achievements-only synth variant starred on the plain
-    # `experience:{item_id}` key (the `:bullets` suffix is retired), never
-    # a working_content override.
-    pins = (fetched.json().get("context") or {}).get("synth_pins") or {}
-    keys = [k for k in pins if k.startswith("experience:")]
-    assert keys, "the approved bullets variant pin landed on the CV"
-    variant_id = pins[keys[0]]
-    variant = page.request.get(f"{API}/cv/synth/{variant_id}", headers=api_headers())
-    assert variant.ok, variant.text()
-    achievements = variant.json()["payload"]["achievements"]
+    body = fetched.json()
+    # Bullets are CV-local (plan 229 S0.3): the approval lands as an
+    # achievements override keyed `experience:{item_id}`, and the item
+    # carries no synth pin.
+    overrides = (body.get("working_content") or {}).get("overrides") or {}
+    keys = [key for key in overrides if key.startswith("experience:")]
+    assert keys, "the approved bullet list landed on the CV as an override"
+    achievements = overrides[keys[0]].get("achievements")
     assert achievements == [{"text": "tailored for this CV"}], (
         "the echoed heading lead is stripped at card creation"
+    )
+    pins = (body.get("context") or {}).get("synth_pins") or {}
+    assert not [key for key in pins if key.startswith("experience:")], (
+        "bullets are CV-local, never a pinned variant"
     )
