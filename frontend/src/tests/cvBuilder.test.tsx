@@ -635,27 +635,11 @@ describe("CvBuilder", () => {
     );
   });
 
-  it("opens the template style editor from the Design tab Customize button", async () => {
-    renderBuilder();
-    await openInspectorTab("design");
-    expect(screen.getByTestId("customize-template")).toBeDisabled();
-    fireEvent.change(await screen.findByTestId("template-picker"), {
-      target: { value: "tpl-1" },
-    });
-    await waitFor(() =>
-      expect(screen.getByTestId("customize-template")).toBeEnabled()
-    );
-    fireEvent.click(screen.getByTestId("customize-template"));
-    expect(await screen.findByTestId("template-title")).toHaveValue(
-      "Classic Serif"
-    );
-  });
-
   it("opens the template style editor from the gallery Customize button", async () => {
     renderBuilder();
     await screen.findByTestId("preview-frame");
     await openInspectorTab("design");
-    fireEvent.click(screen.getByTestId("browse-templates"));
+    fireEvent.click(screen.getByTestId("template-picker"));
     fireEvent.click(await screen.findByTestId("edit-template-tpl-1"));
     expect(await screen.findByTestId("template-title")).toHaveValue(
       "Classic Serif"
@@ -917,18 +901,21 @@ describe("CvBuilder", () => {
     );
   });
 
-  it("applies a template via the picker", async () => {
+  it("opens the gallery from the template picker trigger", async () => {
     renderBuilder();
     await openInspectorTab("design");
     const picker = await screen.findByTestId("template-picker");
-    fireEvent.change(picker, { target: { value: "tpl-1" } });
-    await waitFor(() => expect(patchCv).toHaveBeenCalledWith("cv-1", { template_id: "tpl-1" }));
+    expect(picker).toHaveTextContent("Classic Serif");
+    expect(picker).toHaveTextContent("Bank template");
+    expect(within(picker).getByTestId("cv-card-thumbnail")).toBeInTheDocument();
+    fireEvent.click(picker);
+    expect(await screen.findByTestId("template-card")).toBeInTheDocument();
   });
 
   it("browses templates in the builder and applies with a preview", async () => {
     renderBuilder();
     await openInspectorTab("design");
-    fireEvent.click(await screen.findByTestId("browse-templates"));
+    fireEvent.click(await screen.findByTestId("template-picker"));
     const card = await screen.findByTestId("template-card");
     expect(card).toHaveTextContent("Classic Serif");
     await waitFor(() =>

@@ -10,7 +10,6 @@ import {
   createCv,
   deleteCv,
   duplicateCv,
-  fetchContextSources,
   fetchCvs,
 } from "@/api/cv";
 import { fetchPostings } from "@/api/postings";
@@ -37,7 +36,7 @@ export function CvStudio() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
-    const [createMode, setCreateMode] = useState<"scratch" | "generate" | "import">(
+  const [createMode, setCreateMode] = useState<"scratch" | "generate" | "import">(
     "scratch"
   );
   const [generateOpen, setGenerateOpen] = useState(
@@ -86,14 +85,6 @@ export function CvStudio() {
     setCreateMode("scratch");
     setSuggestions(null);
     setCreating(true);
-    fetchContextSources()
-      .then((out) => {
-        const hasContent = out.sources.some(
-          (source) => source.key !== "basics" && source.items.length > 0
-        );
-        setCreateMode(hasContent ? "generate" : "scratch");
-      })
-      .catch(() => {});
   }
 
   async function askAiChoose() {

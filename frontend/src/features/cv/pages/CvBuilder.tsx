@@ -1286,8 +1286,15 @@ export function CvBuilder() {
     persistWorking({ blocks: next, overrides }, true);
   }
 
-  function addBlock(kind: string, area?: CvArea["id"]) {
-    const props = { ...(BLOCK_TYPES.find((type) => type.value === kind)?.props ?? {}) };
+  function addBlock(
+    kind: string,
+    area?: CvArea["id"],
+    propsOverride?: Record<string, unknown>
+  ) {
+    const props = {
+      ...(BLOCK_TYPES.find((type) => type.value === kind)?.props ?? {}),
+      ...(propsOverride ?? {}),
+    };
     const target = area ?? areas[0].id;
     const block: CvBlock =
       areas.length > 1 ? { kind, props, area: target, column: target } : { kind, props };
@@ -2135,13 +2142,10 @@ export function CvBuilder() {
             onApplyLetterDraft={(paragraphs, draft) =>
               void applyLetterDraft(paragraphs, draft)
             }
-            templates={templates}
             templateId={cv.template_id ?? ""}
-            onTemplate={(templateId) => void applyTemplate(templateId)}
+            cvId={cv.id}
+            cvUpdatedAt={cv.updated_at}
             onBrowseTemplates={() => setGalleryOpen(true)}
-            onCustomizeTemplate={() => {
-              if (cv.template_id) navigate(`/cv/templates/${cv.template_id}`);
-            }}
             design={designState}
             designTemplateMeta={designMeta}
             designDirty={designDirty}
@@ -2164,6 +2168,7 @@ export function CvBuilder() {
             areas={areas}
             skills={allSkills}
             includedSkillIds={includedSkillIds}
+            sources={sources}
             itemOptions={itemOptions}
             synthOptions={synthOptions}
             overrides={overrides}

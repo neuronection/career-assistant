@@ -287,8 +287,10 @@ export function ItemDrawer({
             : t("cvBuilder.drawer.subtitle")
         }
         data-testid="item-drawer"
+        bodyClassName="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6"
         footer={
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2 rounded-[var(--as-radius-sm)] bg-[var(--as-surface-raised)]" data-testid="item-drawer-footer">
+
             {saveState === "error" && !conflict && (
               <Button
                 variant="outline"

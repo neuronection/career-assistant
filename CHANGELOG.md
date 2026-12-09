@@ -6,6 +6,14 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Changed
 
+- **CV Studio recovery and discoverability.** A stale CSRF cookie now
+  recovers once through the desktop exchange or refresh rotation, and an
+  unrecoverable auth failure clears only app auth artifacts (never user data,
+  preferences or the profile id). New CVs always open in scratch mode; the
+  Sections tab suggests missing profile sections and uses compact 32px card
+  actions with a 44px hit area; the Design tab is one visual template control;
+  heading-icon, date-format, item-source and skills-display selects show
+  glyphs/samples; the Add Experience skills list scrolls inside its popover.
 - **CV Studio edits in one place.** Each section card now lists the items it
   prints with drag/keyboard ordering, "Remove from this CV", and one Edit
   action that opens a single item drawer (title, org, dates, description,

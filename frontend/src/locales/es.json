@@ -1167,7 +1167,6 @@
       "allVariants": "Todas las variantes",
       "cefr": "MCER",
       "certificate": "certificado",
-      "configureAria": "Configurar sección",
       "contactLinks": "Enlaces de contacto",
       "container": "Contenedor",
       "content": "Contenido",
@@ -1465,13 +1464,10 @@
     },
     "applyDesign": "Aplicar cambios",
     "designSaved": "Guardado",
-    "notAtsSafe": "no compatible con ATS",
     "pageSize": "Tamaño de página",
     "maxPages": "Número máximo de páginas",
     "language": "Idioma",
-    "templateBank": "Al aplicar los cambios, se creará una copia propia",
     "templateLoading": "Cargando plantilla…",
-    "templateOwned": "Su plantilla personalizada",
     "printedReview": "Revise una copia impresa",
     "printedReviewUpload": "Suba fotos de las páginas impresas",
     "printedReviewRun": "Revisar páginas",
@@ -1544,9 +1540,6 @@
     },
     "templateLabel": "Plantilla",
     "bankDefault": "Predeterminado del banco",
-    "openInStyleEditor": "Abrir esta plantilla en el editor de estilos",
-    "pickTemplateFirst": "Seleccione primero una plantilla",
-    "customize": "Personalizar",
     "photo": {
       "defaultTitle": "{{name}} (predeterminada del perfil)",
       "drop": "Arrastre una foto o haga clic para subirla",
@@ -1610,7 +1603,12 @@
       "itemsAria": "Elementos de {{name}}",
       "editItem": "Editar {{name}} para este CV",
       "removeItem": "Quitar {{name}} de este CV",
-      "removed": "Se quitó {{name}} de este CV"
+      "removed": "Se quitó {{name}} de este CV",
+      "suggested": "Sugerido para ti",
+      "suggestAdd": "Añadir {{name}}",
+      "suggestCount_one": "{{count}} elemento",
+      "suggestCount_other": "{{count}} elementos",
+      "suggestCount_many": "{{count}} elementos"
     },
     "list": {
       "orderAria": "Reordenar {{name}} — usa las flechas, Inicio o Fin",
@@ -1677,7 +1675,11 @@
       },
       "newSavedVersion": "Nueva versión guardada…",
       "monthPlaceholder": "AAAA-MM"
-    }
+    },
+    "templateYourCopy": "Tu copia",
+    "templateBankShort": "Plantilla del banco",
+    "atsSafe": "Compatible con ATS",
+    "atsUnsafe": "No compatible con ATS"
   },
   "cvStudio": {
     "cardMeta_one": "{{status}} · {{language}} · máx. {{count}} página · {{version}}",
@@ -2000,7 +2002,6 @@
     "searchPlaceholder": "Buscar…",
     "undo": "Deshacer",
     "none": "Ninguno",
-    "browse": "Explorar…",
     "clear": "Borrar",
     "edit": "Editar",
     "dismiss": "Descartar",

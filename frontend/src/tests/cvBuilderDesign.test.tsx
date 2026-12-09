@@ -53,11 +53,16 @@ describe("CvBuilder — plan 85 consolidated Design tab", () => {
     await openInspectorTab("design");
     const body = await screen.findByTestId("inspector-body-design");
     expect(within(body).getByTestId("design-token-editor")).toBeInTheDocument();
-    expect(within(body).getByTestId("template-meta")).toHaveTextContent(
-      "Classic Serif"
-    );
-    expect(within(body).getByTestId("template-picker")).toBeInTheDocument();
-    expect(within(body).getByTestId("browse-templates")).toBeInTheDocument();
+    const picker = within(body).getByTestId("template-picker");
+    expect(picker).toHaveAttribute("aria-haspopup", "dialog");
+    expect(picker).toHaveTextContent("Classic Serif");
+    expect(picker).toHaveTextContent("Bank template");
+    expect(within(picker).getByTestId("cv-card-thumbnail")).toBeInTheDocument();
+    expect(
+      within(picker).getByTestId("cv-card-thumbnail").className
+    ).toContain("w-10");
+    expect(within(body).queryByTestId("template-meta")).toBeNull();
+    expect(within(body).queryByTestId("customize-template")).toBeNull();
     expect(within(body).getByTestId("photo-picker-card")).toBeInTheDocument();
     expect(within(body).getByTestId("apply-design")).toBeDisabled();
     // The action footer is pinned outside the scrollable body.
@@ -73,6 +78,14 @@ describe("CvBuilder — plan 85 consolidated Design tab", () => {
       "aria-selected",
       "true"
     );
+  });
+
+  it("opens the gallery from the compact template control", async () => {
+    renderBuilder();
+    await screen.findByTestId("preview-frame");
+    await openInspectorTab("design");
+    fireEvent.click(await screen.findByTestId("template-picker"));
+    expect(await screen.findByTestId("template-card")).toBeInTheDocument();
   });
 
   it("applies a design change through the ops endpoint and re-syncs", async () => {

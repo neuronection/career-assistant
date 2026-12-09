@@ -79,4 +79,17 @@ describe("SkillsManager — plan 230 U3", () => {
       screen.getByRole("checkbox", { name: "Include Figma on this CV" }),
     ).toBeInTheDocument();
   });
+
+  it("keeps the skill label readable in the narrow rail", () => {
+    renderManager();
+    const label = screen.getByTestId("skills-label-python");
+    expect(label).toHaveAttribute("title", "Python");
+    expect(label.className).toContain("line-clamp-2");
+    expect(screen.getByTestId("skills-editor").className).toContain(
+      "overflow-hidden"
+    );
+    expect(screen.getByTestId("skills-row-python").className).toContain(
+      "ca-list-row"
+    );
+  });
 });

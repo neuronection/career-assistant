@@ -1012,7 +1012,6 @@
     "searchPlaceholder": "Search…",
     "undo": "Undo",
     "none": "None",
-    "browse": "Browse…",
     "time": {
       "justNow": "just now",
       "inAMoment": "in a moment",
@@ -3583,13 +3582,10 @@
     },
     "applyDesign": "Apply changes",
     "designSaved": "Saved",
-    "notAtsSafe": "not ATS-safe",
     "pageSize": "Page size",
     "maxPages": "Max pages",
     "language": "Language",
-    "templateBank": "Applying changes creates your own copy",
     "templateLoading": "Loading template…",
-    "templateOwned": "Your customized template",
     "printedReview": "Check a printed copy",
     "printedReviewUpload": "Upload printed page photos",
     "printedReviewRun": "Review pages",
@@ -3601,7 +3597,6 @@
       "allVariants": "All variants",
       "cefr": "CEFR",
       "certificate": "certificate",
-      "configureAria": "Configure section",
       "contactLinks": "Contact links",
       "container": "Container",
       "content": "Content",
@@ -3774,9 +3769,6 @@
     },
     "templateLabel": "Template",
     "bankDefault": "Bank default",
-    "openInStyleEditor": "Open this template in the style editor",
-    "pickTemplateFirst": "Pick a template first",
-    "customize": "Customize",
     "photo": {
       "defaultTitle": "{{name}} (profile default)",
       "drop": "Drop a photo or click to upload",
@@ -3820,7 +3812,11 @@
       "itemsAria": "Items in {{name}}",
       "editItem": "Edit {{name}} for this CV",
       "removeItem": "Remove {{name}} from this CV",
-      "removed": "Removed {{name}} from this CV"
+      "removed": "Removed {{name}} from this CV",
+      "suggested": "Suggested for you",
+      "suggestAdd": "Add {{name}}",
+      "suggestCount_one": "{{count}} item",
+      "suggestCount_other": "{{count}} items"
     },
     "list": {
       "orderAria": "Reorder {{name}} — use the arrow keys, Home or End",
@@ -3960,7 +3956,11 @@
     },
     "checkBullets": "Check bullets",
     "checkingBullets": "Checking…",
-    "competencyTags": "Competencies:"
+    "competencyTags": "Competencies:",
+    "templateYourCopy": "Your copy",
+    "templateBankShort": "Bank template",
+    "atsSafe": "ATS-safe",
+    "atsUnsafe": "Not ATS-safe"
   },
   "templateEditor": {
     "notFound": "Template not found",

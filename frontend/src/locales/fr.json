@@ -1829,7 +1829,6 @@
       "allVariants": "Toutes les variantes",
       "cefr": "CECR",
       "certificate": "certificat",
-      "configureAria": "Configurer la section",
       "contactLinks": "Liens de contact",
       "container": "Conteneur",
       "content": "Contenu",
@@ -2117,7 +2116,6 @@
     },
     "applyDesign": "Appliquer les modifications",
     "designSaved": "Enregistré",
-    "notAtsSafe": "non compatible avec les ATS",
     "restore": "Restaurer",
     "previewVersion": "Aperçu de la v{{version}}",
     "previewVersionTitle": "Aperçu de la version {{version}}",
@@ -2131,9 +2129,7 @@
     "pageSize": "Format de page",
     "maxPages": "Nombre maximal de pages",
     "language": "Langue",
-    "templateBank": "Les modifications créent votre propre copie",
     "templateLoading": "Chargement du modèle…",
-    "templateOwned": "Votre modèle personnalisé",
     "printedReview": "Vérifier une copie imprimée",
     "printedReviewUpload": "Importer des photos des pages imprimées",
     "printedReviewRun": "Vérifier les pages",
@@ -2206,9 +2202,6 @@
     },
     "templateLabel": "Modèle",
     "bankDefault": "Valeur par défaut de la banque",
-    "openInStyleEditor": "Ouvrir ce modèle dans l’éditeur de style",
-    "pickTemplateFirst": "Choisissez d’abord un modèle",
-    "customize": "Personnaliser",
     "photo": {
       "defaultTitle": "{{name}} (photo par défaut du profil)",
       "drop": "Déposez une photo ou cliquez pour l’importer",
@@ -2272,7 +2265,12 @@
       "itemsAria": "Éléments de {{name}}",
       "editItem": "Modifier {{name}} pour ce CV",
       "removeItem": "Retirer {{name}} de ce CV",
-      "removed": "{{name}} retiré de ce CV"
+      "removed": "{{name}} retiré de ce CV",
+      "suggested": "Suggéré pour vous",
+      "suggestAdd": "Ajouter {{name}}",
+      "suggestCount_one": "{{count}} élément",
+      "suggestCount_other": "{{count}} éléments",
+      "suggestCount_many": "{{count}} éléments"
     },
     "list": {
       "orderAria": "Réordonner {{name}} — utilisez les flèches, Début ou Fin",
@@ -2339,7 +2337,11 @@
       },
       "newSavedVersion": "Nouvelle version enregistrée…",
       "monthPlaceholder": "AAAA-MM"
-    }
+    },
+    "templateYourCopy": "Votre copie",
+    "templateBankShort": "Modèle de la banque",
+    "atsSafe": "Compatible ATS",
+    "atsUnsafe": "Non compatible ATS"
   },
   "cvStudio": {
     "cardMeta_one": "{{status}} · {{language}} · {{count}} page max. · {{version}}",
@@ -2609,7 +2611,6 @@
     "searchPlaceholder": "Rechercher…",
     "undo": "Annuler",
     "none": "Aucun",
-    "browse": "Parcourir…",
     "clear": "Effacer",
     "edit": "Modifier",
     "dismiss": "Ignorer",

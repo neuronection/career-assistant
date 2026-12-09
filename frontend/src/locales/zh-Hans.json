@@ -1150,7 +1150,6 @@
     "searchPlaceholder": "搜索……",
     "undo": "撤销",
     "none": "无",
-    "browse": "浏览……",
     "clear": "清除",
     "edit": "编辑",
     "dismiss": "关闭",
@@ -1163,7 +1162,6 @@
       "allVariants": "所有变体",
       "cefr": "CEFR",
       "certificate": "证书",
-      "configureAria": "配置此部分",
       "contactLinks": "联系方式链接",
       "container": "容器",
       "content": "内容",
@@ -1428,7 +1426,6 @@
     },
     "applyDesign": "应用更改",
     "designSaved": "已保存",
-    "notAtsSafe": "不符合 ATS 标准",
     "pageSize": "页面大小",
     "maxPages": "最多页数",
     "aiImproveSummary": "AI：优化摘要",
@@ -1456,9 +1453,7 @@
     },
     "restore": "恢复",
     "language": "语言",
-    "templateBank": "应用更改后会创建一份专属副本",
     "templateLoading": "正在加载模板……",
-    "templateOwned": "您自定义的模板",
     "printedReview": "检查打印件",
     "printedReviewUpload": "上传打印页面的照片",
     "printedReviewRun": "检查页面",
@@ -1499,7 +1494,6 @@
       "length": "长度",
       "noSavedPostings": "在“探索”中保存一条职位信息，即可据此定制这份简历。"
     },
-    "customize": "自定义",
     "photo": {
       "defaultTitle": "{{name}}（个人资料默认照片）",
       "drop": "拖放照片或点击上传",
@@ -1589,15 +1583,16 @@
     "competencyTags": "能力：",
     "templateLabel": "模板",
     "bankDefault": "资料库默认值",
-    "openInStyleEditor": "在样式编辑器中打开此模板",
-    "pickTemplateFirst": "请先选择模板",
     "sections": {
       "hidden": "已隐藏",
       "changed": "(已更改)",
       "itemsAria": "{{name}} 中的项目",
       "editItem": "为此简历编辑 {{name}}",
       "removeItem": "从此简历移除 {{name}}",
-      "removed": "已从此简历移除 {{name}}"
+      "removed": "已从此简历移除 {{name}}",
+      "suggested": "为您推荐",
+      "suggestAdd": "添加 {{name}}",
+      "suggestCount_other": "{{count}} 项"
     },
     "list": {
       "orderAria": "重新排序 {{name}} — 使用方向键、Home 或 End",
@@ -1664,7 +1659,11 @@
       },
       "newSavedVersion": "新建已保存版本…",
       "monthPlaceholder": "YYYY-MM"
-    }
+    },
+    "templateYourCopy": "您的副本",
+    "templateBankShort": "模板库模板",
+    "atsSafe": "ATS 友好",
+    "atsUnsafe": "ATS 不友好"
   },
   "cvStudio": {
     "cardMeta_other": "{{status}} · {{language}} · 最多 {{count}} 页 · {{version}}",

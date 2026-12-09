@@ -497,13 +497,13 @@ describe("GenerateCvFlow", () => {
 });
 
 describe("CvStudio generate entries", () => {
-  it("defaults the new-CV modal to generate mode when the profile has content", async () => {
+  it("defaults the new-CV modal to scratch even when the profile has content", async () => {
     renderStudio();
     fireEvent.click(await screen.findByTestId("new-cv"));
-    expect(await screen.findByTestId("cv-generate-form")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Start from scratch" }));
-    expect(screen.getByTestId("new-cv-title")).toBeInTheDocument();
+    expect(await screen.findByTestId("new-cv-title")).toBeInTheDocument();
     expect(screen.queryByTestId("cv-generate-form")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Generate with AI" }));
+    expect(await screen.findByTestId("cv-generate-form")).toBeInTheDocument();
   });
 
   it("badges AI-generated CVs in the studio list", async () => {

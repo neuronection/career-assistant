@@ -234,4 +234,11 @@ describe("ItemDrawer — plan 230 U2", () => {
     fireEvent.click(screen.getByTestId("item-drawer-new-version"));
     expect(onNewSavedVersion).toHaveBeenCalled();
   });
+
+  it("keeps the footer opaque and its last action reachable", async () => {
+    baseProps();
+    const footer = await screen.findByTestId("item-drawer-footer");
+    expect(footer.className).toContain("bg-[var(--as-surface-raised)]");
+    expect(screen.getByTestId("item-drawer-save")).toBeInTheDocument();
+  });
 });

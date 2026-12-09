@@ -1012,7 +1012,6 @@
     "searchPlaceholder": "Αναζήτηση…",
     "undo": "Ακύρωση",
     "none": "Δεν υπάρχει",
-    "browse": "Προβολή…",
     "time": {
       "justNow": "μόλις τώρα",
       "inAMoment": "σε λίγο",
@@ -3582,13 +3581,10 @@
     },
     "applyDesign": "Εφαρμόστε αλλαγές",
     "designSaved": "Αποθηκεύτηκε",
-    "notAtsSafe": "Δεν είναι ασφαλές για ATS",
     "pageSize": "Μέγεθος σελίδας",
     "maxPages": "Μέγιστο αριθμός σελίδων",
     "language": "Γλώσσα",
-    "templateBank": "Εφαρμόζοντας αλλαγές, δημιουργείτε τη δική σας αντίγραφο",
     "templateLoading": "Φόρτωση πρότυπου…",
-    "templateOwned": "Το προσαρμοσμένο σας πρότυπο",
     "printedReview": "Ελέγξτε εκτυπωμένη αντίγραφο",
     "printedReviewUpload": "Ανεβάστε φωτογραφίες σελίδων",
     "printedReviewRun": "Ελέγξτε σελίδες",
@@ -3600,7 +3596,6 @@
       "allVariants": "Όλα τα παραλλαγές",
       "cefr": "CEFR",
       "certificate": "πιστοποιητικό",
-      "configureAria": "Διαμόρφωση τμήματος",
       "contactLinks": "Στοιχεία επικοινωνίας",
       "container": "Περιέκρουση",
       "content": "Περιεχόμενο",
@@ -3773,9 +3768,6 @@
     },
     "templateLabel": "Πρότυπο",
     "bankDefault": "Πρότυπο τράπεζας",
-    "openInStyleEditor": "Άνοιγμα αυτού του προτύπου στο επεξεργαστή στυλ",
-    "pickTemplateFirst": "Επιλέξτε πρώτα ένα πρότυπο",
-    "customize": "Προσαρμόστε",
     "photo": {
       "defaultTitle": "{{name}} (προεπιλεγμένο προφίλ)",
       "drop": "Συμπληρώστε μια φωτογραφία ή κάντε κλικ για να ανεβάσετε",
@@ -3892,7 +3884,11 @@
       "itemsAria": "Στοιχεία στο {{name}}",
       "editItem": "Επεξεργασία {{name}} για αυτό το βιογραφικό",
       "removeItem": "Αφαίρεση {{name}} από αυτό το βιογραφικό",
-      "removed": "Το {{name}} αφαιρέθηκε από αυτό το βιογραφικό"
+      "removed": "Το {{name}} αφαιρέθηκε από αυτό το βιογραφικό",
+      "suggested": "Προτεινόμενα για εσάς",
+      "suggestAdd": "Προσθήκη {{name}}",
+      "suggestCount_one": "{{count}} στοιχείο",
+      "suggestCount_other": "{{count}} στοιχεία"
     },
     "list": {
       "orderAria": "Αναδιάταξη {{name}} — χρησιμοποιήστε τα βέλη, Home ή End",
@@ -3959,7 +3955,11 @@
       },
       "newSavedVersion": "Νέα αποθηκευμένη έκδοση…",
       "monthPlaceholder": "ΕΕΕΕ-ΜΜ"
-    }
+    },
+    "templateYourCopy": "Το αντίγραφό σας",
+    "templateBankShort": "Πρότυπο τράπεζας",
+    "atsSafe": "ATS-safe",
+    "atsUnsafe": "Μη ATS-safe"
   },
   "templateEditor": {
     "notFound": "Πρότυπο δεν βρέθηκε",

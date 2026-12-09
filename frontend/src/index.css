@@ -6,6 +6,26 @@ body {
   @apply text-slate-900 antialiased;
 }
 
+/* Plan 230 post-U6: the library combobox listbox gets its own bounded
+   scroll area inside the popover (Add Experience skills). The Radix
+   available-height var keeps it inside short viewports; contain stops the
+   page scrolling when the list reaches its edge. */
+[data-as="combobox-panel"] [role="listbox"] {
+  max-height: min(15rem, var(--radix-popover-content-available-height, 15rem));
+  overscroll-behavior: contain;
+}
+
+/* Plan 230 post-U6: the Skills manager lives in the narrow inspector rail.
+   Rows wrap their order controls below the two-line label instead of
+   truncating it to a few characters; drag, ↑/↓, Home/End still order. */
+.ca-skills-manager {
+  container-type: inline-size;
+}
+
+.ca-skills-manager .ca-list-row {
+  flex-wrap: wrap;
+}
+
 /* CV-intake review pills: extraction-confidence tone. */
 .cv-intake-pill {
   @apply shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide;

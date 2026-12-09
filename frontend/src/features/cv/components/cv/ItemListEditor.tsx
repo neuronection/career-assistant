@@ -125,7 +125,10 @@ export function ItemListEditor({
   };
 
   return (
-    <div className="rounded-lg border border-[var(--as-border)]" data-testid={`${testIdPrefix}-editor`}>
+    <div
+      className="min-w-0 overflow-hidden rounded-lg border border-[var(--as-border)]"
+      data-testid={`${testIdPrefix}-editor`}
+    >
       <ul
         className="space-y-0.5 p-1"
         aria-label={ariaLabel}
@@ -169,7 +172,7 @@ export function ItemListEditor({
                   dragIdRef.current = null;
                   setDragOverId(null);
                 }}
-                className={`flex min-h-11 items-center gap-1 rounded-md px-1 py-0.5 text-xs transition-colors ${
+                className={`ca-list-row flex min-h-11 min-w-0 items-center gap-1 rounded-md px-1 py-0.5 text-xs transition-colors ${
                   dragOverId === row.id ? "cv-drop-slot" : ""
                 } ${dragId === row.id ? "opacity-40" : ""}`}
                 data-testid={`${testIdPrefix}-row-${row.id}`}
@@ -217,9 +220,15 @@ export function ItemListEditor({
                     className="h-4 w-4 shrink-0 accent-[var(--as-accent)]"
                   />
                 ) : null}
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1 truncate">
-                    <span className="truncate">{row.label}</span>
+                <span className="min-w-[7rem] flex-1">
+                  <span className="flex items-start gap-1">
+                    <span
+                      className="line-clamp-2 min-w-0 break-words"
+                      title={row.label}
+                      data-testid={`${testIdPrefix}-label-${row.id}`}
+                    >
+                      {row.label}
+                    </span>
                     {row.stale && (
                       <span
                         className="shrink-0 text-[10px] text-amber-700"

@@ -43,7 +43,7 @@ export function SkillsManager({
   const atCeiling = maxItems >= SKILLS_MAX_ITEMS && skills.length > SKILLS_MAX_ITEMS;
 
   return (
-    <div className="space-y-2" data-testid="skills-manager">
+    <div className="ca-skills-manager min-w-0 space-y-2" data-testid="skills-manager">
       {selectedSubset.length > 0 && (
         <div
           className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--as-border)] bg-[color-mix(in_srgb,var(--as-accent)_8%,transparent)] p-2 text-xs"

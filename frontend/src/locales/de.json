@@ -1012,7 +1012,6 @@
     "searchPlaceholder": "Suchen…",
     "undo": "Rückgängig",
     "none": "Keine",
-    "browse": "Durchsuchen…",
     "time": {
       "justNow": "gerade eben",
       "inAMoment": "in einem Moment",
@@ -3582,13 +3581,10 @@
     },
     "applyDesign": "Änderungen übernehmen",
     "designSaved": "Gespeichert",
-    "notAtsSafe": "nicht ATS-kompatibel",
     "pageSize": "Seitenformat",
     "maxPages": "Max. Seiten",
     "language": "Sprache",
-    "templateBank": "Durch das Anwenden von Änderungen erstellen Sie eine eigene Kopie",
     "templateLoading": "Vorlage wird geladen…",
-    "templateOwned": "Ihre angepasste Vorlage",
     "printedReview": "Überprüfen Sie eine ausgedruckte Kopie",
     "printedReviewUpload": "Hochladen Sie Fotos von ausgedruckten Seiten",
     "printedReviewRun": "Seiten überprüfen",
@@ -3600,7 +3596,6 @@
       "allVariants": "Alle Varianten",
       "cefr": "CEFR",
       "certificate": "Zertifikat",
-      "configureAria": "Abschnitt konfigurieren",
       "contactLinks": "Kontaktlinks",
       "container": "Container",
       "content": "Inhalt",
@@ -3773,9 +3768,6 @@
     },
     "templateLabel": "Vorlage",
     "bankDefault": "Bank-Standard",
-    "openInStyleEditor": "Dieses Template im Style-Editor öffnen",
-    "pickTemplateFirst": "Zuerst ein Template auswählen",
-    "customize": "Anpassen",
     "photo": {
       "defaultTitle": "{{name}} (Standardprofil)",
       "drop": "Foto hochladen oder auswählen",
@@ -3892,7 +3884,11 @@
       "itemsAria": "Elemente in {{name}}",
       "editItem": "{{name}} für diesen Lebenslauf bearbeiten",
       "removeItem": "{{name}} aus diesem Lebenslauf entfernen",
-      "removed": "{{name}} aus diesem Lebenslauf entfernt"
+      "removed": "{{name}} aus diesem Lebenslauf entfernt",
+      "suggested": "Für Sie vorgeschlagen",
+      "suggestAdd": "{{name}} hinzufügen",
+      "suggestCount_one": "{{count}} Eintrag",
+      "suggestCount_other": "{{count}} Einträge"
     },
     "list": {
       "orderAria": "{{name}} neu anordnen — Pfeiltasten, Home oder End verwenden",
@@ -3959,7 +3955,11 @@
       },
       "newSavedVersion": "Neue gespeicherte Version…",
       "monthPlaceholder": "JJJJ-MM"
-    }
+    },
+    "templateYourCopy": "Ihre Kopie",
+    "templateBankShort": "Bankvorlage",
+    "atsSafe": "ATS-sicher",
+    "atsUnsafe": "Nicht ATS-sicher"
   },
   "templateEditor": {
     "notFound": "Vorlage nicht gefunden",

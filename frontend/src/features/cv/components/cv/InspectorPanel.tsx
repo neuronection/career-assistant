@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
   Layers,
   LayoutList,
   Palette,
 } from "lucide-react";
 import { Button, PanelModal, SegmentedTabs } from "@/components/ui";
 import { PhotoPicker } from "@/features/cv/components/cv/PhotoPicker";
+import { CvThumbnail } from "@/features/cv/components/cv/CvThumbnail";
 import { SectionsPanel } from "@/features/cv/components/cv/SectionsPanel";
 import { DesignTokenEditor } from "@/features/cv/components/cv/DesignTokenEditor";
 import { SelectField, StepperRow } from "@/features/cv/components/cv/formPrimitives";
@@ -24,11 +26,12 @@ import type { CvArea, CvAreaId } from "@/features/cv/components/cv/areas";
 import type {
   CoverLetterSuggestionOut,
   CvBlock,
+  CvContextSourceOut,
   CvOverridePatch,
   CvProposal,
   CvSuggestionOut,
 } from "@/types/cv";
-import type { CvDesignTokens, CvTemplateSummary } from "@/types/cvTemplate";
+import type { CvDesignTokens } from "@/types/cvTemplate";
 import type { CvAssistantCritique } from "@/types/cvAssistant";
 import { CritiqueCard } from "@/features/cv/components/cv/CritiqueCard";
 import { apiDetail } from "@/api/client";
@@ -57,11 +60,11 @@ interface InspectorPanelProps {
     draft: CoverLetterSuggestionOut["draft"]
   ) => void;
 
-  templates: CvTemplateSummary[];
   templateId: string;
-  onTemplate: (templateId: string) => void;
+  /** Current CV id + updated stamp for the compact template thumbnail. */
+  cvId?: string;
+  cvUpdatedAt?: string;
   onBrowseTemplates: () => void;
-  onCustomizeTemplate: () => void;
 
   design: CvDesignTokens | null;
   designTemplateMeta: { id: string; title: string; owned: boolean; ats_safe: boolean } | null;
@@ -86,13 +89,18 @@ interface InspectorPanelProps {
   areas?: CvArea[];
   skills?: { id: string; label: string; detail?: string }[];
   includedSkillIds?: Set<string>;
+  sources?: CvContextSourceOut[];
   itemOptions?: Record<string, { id: string; label: string; detail?: string; stale?: boolean }[]>;
   synthOptions?: { id: string; label: string; stale?: boolean }[];
   overrides?: Record<string, CvOverridePatch>;
   onUpdateOverride?: (ref: string, field: string, value: string) => void;
   summaryFallback?: string;
   onDuplicateBlock: (index: number) => void;
-  onAddBlock: (kind: string, area?: CvAreaId) => void;
+  onAddBlock: (
+    kind: string,
+    area?: CvAreaId,
+    propsOverride?: Record<string, unknown>
+  ) => void;
   onMoveBlock: (index: number, delta: number) => void;
   onAssignArea?: (index: number, area: CvAreaId) => void;
   onRemoveBlock: (index: number) => void;
@@ -173,11 +181,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
 }
 
 function DesignTab({
-  templates,
   templateId,
-  onTemplate,
+  cvId,
+  cvUpdatedAt,
   onBrowseTemplates,
-  onCustomizeTemplate,
   design,
   designTemplateMeta,
   designDirty,
@@ -235,63 +242,44 @@ function DesignTab({
   };
   const sectionLabel =
     "text-xs font-semibold text-[var(--as-muted-fg)]";
+  const stamp = cvUpdatedAt ? Date.parse(cvUpdatedAt) || 0 : 0;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div
         className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-0.5"
         data-testid="design-scroll"
       >
-        <section className="space-y-1.5">
-          <h3 className={sectionLabel}>{t("cvBuilder.templateLabel")}</h3>
-          {designTemplateMeta && (
-            <div
-              className="rounded-lg border border-[var(--as-border)] bg-[var(--as-surface-raised)] p-2 text-xs"
-              data-testid="template-meta"
-            >
-              <p className="font-medium text-[var(--as-fg)]">{designTemplateMeta.title}</p>
-              <p className="mt-0.5 text-[var(--as-muted-fg)]">
-                {designTemplateMeta.owned
-                  ? t("cvBuilder.templateOwned", { defaultValue: "Your customized template" })
-                  : t("cvBuilder.templateBank", { defaultValue: "Applying changes creates your own copy" })}
-                {designTemplateMeta.ats_safe ? "" : ` · ${t("cvBuilder.notAtsSafe", { defaultValue: "not ATS-safe" })}`}
-              </p>
-            </div>
-          )}
-          <select
+        <section>
+          <button
+            type="button"
+            onClick={onBrowseTemplates}
+            aria-haspopup="dialog"
             aria-label={t("cvBuilder.templateLabel")}
-            className="w-full rounded border border-[var(--as-border)] bg-[var(--as-surface)] p-1.5 text-sm"
-            value={templateId}
-            onChange={(event) => onTemplate(event.target.value)}
             data-testid="template-picker"
+            className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-[var(--as-border)] bg-[var(--as-surface)] p-2 text-left transition-colors hover:border-[var(--as-accent)]"
           >
-            <option value="">{t("cvBuilder.bankDefault")}</option>
-            {templates.map((template) => (
-              <option key={template.id} value={template.id}>
-                {template.title}
-                {template.ats_safe ? "" : ` (${t("cvBuilder.notAtsSafe")})`}
-              </option>
-            ))}
-          </select>
-          <div className="flex gap-1.5">
-            <Button variant="outline" size="sm" className="flex-1" onClick={onBrowseTemplates} data-testid="browse-templates">
-              {t("common.browse")}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="flex-1"
-              onClick={onCustomizeTemplate}
-              disabled={!templateId}
-              title={
-                templateId
-                  ? t("cvBuilder.openInStyleEditor")
-                  : t("cvBuilder.pickTemplateFirst")
-              }
-              data-testid="customize-template"
-            >
-              {t("cvBuilder.customize")}
-            </Button>
-          </div>
+            {cvId && <CvThumbnail cvId={cvId} stamp={stamp} className="w-10" />}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium text-[var(--as-fg)]">
+                {designTemplateMeta?.title || templateId || t("cvBuilder.bankDefault")}
+              </span>
+              {designTemplateMeta && (
+                <span className="mt-0.5 block truncate text-[11px] text-[var(--as-muted-fg)]">
+                  {designTemplateMeta.owned
+                    ? t("cvBuilder.templateYourCopy")
+                    : t("cvBuilder.templateBankShort")}
+                  {" · "}
+                  {designTemplateMeta.ats_safe
+                    ? t("cvBuilder.atsSafe")
+                    : t("cvBuilder.atsUnsafe")}
+                </span>
+              )}
+            </span>
+            <ChevronDown
+              className="h-4 w-4 shrink-0 text-[var(--as-muted-fg)]"
+              aria-hidden
+            />
+          </button>
         </section>
 
         {mode !== "cover_letter" && (
