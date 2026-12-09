@@ -245,7 +245,7 @@ model ⇄ baseline drift check.
 | `cv_synth_items` | `cv_synth_model.py` | The variant library (typed source refs + content hashes) |
 | `cv_parse_drafts`, `cv_intake_applied` | `cv_intake_model.py` | Intake drafts and the applied ledger |
 
-JSONB shapes (plan 229 contract):
+JSONB shapes:
 
 - `cv_documents.working_content`: `{"blocks": [...], "overrides": {}}` plus
   optional provenance keys (`generated_by`, `run_id`). `overrides` is keyed
