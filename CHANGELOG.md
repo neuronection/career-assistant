@@ -4,6 +4,8 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
+## [v0.22.0-rc.6] - 2026-12-09
+
 ### Fixed
 
 - **Desktop popups no longer collapse on Linux.** The shared PanelModal body used a zero flex basis inside the content-sized dialog; WebKit (the pywebview shell) collapsed it to 0px, so every popup showed only its header and footer — the CV Studio item drawer included. assistant-ui 0.96.1 uses an auto basis, so tall dialogs cap at 90vh and scroll while short ones shrink-wrap; Chromium layout is unchanged.
