@@ -35,6 +35,13 @@ body {
   overflow-wrap: break-word;
 }
 
+/* Plan 230 convergence: all trailing row actions (edit, order, remove) wrap
+   as one right-aligned cluster, so the remove X never sits alone. */
+.ca-row-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 /* CV-intake review pills: extraction-confidence tone. */
 .cv-intake-pill {
   @apply shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide;

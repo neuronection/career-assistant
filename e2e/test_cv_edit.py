@@ -97,6 +97,53 @@ def _open_builder(page: Page, cv_id: str) -> None:
     expect(page.get_by_test_id("preview-frame")).to_be_visible(timeout=30_000)
 
 
+def _seed_large_profile(page: Page, *, items: int = 50, skills: int = 50) -> list[dict]:
+    """50 experience entries (each with one participation) + 50 self-reported
+    skills = 100 skills on the CV. The bulk self-report endpoint caps a call at
+    60 rows, so the two sources together reach the 100-skill target."""
+    for index in range(items):
+        response = page.request.post(
+            f"{API}/me/experience",
+            data=json.dumps(
+                {
+                    "title": f"Scale role {index}",
+                    "kind": "job",
+                    "org_name": "Scale Corp",
+                    "start": "2020-01-01",
+                    "end": "2021-01-01",
+                    "description": "Scale evidence.",
+                    "skills": [
+                        {
+                            "skill_key": f"e2e-scale-{index}",
+                            "role_in_item": "primary",
+                        }
+                    ],
+                    "status": "active",
+                }
+            ),
+            headers=_json_headers(),
+        )
+        assert response.ok, response.text()
+    applied = page.request.post(
+        f"{API}/me/experience/derivation/apply",
+        data=json.dumps({}),
+        headers=_json_headers(),
+    )
+    assert applied.ok, applied.text()
+    self_report = [
+        {"skill_key": f"e2e-self-{index}", "level": 5} for index in range(skills)
+    ]
+    response = page.request.put(
+        f"{API}/me/skills",
+        data=json.dumps({"skills": self_report}),
+        headers=_json_headers(),
+    )
+    assert response.ok, response.text()
+    listed = page.request.get(f"{API}/me/skills", headers=api_headers())
+    assert listed.ok, listed.text()
+    return listed.json()
+
+
 def _preview_html(
     page: Page, *, contains: str = "", absent: str = "", timeout_s: float = 30.0
 ) -> str:
@@ -239,6 +286,72 @@ def test_cv_edit_section_rows_fit_mobile(page) -> None:
             continue
         assert box["x"] >= row_box["x"] - 1
         assert box["x"] + box["width"] <= row_box["x"] + row_box["width"] + 1
+
+
+def test_cv_edit_empty_profile_opens_with_empty_hints(page) -> None:
+    """An empty profile opens the builder and explains the empty sections.
+
+    Offline/desktop is a documented desktop-lane case (the web e2e server is
+    always reachable), so it is stated here rather than faked.
+    """
+    cv_id = _create_cv(page, "E2E Empty Profile CV")
+    _open_builder(page, cv_id)
+    page.get_by_role("tab", name="Sections").click()
+    expect(
+        page.locator('[data-testid^="section-empty-items-"]').first
+    ).to_be_visible(timeout=20_000)
+    expect(
+        page.locator('[data-testid^="section-empty-items-"]').first
+    ).to_have_text("No items included — include them in Context.")
+    page.get_by_role("tab", name="Context").click()
+    expect(page.get_by_test_id("context-group-count-experience")).to_have_text(
+        "0/0"
+    )
+
+
+def test_cv_edit_large_profile_group_toggle_is_one_write(page) -> None:
+    """50 items + 100 skills: the builder opens and a group toggle is one
+    replacement write inside the suite's time budget.
+
+    Offline/desktop is a documented desktop-lane case (the web e2e server is
+    always reachable), so it is stated here rather than faked.
+    """
+    listed = _seed_large_profile(page)
+    assert len(listed) >= 100, "the profile carries 100 skills"
+    cv_id = _create_cv(page, "E2E Scale CV")
+
+    started = time.monotonic()
+    page.goto(f"{BASE_URL}/cv/{cv_id}")
+    expect(page.get_by_test_id("cv-builder")).to_be_visible(timeout=60_000)
+    expect(page.get_by_test_id("preview-frame")).to_be_visible(timeout=60_000)
+    page.get_by_role("tab", name="Context").click()
+    assert time.monotonic() - started < 60.0, "builder + Context open within budget"
+
+    item_writes: list[str] = []
+    group_writes: list[str] = []
+
+    def _record(request) -> None:
+        if request.method != "PUT":
+            return
+        if request.url.endswith(f"/cv/{cv_id}/context/item"):
+            item_writes.append(request.url)
+        elif request.url.endswith(f"/cv/{cv_id}/context"):
+            group_writes.append(request.url)
+
+    page.on("request", _record)
+    toggle_started = time.monotonic()
+    with page.expect_response(
+        lambda response: response.request.method == "PUT"
+        and response.url.endswith(f"/cv/{cv_id}/context")
+    ) as response:
+        page.get_by_role(
+            "checkbox", name="Include all Work Experience"
+        ).click()
+    assert response.value.ok, response.value.text()
+    elapsed = time.monotonic() - toggle_started
+    assert elapsed < 15.0, f"group toggle within budget, took {elapsed:.1f}s"
+    assert item_writes == [], "no per-item context writes"
+    assert len(group_writes) == 1, "exactly one replacement write"
 
 
 def test_cv_edit_drawer_is_cv_local_and_exports_agree(page) -> None:

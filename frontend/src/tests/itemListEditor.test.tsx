@@ -60,6 +60,20 @@ describe("ItemListEditor — plan 230 U1/U3", () => {
     expect(onEdit).toHaveBeenCalledWith("a");
   });
 
+  it("opens the item drawer from the row label", () => {
+    const onEdit = vi.fn();
+    render(
+      <ItemListEditor
+        rows={rows}
+        onReorder={vi.fn()}
+        onEdit={onEdit}
+        testIdPrefix="section-item-0"
+      />
+    );
+    fireEvent.click(screen.getByTestId("section-item-0-open-a"));
+    expect(onEdit).toHaveBeenCalledWith("a");
+  });
+
   it("reorders with the up/down buttons and announces the move", () => {
     const onReorder = vi.fn();
     render(
@@ -159,6 +173,13 @@ describe("ItemListEditor — plan 230 U1/U3", () => {
       screen.getByTestId("section-item-0-order-a").className
     ).toContain("ca-order-cluster");
     expect(screen.getByTestId("section-item-0-remove-a")).toBeInTheDocument();
+    const cluster = row.querySelector(".ca-row-actions");
+    expect(cluster).toBeTruthy();
+    expect(cluster).toContainElement(screen.getByTestId("section-item-0-edit-a"));
+    expect(cluster).toContainElement(screen.getByTestId("section-item-0-order-a"));
+    expect(cluster).toContainElement(
+      screen.getByTestId("section-item-0-remove-a")
+    );
   });
 
   it("groups rows by category while keeping the flat order", () => {

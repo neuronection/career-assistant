@@ -1874,6 +1874,8 @@
       "summaryPlaceholder": "Rédigez une courte synthèse étayée par des faits…",
       "summaryPlaceholderFallback": "À partir des aspirations de votre profil — {{text}}",
       "summaryHint": "Laissez ce champ vide pour utiliser les aspirations de votre profil.",
+      "summaryPinned": "Une version enregistrée contrôle ce résumé.",
+      "detachSummary": "Détacher",
       "dataSource": "Source des données",
       "datePosition": "Position de la date",
       "dates": "Dates",
@@ -2270,7 +2272,8 @@
       "suggestAdd": "Ajouter {{name}}",
       "suggestCount_one": "{{count}} élément",
       "suggestCount_other": "{{count}} éléments",
-      "suggestCount_many": "{{count}} éléments"
+      "suggestCount_many": "{{count}} éléments",
+      "noItemsIncluded": "Aucun élément inclus — incluez-les dans Contexte."
     },
     "list": {
       "orderAria": "Réordonner {{name}} — utilisez les flèches, Début ou Fin",
@@ -2279,7 +2282,7 @@
     },
     "skills": {
       "include": "Inclure {{name}} dans ce CV",
-      "listAria": "Compétences de ce CV",
+      "listAria": "Compétences disponibles sur ce CV",
       "subset": "Cette section utilise un sous-ensemble sélectionné par l'IA.",
       "manageAll": "Gérer toutes les compétences",
       "maxReached": "40 est le maximum par section — divisez-la en deux sections."
@@ -2290,6 +2293,7 @@
     "conflict": {
       "title": "Ce CV a changé dans un autre onglet — recharger",
       "body": "Rechargez pour voir la version du serveur. Vos modifications restent jusqu'à votre choix.",
+      "serverState": "Version du serveur : {{title}} · {{date}}",
       "reload": "Recharger",
       "keep": "Continuer la modification"
     },
@@ -2304,6 +2308,9 @@
       "retry": "Réessayer",
       "noChanges": "Aucune modification à enregistrer.",
       "useProfile": "Utiliser le texte du profil",
+      "resetVersion": "Réinitialiser — détache la version enregistrée",
+      "resetVersionTitle": "Détacher la version enregistrée ?",
+      "resetVersionBody": "Ce champ appartient à une version enregistrée. La réinitialisation copie son texte dans ce CV et détache l’épinglage ; la version enregistrée reste inchangée.",
       "thisCvOnly": "Ce CV uniquement",
       "ownerProfile": "Profil",
       "ownerVersion": "Version enregistrée",
@@ -2324,7 +2331,7 @@
       "moveBulletDown": "Descendre la puce {{n}}",
       "generateBullets": "Générer des puces",
       "generating": "Génération…",
-      "bulletCap": "Jusqu'à {{n}} puces sont imprimées sur le CV.",
+      "bulletCap": "Jusqu'à {{n}} puces sont imprimées sur ce CV.",
       "field": {
         "title": "Titre",
         "org": "Organisation",

@@ -111,9 +111,10 @@ The bullets still print underneath; changing one layer does not touch the
 other. Reset the description without touching the bullets.
 
 **Replace the bullets.** Edit or add lines in the Bullets list and Save. This
-writes a CV-local `achievements` override. A section prints up to its own cap
-(default 8 of up to 12 stored), so the extra lines wait rather than disappear.
-Choose **Save as reusable version** only if you want other CVs to reuse them.
+writes a CV-local `achievements` override. The drawer edits up to the section's
+printed cap (default 8) and says **Up to N bullets print on this CV**, so every
+line you can add is a line that prints. Choose **Save as reusable version** only
+if you want other CVs to reuse them.
 
 **Pin a saved version, then tweak it.** In Context or the drawer, **Use on
 this CV** pins the saved version. The drawer shows its fields as **Saved
@@ -151,8 +152,14 @@ Each cites the profile item it was built from and a content hash:
 
 - **40** is the maximum skills per section; split into two sections beyond it.
   Items sections cap at **30** items; both order lists cap at **200** ids.
-- Bullets store up to **12** per item; a section prints its own `max_bullets`
-  (default **8**).
+- Bullets are edited up to the section's own `max_bullets` (default **8**); the
+  drawer copy says **Up to N bullets print on this CV**.
+- **Per-CV basics are deferred to your profile.** Name, contact details and
+  links are profile-owned; edit them in the profile, not in a CV drawer.
+- A pinned saved version also owns the summary: the section card says **A saved
+  version controls this summary** and **Detach** returns the text to this CV.
+- Switching a whole Context group on or off is one selection replacement, not
+  one write per item; pinned variants survive it.
 - Restoring a version brings back its text, order, context and pins for items
   still in your profile; items deleted since are skipped.
 - The generated on-demand CV is fully assembled; a brand-new **blank** CV has

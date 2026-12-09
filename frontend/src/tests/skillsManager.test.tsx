@@ -82,6 +82,27 @@ describe("SkillsManager — plan 230 U3", () => {
     ).toBeInTheDocument();
   });
 
+  it("lets the skill name toggle inclusion through a labelled 44px target", () => {
+    const { onToggle } = renderManager();
+    const label = screen.getByTestId("skills-label-figma");
+    const target = label.closest("label");
+    expect(target).toBeTruthy();
+    expect(target!.className).toContain("min-h-11");
+    expect(screen.getByTestId("skills-check-figma").id).toBe(
+      target!.getAttribute("for")
+    );
+    fireEvent.click(target!);
+    expect(onToggle).toHaveBeenCalledWith("figma", false);
+  });
+
+  it("shows the category once, as the group heading", () => {
+    renderManager();
+    expect(
+      screen.getByTestId("skills-row-python"),
+    ).not.toHaveTextContent("Programming");
+    expect(screen.getByTestId("skills-row-python")).toHaveTextContent("Python");
+  });
+
   it("keeps the skill label readable in the narrow rail", () => {
     renderManager();
     const label = screen.getByTestId("skills-label-python");

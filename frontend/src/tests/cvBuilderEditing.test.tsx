@@ -6,12 +6,14 @@ import { TooltipProvider } from "@neuronection/assistant-ui";
 
 import {
   cv,
+  detachSynthPin,
   fetchCv,
   openInspectorTab,
   patchCv,
   preview,
   previewCv,
   resetCvStudioMocks,
+  setContext,
   setContextItem,
 } from "@/tests/cvStudioHarness";
 import { CvBuilder } from "@/features/cv/pages/CvBuilder";
@@ -158,6 +160,91 @@ describe("CvBuilder — plan 230 U1 section rows + drawer", () => {
     );
   });
 
+  it("keeps local edits on Keep editing and saves with the server CAS token", async () => {
+    const user = userEvent.setup();
+    mockPreviewWithExperience();
+    renderBuilder();
+    await addItemsSection();
+    patchCv.mockRejectedValueOnce({
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            message: "stale",
+            current: {
+              ...cv,
+              title: "Server title",
+              updated_at: "2026-09-04T11:00:00Z",
+            },
+          },
+        },
+      },
+    });
+    fireEvent.click(await screen.findByTestId("section-item-2-edit-exp-1"));
+    const title = await screen.findByTestId("item-drawer-input-title");
+    await user.clear(title);
+    await user.type(title, "Kept edit");
+    await user.click(screen.getByTestId("item-drawer-save"));
+    const alert = await screen.findByTestId("item-drawer-conflict");
+    expect(alert).toHaveTextContent("Server title");
+    fireEvent.click(screen.getByTestId("item-drawer-keep"));
+    expect(screen.queryByTestId("item-drawer-conflict")).toBeNull();
+
+    const before = patchCv.mock.calls.length;
+    await user.click(screen.getByTestId("item-drawer-save"));
+    await waitFor(() => expect(patchCv.mock.calls.length).toBeGreaterThan(before));
+    const body = patchCv.mock.calls[patchCv.mock.calls.length - 1][1] as {
+      expected_updated_at?: string;
+      working_content: { overrides: Record<string, { title?: string }> };
+    };
+    expect(body.expected_updated_at).toBe("2026-09-04T11:00:00Z");
+    expect(body.working_content.overrides["experience:exp-1"].title).toBe(
+      "Kept edit"
+    );
+  });
+
+  it("retries the recomputed patch from the drawer after Keep editing", async () => {
+    const user = userEvent.setup();
+    mockPreviewWithExperience();
+    renderBuilder();
+    await addItemsSection();
+    patchCv.mockRejectedValueOnce({
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            message: "stale",
+            current: {
+              ...cv,
+              title: "Server title",
+              updated_at: "2026-09-04T12:00:00Z",
+            },
+          },
+        },
+      },
+    });
+    fireEvent.click(await screen.findByTestId("section-item-2-edit-exp-1"));
+    const title = await screen.findByTestId("item-drawer-input-title");
+    await user.clear(title);
+    await user.type(title, "First local edit");
+    await user.click(screen.getByTestId("item-drawer-save"));
+    await screen.findByTestId("item-drawer-conflict");
+    fireEvent.click(screen.getByTestId("item-drawer-keep"));
+    await user.clear(title);
+    await user.type(title, "Second local edit");
+    const before = patchCv.mock.calls.length;
+    fireEvent.click(screen.getByTestId("item-drawer-retry"));
+    await waitFor(() => expect(patchCv.mock.calls.length).toBeGreaterThan(before));
+    const body = patchCv.mock.calls[patchCv.mock.calls.length - 1][1] as {
+      expected_updated_at?: string;
+      working_content: { overrides: Record<string, { title?: string }> };
+    };
+    expect(body.expected_updated_at).toBe("2026-09-04T12:00:00Z");
+    expect(body.working_content.overrides["experience:exp-1"].title).toBe(
+      "Second local edit"
+    );
+  });
+
   it("shows Not saved — Retry for a non-conflict autosave failure", async () => {
     mockPreviewWithExperience();
     patchCv.mockRejectedValueOnce(new Error("network down"));
@@ -222,6 +309,58 @@ describe("CvBuilder — plan 230 U1 section rows + drawer", () => {
         { source_key: "skills", item_id: "sk-1" },
         { source_key: "experience", item_id: "exp-1" },
       ])
+    );
+  });
+
+  it("writes a group toggle as one context replacement, not N item writes", async () => {
+    mockPreviewWithExperience();
+    cv.context = { mode: "all", include: [], exclude: [] };
+    renderBuilder();
+    await screen.findByTestId("preview-frame");
+    await openInspectorTab("context");
+    const before = setContext.mock.calls.length;
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Include all Experience" })
+    );
+    await waitFor(() =>
+      expect(setContext.mock.calls.length).toBe(before + 1)
+    );
+    expect(setContextItem).not.toHaveBeenCalled();
+    const [id, selection] = setContext.mock.calls[before] as [
+      string,
+      { mode: string; include: unknown[]; exclude: unknown[] },
+    ];
+    expect(id).toBe("cv-1");
+    expect(selection.mode).toBe("all");
+    expect(selection.include).toEqual([]);
+    expect(selection.exclude).toEqual([
+      { source_key: "experience", item_id: "exp-1" },
+    ]);
+  });
+
+  it("marks a pinned summary and detaches it before editing", async () => {
+    fetchCv.mockResolvedValue({
+      ...cv,
+      context: {
+        ...cv.context,
+        synth_pins: { "summary:summary": "syn-s" },
+      },
+    });
+    renderBuilder();
+    await screen.findByTestId("preview-frame");
+    await openInspectorTab("sections");
+    fireEvent.click(screen.getByTestId("configure-section-1"));
+    expect(await screen.findByTestId("summary-pinned-1")).toHaveTextContent(
+      "A saved version controls this summary."
+    );
+    expect(screen.getByTestId("summary-text-1")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("summary-detach-1"));
+    await waitFor(() =>
+      expect(detachSynthPin).toHaveBeenCalledWith(
+        "cv-1",
+        "summary",
+        "summary"
+      )
     );
   });
 });

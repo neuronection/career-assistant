@@ -347,6 +347,7 @@ export const sidebarTemplate = {
 
 export async function resetCvStudioMocks() {
   vi.clearAllMocks();
+  cv.context = { mode: "all", include: [], exclude: [] };
   vi.mocked(
     (await import("@/api/cvIntake")).listCvDraftHistory
   ).mockResolvedValue([]);
@@ -513,7 +514,12 @@ export async function resetCvStudioMocks() {
         : ((last as typeof cv | undefined) ?? cv);
     return { ...base, ...body };
   });
-  setContext.mockImplementation(async () => ({ ...cv }));
+  setContext.mockImplementation(
+    async (_id: string, context: CvContextSelection) => {
+      cv.context = context;
+      return { ...cv, context };
+    }
+  );
   setContextItem.mockImplementation(
     async (
       _id: string,

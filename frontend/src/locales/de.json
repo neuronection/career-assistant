@@ -3660,6 +3660,8 @@
       "summaryPlaceholder": "Schreiben Sie eine kurze, evidenzbasierte Zusammenfassung...",
       "summaryPlaceholderFallback": "Verwenden Sie Ihre Profilziele — {{text}}",
       "summaryHint": "Lassen Sie es leer, um Ihre Profilziele zu verwenden.",
+      "summaryPinned": "Eine gespeicherte Version steuert diese Zusammenfassung.",
+      "detachSummary": "Lösen",
       "collapse": "Ausblenden",
       "configure": "Konfigurieren"
     },
@@ -3888,7 +3890,8 @@
       "suggested": "Für Sie vorgeschlagen",
       "suggestAdd": "{{name}} hinzufügen",
       "suggestCount_one": "{{count}} Eintrag",
-      "suggestCount_other": "{{count}} Einträge"
+      "suggestCount_other": "{{count}} Einträge",
+      "noItemsIncluded": "Keine Einträge enthalten — im Kontext auswählen."
     },
     "list": {
       "orderAria": "{{name}} neu anordnen — Pfeiltasten, Home oder End verwenden",
@@ -3897,7 +3900,7 @@
     },
     "skills": {
       "include": "{{name}} in diesen Lebenslauf aufnehmen",
-      "listAria": "Fähigkeiten in diesem Lebenslauf",
+      "listAria": "Verfügbare Fähigkeiten in diesem Lebenslauf",
       "subset": "Dieser Abschnitt verwendet eine KI-ausgewählte Teilmenge.",
       "manageAll": "Alle Fähigkeiten verwalten",
       "maxReached": "40 ist das Maximum pro Abschnitt — teilen Sie ihn in zwei Abschnitte."
@@ -3908,6 +3911,7 @@
     "conflict": {
       "title": "Dieser Lebenslauf wurde in einem anderen Tab geändert — neu laden",
       "body": "Laden Sie neu, um die Serverversion zu sehen. Ihre Änderungen bleiben erhalten, bis Sie wählen.",
+      "serverState": "Serverversion: {{title}} · {{date}}",
       "reload": "Neu laden",
       "keep": "Weiter bearbeiten"
     },
@@ -3922,6 +3926,9 @@
       "retry": "Erneut versuchen",
       "noChanges": "Keine Änderungen zu speichern.",
       "useProfile": "Profiltext verwenden",
+      "resetVersion": "Zurücksetzen — gespeicherte Version lösen",
+      "resetVersionTitle": "Gespeicherte Version lösen?",
+      "resetVersionBody": "Dieses Feld gehört zu einer gespeicherten Version. Beim Zurücksetzen wird ihr Text in diesen Lebenslauf kopiert und die Verknüpfung gelöst; die gespeicherte Version bleibt unverändert.",
       "thisCvOnly": "Nur dieser Lebenslauf",
       "ownerProfile": "Profil",
       "ownerVersion": "Gespeicherte Version",
@@ -3942,7 +3949,7 @@
       "moveBulletDown": "Punkt {{n}} nach unten",
       "generateBullets": "Punkte generieren",
       "generating": "Wird generiert…",
-      "bulletCap": "Bis zu {{n}} Punkte werden im Lebenslauf gedruckt.",
+      "bulletCap": "Bis zu {{n}} Punkte werden in diesem Lebenslauf gedruckt.",
       "field": {
         "title": "Titel",
         "org": "Organisation",

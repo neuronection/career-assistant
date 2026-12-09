@@ -40,8 +40,11 @@ export interface ItemDrawerProps {
   savedVariants: CvSynthItem[];
   saveState: SaveState;
   saveError: string;
-  /** A 409 CAS conflict — local edits stay until the user reloads. */
+  /** A 409 CAS conflict — local edits stay until the user chooses. */
   conflict: boolean;
+  /** The server document's title and time at the conflict. */
+  conflictServerTitle?: string;
+  conflictServerDate?: string;
   maxBullets?: number;
   /** First edit of a pinned item detaches it (materialize then unpin). */
   onSave: (patch: CvOverridePatch, options: { detach: boolean }) => void;
@@ -56,8 +59,9 @@ export interface ItemDrawerProps {
   }) => Promise<void>;
   onEditInProfile: () => void;
   onGenerateBullets?: (description: string) => Promise<CvSynthBullet[]>;
-  onRetry: () => void;
   onReload: () => void;
+  /** Adopt the server's CAS token but keep the local edits on screen. */
+  onKeepEditing: () => void;
   onClose: () => void;
 }
 
@@ -104,7 +108,9 @@ export function ItemDrawer({
   saveState,
   saveError,
   conflict,
-  maxBullets = 12,
+  conflictServerTitle,
+  conflictServerDate,
+  maxBullets = 8,
   onSave,
   onResetField,
   onUseSavedVersion,
@@ -113,8 +119,8 @@ export function ItemDrawer({
   onSaveReusable,
   onEditInProfile,
   onGenerateBullets,
-  onRetry,
   onReload,
+  onKeepEditing,
   onClose,
 }: ItemDrawerProps) {
   const { t } = useTranslation();
@@ -130,6 +136,7 @@ export function ItemDrawer({
   const [bullets, setBullets] = useState<string[]>([]);
   const [status, setStatus] = useState("");
   const [profileConfirm, setProfileConfirm] = useState(false);
+  const [resetVersionField, setResetVersionField] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [reuseBusy, setReuseBusy] = useState(false);
 
@@ -151,14 +158,17 @@ export function ItemDrawer({
   };
 
   const baseBullets = (): string[] => {
-    if (ownedFields.has("achievements")) {
-      return bulletTexts(pinnedVariant?.payload?.achievements);
-    }
-    const patch = override ?? {};
-    if (Object.prototype.hasOwnProperty.call(patch, "achievements")) {
-      return bulletTexts(patch.achievements);
-    }
-    return bulletTexts(row?.achievements);
+    const all = (() => {
+      if (ownedFields.has("achievements")) {
+        return bulletTexts(pinnedVariant?.payload?.achievements);
+      }
+      const patch = override ?? {};
+      if (Object.prototype.hasOwnProperty.call(patch, "achievements")) {
+        return bulletTexts(patch.achievements);
+      }
+      return bulletTexts(row?.achievements);
+    })();
+    return all.slice(0, maxBullets);
   };
 
   useEffect(() => {
@@ -271,6 +281,11 @@ export function ItemDrawer({
     String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""))
   );
 
+  const requestReset = (field: string, owner: "profile" | "cv" | "version") => {
+    if (owner === "version") setResetVersionField(field);
+    else onResetField(field);
+  };
+
   return (
     <>
       <PanelModal
@@ -294,7 +309,7 @@ export function ItemDrawer({
             {saveState === "error" && !conflict && (
               <Button
                 variant="outline"
-                onClick={onRetry}
+                onClick={save}
                 data-testid="item-drawer-retry"
               >
                 {t("cvBuilder.drawer.notSaved")}
@@ -325,15 +340,35 @@ export function ItemDrawer({
             >
               <p className="font-medium">{t("cvBuilder.conflict.title")}</p>
               <p className="mt-0.5">{t("cvBuilder.conflict.body")}</p>
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-2"
-                onClick={onReload}
-                data-testid="item-drawer-reload"
-              >
-                {t("cvBuilder.conflict.reload")}
-              </Button>
+              {conflictServerTitle && (
+                <p
+                  className="mt-1 text-[11px] text-amber-800"
+                  data-testid="item-drawer-conflict-server"
+                >
+                  {t("cvBuilder.conflict.serverState", {
+                    title: conflictServerTitle,
+                    date: conflictServerDate ?? "",
+                  })}
+                </p>
+              )}
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={onReload}
+                  data-testid="item-drawer-reload"
+                >
+                  {t("cvBuilder.conflict.reload")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={onKeepEditing}
+                  data-testid="item-drawer-keep"
+                >
+                  {t("cvBuilder.conflict.keep")}
+                </Button>
+              </div>
             </div>
           )}
           {saveError && !conflict && (
@@ -363,10 +398,17 @@ export function ItemDrawer({
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => onResetField(field.key)}
+                          onClick={() => requestReset(field.key, owner)}
+                          title={
+                            owner === "version"
+                              ? t("cvBuilder.drawer.resetVersion")
+                              : undefined
+                          }
                           data-testid={`item-drawer-reset-${field.key}`}
                         >
-                          {t("cvBuilder.drawer.useProfile")}
+                          {owner === "version"
+                            ? t("cvBuilder.drawer.resetVersion")
+                            : t("cvBuilder.drawer.useProfile")}
                         </Button>
                       )}
                       {onGenerateBullets && (
@@ -491,10 +533,17 @@ export function ItemDrawer({
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => onResetField(field.key)}
+                      onClick={() => requestReset(field.key, owner)}
+                      title={
+                        owner === "version"
+                          ? t("cvBuilder.drawer.resetVersion")
+                          : undefined
+                      }
                       data-testid={`item-drawer-reset-${field.key}`}
                     >
-                      {t("cvBuilder.drawer.useProfile")}
+                      {owner === "version"
+                        ? t("cvBuilder.drawer.resetVersion")
+                        : t("cvBuilder.drawer.useProfile")}
                     </Button>
                   )}
                 </div>
@@ -655,6 +704,20 @@ export function ItemDrawer({
         onConfirm={() => {
           setProfileConfirm(false);
           onEditInProfile();
+        }}
+      />
+      <ConfirmationModal
+        open={resetVersionField !== null}
+        onOpenChange={(open) => {
+          if (!open) setResetVersionField(null);
+        }}
+        title={t("cvBuilder.drawer.resetVersionTitle")}
+        description={t("cvBuilder.drawer.resetVersionBody")}
+        confirmLabel={t("cvBuilder.drawer.resetVersion")}
+        cancelLabel={t("common.cancel")}
+        onConfirm={() => {
+          if (resetVersionField) onResetField(resetVersionField);
+          setResetVersionField(null);
         }}
       />
     </>

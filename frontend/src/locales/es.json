@@ -1229,6 +1229,8 @@
       "summaryPlaceholder": "Escriba un resumen breve basado en pruebas…",
       "summaryPlaceholderFallback": "Se usan las aspiraciones del perfil: {{text}}",
       "summaryHint": "Déjelo vacío para usar las aspiraciones de su perfil.",
+      "summaryPinned": "Una versión guardada controla este resumen.",
+      "detachSummary": "Desvincular",
       "collapse": "Contraer",
       "configure": "Configurar",
       "variantCount_many": "{{count}} variantes"
@@ -1608,7 +1610,8 @@
       "suggestAdd": "Añadir {{name}}",
       "suggestCount_one": "{{count}} elemento",
       "suggestCount_other": "{{count}} elementos",
-      "suggestCount_many": "{{count}} elementos"
+      "suggestCount_many": "{{count}} elementos",
+      "noItemsIncluded": "No hay elementos incluidos — inclúyelos en Contexto."
     },
     "list": {
       "orderAria": "Reordenar {{name}} — usa las flechas, Inicio o Fin",
@@ -1617,7 +1620,7 @@
     },
     "skills": {
       "include": "Incluir {{name}} en este CV",
-      "listAria": "Habilidades en este CV",
+      "listAria": "Habilidades disponibles en este CV",
       "subset": "Esta sección usa un subconjunto seleccionado por IA.",
       "manageAll": "Gestionar todas las habilidades",
       "maxReached": "40 es el máximo por sección — divídela en dos secciones."
@@ -1628,6 +1631,7 @@
     "conflict": {
       "title": "Este CV cambió en otra pestaña — recargar",
       "body": "Recarga para ver la versión del servidor. Tus ediciones se conservan hasta que elijas.",
+      "serverState": "Versión del servidor: {{title}} · {{date}}",
       "reload": "Recargar",
       "keep": "Seguir editando"
     },
@@ -1642,6 +1646,9 @@
       "retry": "Reintentar",
       "noChanges": "No hay cambios que guardar.",
       "useProfile": "Usar texto del perfil",
+      "resetVersion": "Restablecer — desvincula la versión guardada",
+      "resetVersionTitle": "¿Desvincular la versión guardada?",
+      "resetVersionBody": "Este campo pertenece a una versión guardada. Al restablecerlo se copia su texto en este CV y se desvincula la fijación; la versión guardada no cambia.",
       "thisCvOnly": "Solo este CV",
       "ownerProfile": "Perfil",
       "ownerVersion": "Versión guardada",
@@ -1662,7 +1669,7 @@
       "moveBulletDown": "Bajar viñeta {{n}}",
       "generateBullets": "Generar viñetas",
       "generating": "Generando…",
-      "bulletCap": "Se imprimen hasta {{n}} viñetas en el CV.",
+      "bulletCap": "Se imprimen hasta {{n}} viñetas en este CV.",
       "field": {
         "title": "Título",
         "org": "Organización",

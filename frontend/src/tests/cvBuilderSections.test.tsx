@@ -160,6 +160,20 @@ describe("CvBuilder — section disclosure icon", () => {
   });
 });
 
+describe("CvBuilder — section card layout", () => {
+  it("shows an empty-items hint when nothing is included", async () => {
+    renderBuilder();
+    await screen.findByTestId("preview-frame");
+    await openInspectorTab("sections");
+    fireEvent.click(screen.getByTestId("add-section-button"));
+    fireEvent.click(await screen.findByTestId("add-block-items"));
+    await waitFor(() => expect(patchCv).toHaveBeenCalled());
+    expect(await screen.findByTestId("section-empty-items-2")).toHaveTextContent(
+      "No items included — include them in Context."
+    );
+  });
+});
+
 describe("CvBuilder — suggested sections", () => {
   it("suggests a source with items but no block and adds the right block", async () => {
     fetchContextSources.mockResolvedValue(profileSources);

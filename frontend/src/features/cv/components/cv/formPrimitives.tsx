@@ -187,6 +187,7 @@ export function TextareaField({
   counter = false,
   autoGrow = false,
   autoGrowMaxHeight = 320,
+  disabled = false,
   testId,
 }: {
   label: string;
@@ -203,6 +204,7 @@ export function TextareaField({
    * that). Off by default so existing call sites keep their size. */
   autoGrow?: boolean;
   autoGrowMaxHeight?: number;
+  disabled?: boolean;
   testId?: string;
 }) {
   const resolvedHint =
@@ -230,6 +232,7 @@ export function TextareaField({
       placeholder={placeholder}
       hint={resolvedHint}
       error={error}
+      disabled={disabled}
       ref={textareaRef}
       className={autoGrow ? "resize-y" : undefined}
       onChange={(event) => onChange(event.target.value)}

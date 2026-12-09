@@ -6,6 +6,17 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Changed
 
+- **CV Studio convergence pass.** The item drawer now caps bullets at the
+  opening section's real print cap (default 8) and says "Up to N bullets print
+  on this CV"; a conflict offers **Keep editing** in the page banner and the
+  drawer, adopts the server's CAS token while keeping local edits, shows the
+  server title/time, and Retry recomputes the pending patch. Skill names are
+  clickable 44px labels, a pinned summary shows **A saved version controls this
+  summary** with a **Detach** action, version-owned fields ask before
+  detaching, a Context group toggle is one `PUT /context` write (pins survive),
+  empty items sections explain how to include them, and mobile item actions
+  wrap as one right-aligned cluster. Per-CV basics remain profile-owned.
+
 - **CV Studio docs are split into an overview, editing and precedence.** The
   user guide now has [Editing a CV](docs/user/cv-builder-editing.md) and
   [Context and precedence](docs/user/cv-context-and-precedence.md), the

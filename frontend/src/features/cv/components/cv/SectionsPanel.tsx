@@ -22,6 +22,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@neuronection/assistant-ui";
+import { Button } from "@/components/ui";
 import type { CvBlock, CvAreaId, CvContextSourceOut, CvOverridePatch } from "@/types/cv";
 import {
   ACHIEVEMENT_KIND_OPTIONS,
@@ -253,6 +254,9 @@ interface SummaryEditContext {
   index: number;
   text: string;
   fallback: string;
+  /** A pinned saved version owns the summary; the textarea waits. */
+  pinned?: boolean;
+  onDetach?: () => void;
   onChange?: (text: string) => void;
 }
 
@@ -313,6 +317,26 @@ function configFor(
       return (
         <>
           <FieldGroup label={t("cvBuilder.config.content")}>
+            {summary?.pinned && (
+              <div
+                className="rounded-lg border border-[var(--as-border)] bg-[var(--as-muted)] p-2 text-xs text-[var(--as-muted-fg)]"
+                role="status"
+                data-testid={`summary-pinned-${summary.index}`}
+              >
+                <p>{t("cvBuilder.config.summaryPinned")}</p>
+                {summary.onDetach && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-1.5"
+                    onClick={summary.onDetach}
+                    data-testid={`summary-detach-${summary.index}`}
+                  >
+                    {t("cvBuilder.config.detachSummary")}
+                  </Button>
+                )}
+              </div>
+            )}
             {summary?.onChange && (
               <TextareaField
                 label={t("cvBuilder.config.summaryText")}
@@ -322,6 +346,7 @@ function configFor(
                 maxLength={1200}
                 counter
                 autoGrow
+                disabled={Boolean(summary.pinned)}
                 placeholder={
                   summary.fallback
                     ? t("cvBuilder.config.summaryPlaceholderFallback", {
@@ -654,6 +679,9 @@ export interface SectionsPanelProps {
   onUpdateOverride?: (ref: string, field: string, value: string) => void;
   /** Profile-derived summary text (placeholder when no override typed). */
   summaryFallback?: string;
+  /** A pinned saved version owns the summary (plan 229 pin slot). */
+  summaryPinned?: boolean;
+  onDetachSummary?: () => void;
   onAddBlock: (
     kind: string,
     area?: CvAreaId,
@@ -668,7 +696,7 @@ export interface SectionsPanelProps {
   /** Remove an item from this CV (context exclude). */
   onRemoveItem?: (sourceKey: string, itemId: string) => void;
   /** Open the one item drawer. */
-  onEditItem?: (sourceKey: string, itemId: string) => void;
+  onEditItem?: (sourceKey: string, itemId: string, maxBullets?: number) => void;
   /** Surgical per-item context toggle (Skills manager). */
   onToggleItem?: (sourceKey: string, itemId: string, included: boolean) => void;
   dragIndexRef: { current: number | null };
@@ -728,7 +756,7 @@ function SectionCard({
   synthOptions?: { id: string; label: string; stale?: boolean }[];
   summaryEdit?: SummaryEditContext;
   onRemoveItem?: (sourceKey: string, itemId: string) => void;
-  onEditItem?: (sourceKey: string, itemId: string) => void;
+  onEditItem?: (sourceKey: string, itemId: string, maxBullets?: number) => void;
   onToggleItem?: (sourceKey: string, itemId: string, included: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -930,11 +958,28 @@ function SectionCard({
             order={itemOrder}
             onReorder={(order) => onUpdateBlockProps(index, { order })}
             onRemove={(id) => onRemoveItem(itemSource, id)}
-            onEdit={onEditItem ? (id) => onEditItem(itemSource, id) : undefined}
+            onEdit={
+              onEditItem
+                ? (id) =>
+                    onEditItem(
+                      itemSource,
+                      id,
+                      asNumber(block.props?.max_bullets, 8)
+                    )
+                : undefined
+            }
             testIdPrefix={`section-item-${index}`}
             ariaLabel={t("cvBuilder.sections.itemsAria", { name: fallbackTitle })}
           />
         </div>
+      )}
+      {block.kind === "items" && itemOptions.length === 0 && (
+        <p
+          className="px-2 pb-2 text-[11px] text-[var(--as-muted-fg)]"
+          data-testid={`section-empty-items-${index}`}
+        >
+          {t("cvBuilder.sections.noItemsIncluded")}
+        </p>
       )}
 
       {block.kind === "skills" && onToggleItem && (
@@ -1079,6 +1124,8 @@ export function SectionsPanel({
   overrides = {},
   onUpdateOverride,
   summaryFallback = "",
+  summaryPinned = false,
+  onDetachSummary,
   onAddBlock,
   onMoveBlock,
   onAssignArea,
@@ -1185,6 +1232,8 @@ export function SectionsPanel({
               index,
               text: String(overrides["summary:summary"]?.summary ?? ""),
               fallback: summaryFallback,
+              pinned: summaryPinned,
+              onDetach: onDetachSummary,
               onChange: onUpdateOverride
                 ? (text) => onUpdateOverride("summary:summary", "summary", text)
                 : undefined,

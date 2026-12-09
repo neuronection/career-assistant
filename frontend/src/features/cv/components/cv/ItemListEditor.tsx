@@ -207,6 +207,7 @@ export function ItemListEditor({
                 </span>
                 {onCheckedChange && checked ? (
                   <input
+                    id={`${testIdPrefix}-check-${row.id}`}
                     type="checkbox"
                     checked={checked.has(row.id)}
                     onChange={(event) =>
@@ -220,79 +221,143 @@ export function ItemListEditor({
                     className="h-4 w-4 shrink-0 accent-[var(--as-accent)]"
                   />
                 ) : null}
-                <span className="ca-list-label min-w-[6rem] flex-1">
-                  <span className="flex items-start gap-1">
-                    <span
-                      className="line-clamp-2 min-w-0 break-words"
-                      title={row.label}
-                      data-testid={`${testIdPrefix}-label-${row.id}`}
-                    >
-                      {row.label}
-                    </span>
-                    {row.stale && (
+                {onCheckedChange && checked ? (
+                  <label
+                    htmlFor={`${testIdPrefix}-check-${row.id}`}
+                    className="ca-list-label flex min-h-11 min-w-[6rem] flex-1 cursor-pointer flex-col justify-center text-left"
+                  >
+                    <span className="flex items-start gap-1">
                       <span
-                        className="shrink-0 text-[10px] text-amber-700"
-                        data-testid={`${testIdPrefix}-stale-${row.id}`}
+                        className="line-clamp-2 min-w-0 break-words"
+                        title={row.label}
+                        data-testid={`${testIdPrefix}-label-${row.id}`}
                       >
-                        {t("cvBuilder.items.profileChanged")}
+                        {row.label}
+                      </span>
+                      {row.stale && (
+                        <span
+                          className="shrink-0 text-[10px] text-amber-700"
+                          data-testid={`${testIdPrefix}-stale-${row.id}`}
+                        >
+                          {t("cvBuilder.items.profileChanged")}
+                        </span>
+                      )}
+                    </span>
+                    {row.detail && !groupBy && (
+                      <span className="block truncate text-[10px] text-[var(--as-muted-fg)]">
+                        {row.detail}
+                      </span>
+                    )}
+                  </label>
+                ) : onEdit ? (
+                  <button
+                    type="button"
+                    className="ca-list-label flex min-h-11 min-w-[6rem] flex-1 cursor-pointer flex-col justify-center text-left"
+                    aria-label={t("cvBuilder.sections.editItem", { name: row.label })}
+                    title={t("cvBuilder.sections.editItem", { name: row.label })}
+                    data-testid={`${testIdPrefix}-open-${row.id}`}
+                    onClick={() => onEdit(row.id)}
+                  >
+                    <span className="flex items-start gap-1">
+                      <span
+                        className="line-clamp-2 min-w-0 break-words"
+                        title={row.label}
+                        data-testid={`${testIdPrefix}-label-${row.id}`}
+                      >
+                        {row.label}
+                      </span>
+                      {row.stale && (
+                        <span
+                          className="shrink-0 text-[10px] text-amber-700"
+                          data-testid={`${testIdPrefix}-stale-${row.id}`}
+                        >
+                          {t("cvBuilder.items.profileChanged")}
+                        </span>
+                      )}
+                    </span>
+                    {row.detail && !groupBy && (
+                      <span className="block truncate text-[10px] text-[var(--as-muted-fg)]">
+                        {row.detail}
+                      </span>
+                    )}
+                  </button>
+                ) : (
+                  <span className="ca-list-label min-w-[6rem] flex-1">
+                    <span className="flex items-start gap-1">
+                      <span
+                        className="line-clamp-2 min-w-0 break-words"
+                        title={row.label}
+                        data-testid={`${testIdPrefix}-label-${row.id}`}
+                      >
+                        {row.label}
+                      </span>
+                      {row.stale && (
+                        <span
+                          className="shrink-0 text-[10px] text-amber-700"
+                          data-testid={`${testIdPrefix}-stale-${row.id}`}
+                        >
+                          {t("cvBuilder.items.profileChanged")}
+                        </span>
+                      )}
+                    </span>
+                    {row.detail && !groupBy && (
+                      <span className="block truncate text-[10px] text-[var(--as-muted-fg)]">
+                        {row.detail}
                       </span>
                     )}
                   </span>
-                  {row.detail && (
-                    <span className="block truncate text-[10px] text-[var(--as-muted-fg)]">
-                      {row.detail}
-                    </span>
+                )}
+                <span className="ca-row-actions ml-auto flex shrink-0 items-center gap-0.5">
+                  {onEdit && (
+                    <button
+                      type="button"
+                      className={actionButton}
+                      aria-label={t("cvBuilder.sections.editItem", { name: row.label })}
+                      title={t("cvBuilder.sections.editItem", { name: row.label })}
+                      data-testid={`${testIdPrefix}-edit-${row.id}`}
+                      onClick={() => onEdit(row.id)}
+                    >
+                      <Pencil className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                  )}
+                  <span
+                    className="ca-order-cluster flex shrink-0 items-center gap-0.5"
+                    data-testid={`${testIdPrefix}-order-${row.id}`}
+                  >
+                    <button
+                      type="button"
+                      className={actionButton}
+                      aria-label={t("cvBuilder.items.moveUpAria", { name: row.label })}
+                      data-testid={`${testIdPrefix}-up-${row.id}`}
+                      disabled={index === 0}
+                      onClick={() => move(row.id, -1)}
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      className={actionButton}
+                      aria-label={t("cvBuilder.items.moveDownAria", { name: row.label })}
+                      data-testid={`${testIdPrefix}-down-${row.id}`}
+                      disabled={index === ordered.length - 1}
+                      onClick={() => move(row.id, 1)}
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                  </span>
+                  {onRemove && (
+                    <button
+                      type="button"
+                      className={`${actionButton} text-[var(--as-muted-fg)] hover:text-red-600`}
+                      aria-label={t("cvBuilder.sections.removeItem", { name: row.label })}
+                      title={t("cvBuilder.sections.removeItem", { name: row.label })}
+                      data-testid={`${testIdPrefix}-remove-${row.id}`}
+                      onClick={() => onRemove(row.id)}
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden />
+                    </button>
                   )}
                 </span>
-                {onEdit && (
-                  <button
-                    type="button"
-                    className={actionButton}
-                    aria-label={t("cvBuilder.sections.editItem", { name: row.label })}
-                    title={t("cvBuilder.sections.editItem", { name: row.label })}
-                    data-testid={`${testIdPrefix}-edit-${row.id}`}
-                    onClick={() => onEdit(row.id)}
-                  >
-                    <Pencil className="h-3.5 w-3.5" aria-hidden />
-                  </button>
-                )}
-                <span
-                  className="ca-order-cluster flex shrink-0 items-center gap-0.5"
-                  data-testid={`${testIdPrefix}-order-${row.id}`}
-                >
-                  <button
-                    type="button"
-                    className={actionButton}
-                    aria-label={t("cvBuilder.items.moveUpAria", { name: row.label })}
-                    data-testid={`${testIdPrefix}-up-${row.id}`}
-                    disabled={index === 0}
-                    onClick={() => move(row.id, -1)}
-                  >
-                    <ArrowUp className="h-3.5 w-3.5" aria-hidden />
-                  </button>
-                  <button
-                    type="button"
-                    className={actionButton}
-                    aria-label={t("cvBuilder.items.moveDownAria", { name: row.label })}
-                    data-testid={`${testIdPrefix}-down-${row.id}`}
-                    disabled={index === ordered.length - 1}
-                    onClick={() => move(row.id, 1)}
-                  >
-                    <ArrowDown className="h-3.5 w-3.5" aria-hidden />
-                  </button>
-                </span>
-                {onRemove && (
-                  <button
-                    type="button"
-                    className={`${actionButton} text-[var(--as-muted-fg)] hover:text-red-600`}
-                    aria-label={t("cvBuilder.sections.removeItem", { name: row.label })}
-                    title={t("cvBuilder.sections.removeItem", { name: row.label })}
-                    data-testid={`${testIdPrefix}-remove-${row.id}`}
-                    onClick={() => onRemove(row.id)}
-                  >
-                    <X className="h-3.5 w-3.5" aria-hidden />
-                  </button>
-                )}
               </div>
             </li>
           );

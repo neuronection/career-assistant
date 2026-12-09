@@ -82,8 +82,17 @@ Every field carries an owner badge:
 
 A field that is not owned by the profile shows **Use profile text**, which
 resets **that one field** to your profile value (the rest of the item is
-untouched). A field owned by a saved version must be reset by editing the saved
-version or detaching the pin first.
+untouched). A field owned by a saved version shows **Reset — detaches saved
+version** and asks for confirmation: resetting copies the saved text into this
+CV and unpins it, leaving the saved version itself unchanged.
+
+### A summary owned by a saved version
+
+When a saved version is pinned to the summary, the section card says **A saved
+version controls this summary**, the textarea is disabled, and **Detach**
+materializes the pinned text into this CV and unpins it. Per-CV basics (name,
+contact details) are deferred to your profile — edit them there; there is no
+half-basics drawer.
 
 ### Editing your profile from here
 
@@ -94,12 +103,13 @@ drawer fields instead.
 
 ### Bullets
 
-The bullets editor stores up to **12** lines. Each section prints at most its
-own **max_bullets** (default **8**), so extra lines wait rather than vanish.
-**Generate bullets** drafts additional lines with AI; they land as editable
-text you still save yourself, and nothing is applied without your Save.
-Saving writes a CV-local `achievements` override — the profile item's bullets
-never change.
+The bullets editor stores up to the opening section's **max_bullets** (default
+**8**), and the copy tells you exactly how many print: **Up to N bullets print
+on this CV**. **Add bullet** stops at that cap, so a line you add is a line
+that prints. **Generate bullets** drafts additional lines with AI; they land as
+editable text you still save yourself, and nothing is applied without your
+Save. Saving writes a CV-local `achievements` override — the profile item's
+bullets never change.
 
 ### Saving for reuse
 
@@ -156,13 +166,17 @@ rules.
   shows an **Undo** notice.
 - **Autosave** persists block and context changes. The drawer's Save commits
   the field patch; the footer shows **Saving…** then **Saved**.
-- If a save fails, the drawer shows **Not saved — Retry**, which re-fires the
-  pending write without discarding your edited text.
+- If a save fails, the drawer shows **Not saved — Retry**, which recomputes the
+  pending edit from the fields on screen and re-fires the write without
+  discarding your edited text.
 - If the CV changed in another tab, the save answers a **conflict**: the
-  banner says **This CV changed in another tab — Reload** and offers
-  **Reload** (adopt the server's state) or **Keep editing** (keep your local
-  edits on screen). The app echoes the server's exact `updated_at`, so a save
-  never silently overwrites a newer version.
+  banner says **This CV changed in another tab — Reload**, names the server
+  version's title and time, and offers **Reload** (adopt the server's state) or
+  **Keep editing**. The drawer shows the same alert and both choices. Keep
+  editing adopts the server's `updated_at` as the new save base while leaving
+  your local edits on screen, so the next save succeeds instead of conflicting
+  again. The footer **Not saved — Retry** stays available after Keep editing,
+  and the retried save is recomputed — never a stale payload.
 
 ## Versions and restore
 
@@ -199,6 +213,7 @@ rendered pages.
 | reusable saved text | **Saved version** |
 | apply saved text | **Use on this CV** |
 | reset a field | **Use profile text** |
+| reset a field owned by a saved version | **Reset — detaches saved version** |
 | remove an item | **Remove from this CV** |
 | hide a section | **Hide section** |
 | save failure | **Not saved — Retry** |
@@ -208,6 +223,7 @@ rendered pages.
 | save for reuse | **Save as reusable version** |
 | edit the profile | **Edit in profile (changes every CV)** |
 | conflict | **This CV changed in another tab — Reload** |
+| a pinned summary | **A saved version controls this summary** |
 
 ## Related
 

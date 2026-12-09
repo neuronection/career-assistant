@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { TooltipProvider } from "@neuronection/assistant-ui";
-import { aiAction, compileCv, createAssistantSession, createCoverLetter, cv, exportCv, fetchAssistantMessages, fetchCv, fetchCvRuns, fetchLint, fetchPhotoBlobUrl, fetchPhotoGallery, fetchTemplatePreview, fetchTemplates, fetchVersionPreview, fetchVersions, lint, openInspectorTab, patchCv, preview, previewCv, resetCvStudioMocks, restoreVersion, setContextItem, sidebarTemplate, typeIntoRichText, uploadGalleryPhoto } from "@/tests/cvStudioHarness";
+import { aiAction, compileCv, createAssistantSession, createCoverLetter, cv, exportCv, fetchAssistantMessages, fetchCv, fetchCvRuns, fetchLint, fetchPhotoBlobUrl, fetchPhotoGallery, fetchTemplatePreview, fetchTemplates, fetchVersionPreview, fetchVersions, lint, openInspectorTab, patchCv, preview, previewCv, resetCvStudioMocks, restoreVersion, setContext, setContextItem, sidebarTemplate, typeIntoRichText, uploadGalleryPhoto } from "@/tests/cvStudioHarness";
 import { CvBuilder } from "@/features/cv/pages/CvBuilder";
 import { useChatStore } from "@/stores/chatStore";
 import { CvStudio } from "@/features/cv/pages/CvStudio";
@@ -757,7 +757,11 @@ describe("CvBuilder", () => {
     });
     fireEvent.click(groupToggle);
     await waitFor(() =>
-      expect(setContextItem).toHaveBeenCalledWith("cv-1", "skills", "sk-1", false),
+      expect(setContext).toHaveBeenLastCalledWith("cv-1", {
+        mode: "all",
+        include: [],
+        exclude: [{ source_key: "skills", item_id: "sk-1" }],
+      }),
     );
     await waitFor(() =>
       expect(
@@ -768,8 +772,13 @@ describe("CvBuilder", () => {
       screen.getByRole("checkbox", { name: "Include all Skills" }),
     );
     await waitFor(() =>
-      expect(setContextItem).toHaveBeenCalledWith("cv-1", "skills", "sk-1", true),
+      expect(setContext).toHaveBeenLastCalledWith("cv-1", {
+        mode: "all",
+        include: [],
+        exclude: [],
+      }),
     );
+    expect(setContextItem).not.toHaveBeenCalled();
   });
 
   it("summarizes coverage and per-group inclusion at a glance", async () => {

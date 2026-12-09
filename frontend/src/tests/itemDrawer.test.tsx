@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TooltipProvider } from "@neuronection/assistant-ui";
 
@@ -13,8 +13,8 @@ function baseProps(overrides: Partial<Parameters<typeof ItemDrawer>[0]> = {}) {
   const onEditSavedVersion = vi.fn();
   const onSaveReusable = vi.fn().mockResolvedValue(undefined);
   const onEditInProfile = vi.fn();
-  const onRetry = vi.fn();
   const onReload = vi.fn();
+  const onKeepEditing = vi.fn();
   const onClose = vi.fn();
   const props = {
     open: true,
@@ -42,8 +42,8 @@ function baseProps(overrides: Partial<Parameters<typeof ItemDrawer>[0]> = {}) {
     onEditSavedVersion,
     onSaveReusable,
     onEditInProfile,
-    onRetry,
     onReload,
+    onKeepEditing,
     onClose,
     ...overrides,
   };
@@ -58,8 +58,8 @@ function baseProps(overrides: Partial<Parameters<typeof ItemDrawer>[0]> = {}) {
     onUseSavedVersion,
     onEditSavedVersion,
     onEditInProfile,
-    onRetry,
     onReload,
+    onKeepEditing,
     onClose,
   };
 }
@@ -181,20 +181,95 @@ describe("ItemDrawer — plan 230 U2", () => {
     );
   });
 
-  it("shows Not saved — Retry on a failed save", () => {
-    const { onRetry } = baseProps({ saveState: "error", saveError: "boom" });
+  it("recomputes the pending patch on Retry instead of re-sending a stale one", async () => {
+    const user = userEvent.setup();
+    const { onSave } = baseProps({ saveState: "error", saveError: "boom" });
     expect(screen.getByTestId("item-drawer-error")).toHaveTextContent("boom");
-    fireEvent.click(screen.getByTestId("item-drawer-retry"));
-    expect(onRetry).toHaveBeenCalled();
+    fireEvent.change(await screen.findByTestId("item-drawer-input-title"), {
+      target: { value: "Retried title" },
+    });
+    await user.click(screen.getByTestId("item-drawer-retry"));
+    expect(onSave).toHaveBeenCalledWith(
+      { title: "Retried title" },
+      { detach: false }
+    );
   });
 
-  it("shows the conflict banner and reloads deliberately", () => {
-    const { onReload } = baseProps({ saveState: "error", conflict: true });
+  it("shows the server state and keeps editing on request", () => {
+    const { onReload, onKeepEditing } = baseProps({
+      saveState: "error",
+      conflict: true,
+      conflictServerTitle: "Server title",
+      conflictServerDate: "4 Sep 2026, 10:00",
+    });
     expect(screen.getByTestId("item-drawer-conflict")).toHaveTextContent(
       "This CV changed in another tab"
     );
+    expect(screen.getByTestId("item-drawer-conflict-server")).toHaveTextContent(
+      "Server title"
+    );
+    fireEvent.click(screen.getByTestId("item-drawer-keep"));
+    expect(onKeepEditing).toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("item-drawer-reload"));
     expect(onReload).toHaveBeenCalled();
+  });
+
+  it("caps the bullet editor at the section's print cap", () => {
+    const achievements = Array.from({ length: 12 }, (_, index) => ({
+      text: `Bullet ${index + 1}`,
+    }));
+    baseProps({
+      maxBullets: 8,
+      row: {
+        id: "exp-1",
+        title: "DevOps intern",
+        org: "Acme",
+        achievements,
+      },
+    });
+    expect(
+      screen.getByText("Up to 8 bullets print on this CV.")
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("item-drawer-bullet-8")).toBeNull();
+    expect(screen.getByTestId("item-drawer-bullet-7")).toBeInTheDocument();
+    expect(screen.getByTestId("item-drawer-add-bullet")).toBeDisabled();
+  });
+
+  it("asks before resetting a field owned by a saved version", async () => {
+    const user = userEvent.setup();
+    const pinned: CvSynthItem = {
+      id: "syn-1",
+      scope: "item",
+      variant_key: "tailored",
+      source_refs: [{ source_key: "experience", item_id: "exp-1" }],
+      source_state: [],
+      payload: {
+        description: "Pinned description",
+        achievements: [{ text: "Pinned bullet" }],
+      },
+      voice: { language: "en" },
+      status: "active",
+      source: "manual",
+      verified: true,
+      stale: false,
+      orphaned: false,
+    };
+    const { onResetField } = baseProps({
+      pinnedVariant: pinned,
+      savedVariants: [pinned],
+    });
+    const reset = screen.getByTestId("item-drawer-reset-description");
+    expect(reset).toHaveTextContent("Reset — detaches saved version");
+    await user.click(reset);
+    expect(screen.getByText("Detach the saved version?")).toBeInTheDocument();
+    expect(onResetField).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: "Reset — detaches saved version",
+      })
+    );
+    expect(onResetField).toHaveBeenCalledWith("description");
   });
 
   it("warns before opening the profile editor", async () => {

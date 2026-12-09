@@ -1224,6 +1224,8 @@
       "summaryPlaceholder": "撰写一段简短、基于事实的摘要……",
       "summaryPlaceholderFallback": "使用个人资料中的职业目标 — {{text}}",
       "summaryHint": "留空则使用个人资料中的职业目标。",
+      "summaryPinned": "已保存的版本控制此摘要。",
+      "detachSummary": "解除关联",
       "collapse": "收起",
       "configure": "配置"
     },
@@ -1592,7 +1594,8 @@
       "removed": "已从此简历移除 {{name}}",
       "suggested": "为您推荐",
       "suggestAdd": "添加 {{name}}",
-      "suggestCount_other": "{{count}} 项"
+      "suggestCount_other": "{{count}} 项",
+      "noItemsIncluded": "未包含任何项目 — 请在上下文中包含它们。"
     },
     "list": {
       "orderAria": "重新排序 {{name}} — 使用方向键、Home 或 End",
@@ -1601,7 +1604,7 @@
     },
     "skills": {
       "include": "将此 {{name}} 包含在简历中",
-      "listAria": "此简历中的技能",
+      "listAria": "此简历可用的技能",
       "subset": "此部分使用 AI 选择的子集。",
       "manageAll": "管理全部技能",
       "maxReached": "每部分最多 40 项 — 请拆分为两个部分。"
@@ -1612,6 +1615,7 @@
     "conflict": {
       "title": "此简历已在另一个标签页中更改 — 重新加载",
       "body": "重新加载以查看服务器版本。您的编辑会保留，直到您做出选择。",
+      "serverState": "服务器版本：{{title}} · {{date}}",
       "reload": "重新加载",
       "keep": "继续编辑"
     },
@@ -1626,6 +1630,9 @@
       "retry": "重试",
       "noChanges": "没有要保存的更改。",
       "useProfile": "使用个人资料文本",
+      "resetVersion": "重置 — 解除已保存版本关联",
+      "resetVersionTitle": "解除已保存版本的关联？",
+      "resetVersionBody": "此字段由已保存版本控制。重置会将其文本复制到此简历并解除固定，已保存版本保持不变。",
       "thisCvOnly": "仅此简历",
       "ownerProfile": "个人资料",
       "ownerVersion": "已保存版本",
@@ -1646,7 +1653,7 @@
       "moveBulletDown": "下移要点 {{n}}",
       "generateBullets": "生成要点",
       "generating": "生成中…",
-      "bulletCap": "简历最多打印 {{n}} 个要点。",
+      "bulletCap": "此简历最多打印 {{n}} 个要点。",
       "field": {
         "title": "标题",
         "org": "组织",

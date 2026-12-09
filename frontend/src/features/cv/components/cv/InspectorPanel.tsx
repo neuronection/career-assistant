@@ -95,6 +95,8 @@ interface InspectorPanelProps {
   overrides?: Record<string, CvOverridePatch>;
   onUpdateOverride?: (ref: string, field: string, value: string) => void;
   summaryFallback?: string;
+  summaryPinned?: boolean;
+  onDetachSummary?: () => void;
   onDuplicateBlock: (index: number) => void;
   onAddBlock: (
     kind: string,
@@ -107,7 +109,7 @@ interface InspectorPanelProps {
   onUpdateBlockProps: (index: number, patch: Record<string, unknown>) => void;
   onSetBlockHidden: (index: number, hidden: boolean) => void;
   onRemoveItem?: (sourceKey: string, itemId: string) => void;
-  onEditItem?: (sourceKey: string, itemId: string) => void;
+  onEditItem?: (sourceKey: string, itemId: string, maxBullets?: number) => void;
   onToggleItem?: (sourceKey: string, itemId: string, included: boolean) => void;
   dragIndexRef: { current: number | null };
   onDragReorder: (target: number) => void;

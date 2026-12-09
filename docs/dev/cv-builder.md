@@ -69,8 +69,8 @@ the resolver agree:
 
 | Source | Printed fields | Per-CV editable | Notes |
 |---|---|---|---|
-| basics | name, headline, email, phone, location, links, photo | name, headline, contact, location, links; photo separate | scalar (`SCALAR_KEYS`) |
-| summary | summary | summary | scalar; materializes if absent |
+| basics | name, headline, email, phone, location, links, photo | profile-owned; per-CV basics are deferred (no drawer) | scalar (`SCALAR_KEYS`) |
+| summary | summary | summary | scalar; a pinned `summary:summary` saved version owns it until `PUT /context/pin/detach` |
 | experience | title, org, period, description, bullets, item skills, item links | title, org, start, end, description, bullets; item skills/links are profile-owned (display toggles only) | paid work only |
 | projects | same | same | `kind=project` |
 | volunteer | same | same | `kind=volunteer` |
@@ -91,7 +91,7 @@ All are under `/api/v1/cv` and ownership-checked (`get_owned`).
 
 | Endpoint | Payload | Behaviour |
 |---|---|---|
-| `PUT /{cv_id}/context` | `CvContextUpdate` (`mode`, `include`, `exclude`) | replaces the selection keys; **stored `synth_pins` always survive** |
+| `PUT /{cv_id}/context` | `CvContextUpdate` (`mode`, `include`, `exclude`) | replaces the selection keys; **stored `synth_pins` always survive**. A Context group toggle sends one of these, not N item writes |
 | `PUT /{cv_id}/context/item` | `CvContextItemToggleIn` (`source_key`, `item_id`, `included`) | one surgical per-mode toggle; never a whole-selection write |
 | `PUT /{cv_id}/context/pin` | `CvSynthPinIn` (`source_key`, `item_id`, `synth_id` or null) | one item's single pin slot; promotes a pinned draft to active |
 | `PUT /{cv_id}/context/pin/detach` | `CvPinRefIn` (`source_key`, `item_id`) | materializes the pinned `description`+`achievements` into the override, then unpins |
@@ -126,8 +126,11 @@ server state; local edits stay until the user reloads or keeps editing.
 renderer, page estimator, Markdown, DOCX and ATS text all consume. It is
 derived at read time and never stored. Caps:
 
-- `max_bullets` — 1–12, default 8; `set_bullets`/the drawer store up to 12 and
-  each `items` block prints its own cap.
+- `max_bullets` — 1–12, default 8; the drawer lists and caps at the opening
+  block's own cap, and each `items` block prints its own cap.
+- **Group toggles are one write.** Include-all / exclude-all on a Context group
+  computes the per-mode selection client-side and sends one `PUT /context`; only
+  single-item toggles use `/context/item`. Replace-context preserves pins.
 - `SkillsProps.selected` / `SkillsProps.order` — max 200 ids each.
 - `ItemsBlockProps.order` — max 200 ids; "these first, then the remainder",
   tolerating ids of deleted items.
