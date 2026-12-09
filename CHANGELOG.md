@@ -6,6 +6,17 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Changed
 
+- **CV Studio edits in one place.** Each section card now lists the items it
+  prints with drag/keyboard ordering, "Remove from this CV", and one Edit
+  action that opens a single item drawer (title, org, dates, description,
+  bullets) with per-field Profile / This CV / Saved version badges, per-field
+  "Use profile text", an explicit profile-edit warning, and "Save as reusable
+  version". Editing a pinned item detaches a CV-local copy and leaves the saved
+  version untouched. The Skills section is the single place to include and
+  order skills, with undo and the 40-item split hint. Saves echo the raw
+  `updated_at`, show "Not saved — Retry", and a stale-tab save shows the
+  conflict banner instead of losing the local edits. The canvas states that the
+  preview is print-exact and editing happens in the list.
 - **CV Studio has one truthful content contract.** The preview and every
   export (PDF/DOCX/Markdown/ATS) now share one projection — section order
   (including sidebar reading order), `show_*` switches (item links, synth

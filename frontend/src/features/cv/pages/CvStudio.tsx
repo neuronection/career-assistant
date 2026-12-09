@@ -22,20 +22,12 @@ import { GenerateCvFlow } from "@/features/cv/components/cv/GenerateCvFlow";
 import { GenerateCvModal } from "@/features/cv/components/cv/GenerateCvModal";
 import { CvThumbnail } from "@/features/cv/components/cv/CvThumbnail";
 import { SegmentedRow } from "@/features/cv/components/cv/formPrimitives";
+import { formatDay } from "@/lib/time";
 import type { CvDocumentOut } from "@/types/cv";
 import type { CvTemplateSummary } from "@/types/cvTemplate";
 
-function formatStamp(iso: string | undefined): string {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? "—"
-    : date.toLocaleDateString(undefined, {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-      });
-}
+const formatStamp = (iso: string | undefined) =>
+  iso ? formatDay(iso) : "—";
 
 export function CvStudio() {
   const { t } = useTranslation();

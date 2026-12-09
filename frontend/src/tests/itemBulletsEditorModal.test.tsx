@@ -154,16 +154,18 @@ describe("ItemBulletsEditorModal", () => {
     expect(onCheck).toHaveBeenCalledWith(["Shipped the QA harness"]);
   });
 
-  it("generate is dirty-guarded when the editor has unsaved edits", async () => {
+  it("generate is dirty-guarded behind an in-app confirmation", async () => {
     const user = userEvent.setup();
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     const onGenerate = vi.fn().mockResolvedValue(["Drafted bullet A"]);
     mount({ base: BASE, onGenerate });
     await user.type(screen.getByTestId("bullets-row-0"), "!");
     await user.click(screen.getByTestId("bullets-editor-generate"));
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(onGenerate).not.toHaveBeenCalled();
-    confirmSpy.mockRestore();
+    const confirms = await screen.findAllByRole("button", {
+      name: "Generate bullets",
+    });
+    await user.click(confirms[confirms.length - 1]);
+    await waitFor(() => expect(onGenerate).toHaveBeenCalledTimes(1));
   });
 
   it("re-syncs from refreshed props while untouched, preserving user edits", async () => {

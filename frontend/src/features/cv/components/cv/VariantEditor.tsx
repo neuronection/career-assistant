@@ -182,6 +182,8 @@ export function VariantEditor({
   const [genInstruction, setGenInstruction] = useState("");
   const [genAdvanced, setGenAdvanced] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [confirmGenerate, setConfirmGenerate] = useState(false);
+  const [generateError, setGenerateError] = useState("");
   const [compareOpen, setCompareOpen] = useState(false);
 
   const groupedOptions = useMemo(
@@ -251,11 +253,17 @@ export function VariantEditor({
   async function runGenerate() {
     if (!onGenerate || refs.length === 0 || generating) return;
     const dirty = hasText;
-    if (dirty && !window.confirm(t("cvSynth.editor.generateOverwrite", {
-      defaultValue: "Generate will replace the text you have typed — continue?",
-    }))) {
+    if (dirty) {
+      setConfirmGenerate(true);
       return;
     }
+    await doGenerate();
+  }
+
+  async function doGenerate() {
+    if (!onGenerate || refs.length === 0 || generating) return;
+    setConfirmGenerate(false);
+    setGenerateError("");
     setGenerating(true);
     try {
       const result = await onGenerate(
@@ -278,7 +286,7 @@ export function VariantEditor({
       if (result.language) setLanguage(result.language);
       setLoadedId(result.id ?? null);
     } catch (err) {
-      window.alert(err instanceof Error ? err.message : String(err));
+      setGenerateError(err instanceof Error ? err.message : String(err));
     } finally {
       setGenerating(false);
     }
@@ -581,6 +589,15 @@ export function VariantEditor({
                   {t("cvSynth.editor.generateFill", { defaultValue: "AI generate" })}
                 </Button>
               </div>
+              {generateError && (
+                <p
+                  role="alert"
+                  className="mt-2 rounded border border-red-300 bg-red-50 p-2 text-xs text-red-700"
+                  data-testid="synth-editor-generate-error"
+                >
+                  {generateError}
+                </p>
+              )}
               <button
                 type="button"
                 className="mt-2 text-[11px] text-[var(--as-muted-fg)] underline-offset-2 hover:underline"
@@ -998,6 +1015,16 @@ export function VariantEditor({
             setConfirmDelete(false);
             void onDelete?.();
           }}
+        />
+        <ConfirmationModal
+          open={confirmGenerate}
+          onOpenChange={(open) => !open && setConfirmGenerate(false)}
+          title={t("cvSynth.editor.generateFill", { defaultValue: "AI generate" })}
+          description={t("cvSynth.editor.generateOverwrite", {
+            defaultValue: "Generate will replace the text you have typed — continue?",
+          })}
+          confirmLabel={t("cvSynth.editor.generateFill", { defaultValue: "AI generate" })}
+          onConfirm={() => void doGenerate()}
         />
       </ModalContent>
     </Modal>

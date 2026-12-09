@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import i18next from "i18next";
+import { formatDay } from "@/lib/time";
 import type { CvIntakeSection, DraftHistoryRow } from "@/types/cvIntake";
 
 type CvReport = DraftHistoryRow["report"];
@@ -131,11 +132,7 @@ export function ReportLines({
       <p className="mt-1">
         {t("profileImport.importedAt", {
           date: updatedAt
-            ? new Date(updatedAt).toLocaleDateString(undefined, {
-                year: "numeric",
-                month: "short",
-                day: "numeric",
-              })
+            ? formatDay(updatedAt)
             : t("profileImport.earlier"),
         })}
       </p>

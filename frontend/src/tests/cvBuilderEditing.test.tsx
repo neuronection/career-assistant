@@ -197,4 +197,31 @@ describe("CvBuilder — plan 230 U1 section rows + drawer", () => {
       expect(setContextItem).toHaveBeenCalledWith("cv-1", "skills", "sk-1", true)
     );
   });
+
+  it("keeps a skill exclusion after a later Context toggle", async () => {
+    mockPreviewWithExperience();
+    cv.context = { mode: "all", include: [], exclude: [] };
+    renderBuilder();
+    await screen.findByTestId("preview-frame");
+    await openInspectorTab("context");
+    fireEvent.click(screen.getByTestId("context-toggle-skills:sk-1"));
+    await waitFor(() =>
+      expect(setContextItem).toHaveBeenCalledWith("cv-1", "skills", "sk-1", false)
+    );
+    fireEvent.click(screen.getByTestId("context-toggle-experience:exp-1"));
+    await waitFor(() =>
+      expect(setContextItem).toHaveBeenCalledWith(
+        "cv-1",
+        "experience",
+        "exp-1",
+        false
+      )
+    );
+    expect(cv.context?.exclude).toEqual(
+      expect.arrayContaining([
+        { source_key: "skills", item_id: "sk-1" },
+        { source_key: "experience", item_id: "exp-1" },
+      ])
+    );
+  });
 });
