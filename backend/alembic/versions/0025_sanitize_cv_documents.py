@@ -1,7 +1,7 @@
-"""One-way cleanup of legacy CV document state (plan 229 security pass).
+"""One-way cleanup of pre-gate CV document state (plan 229 security pass).
 
-Revision ID: 0024
-Revises: 0023
+Revision ID: 0025
+Revises: 0024
 Create Date: 2026-12-09
 
 Existing rows may have override keys the renderer never prints or a
@@ -18,8 +18,8 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 from app.services.cv.cv_state_sanitize import sanitize_cv_state
 
-revision: str = "0024"
-down_revision: str | None = "0023"
+revision: str = "0025"
+down_revision: str | None = "0024"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

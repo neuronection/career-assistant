@@ -22,7 +22,7 @@ documents. Every JSONB write is validated by pydantic on the way in.
 |---|---|---|
 | `users` | `user_model.py` | Accounts (family-normative `users`, identity-auth §5); `locale` is the optional UI locale (NULL = the instance default) |
 | `profiles` | `user_model.py` | The structured profile document — family 1:N per user (`name`, `is_default`, `last_used_at`, `preferences` + career's JSON sections; §5/§6) |
-| `auth_sessions` | `identity_model.py` | Refresh families (rotation + reuse detection, §5) |
+| `auth_sessions` | `identity_model.py` | Refresh families (rotation + reuse detection, §5); `ip`, `user_agent`, `last_seen_at` are the session-lifetime device facts (NULL for pre-86d rows, cleared on revoke) |
 | `instance_settings` | `identity_model.py` | Instance access-mode facts (`auth_mode`, `demo_mode` — init-only, §4) |
 | `audit_events` | `identity_model.py` | Append-only auth/admin audit trail (§5) |
 | `user_interests` | `user_model.py` | FK join to `interest_tags` (never JSONB) |
@@ -268,9 +268,9 @@ JSONB shapes (CV editing contract):
 - `cv_versions.content`: the compiled payload (`blocks`, `design`, `pages`,
   `snapshot`, `snapshot_index`, `template_id`) **plus** the full
   `working_content` and `context` it was compiled from. Restore writes those
-  keys back; a one-time migration (`0023_fold_cv_version_restore_payload`)
+  keys back; a one-time migration (`0024_fold_cv_version_restore_payload`)
   folds pre-change rows into this shape, and a one-way cleanup
-  (`0024_sanitize_cv_documents`) strips legacy override keys/oversized
+  (`0025_sanitize_cv_documents`) strips legacy override keys/oversized
   context that the renderer never printed or the model caps reject.
 
 ## Chat, proposals and AI

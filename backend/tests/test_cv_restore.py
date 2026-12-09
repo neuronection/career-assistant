@@ -327,7 +327,7 @@ def test_fold_only_writes_fields_the_write_gate_accepts():
     assert "cefr" not in overrides["languages:en"]
 
 
-def test_0023_batches_and_preserves_postchange_rows(tmp_path, monkeypatch):
+def test_0024_batches_and_preserves_postchange_rows(tmp_path, monkeypatch):
     """More than one batch of folded rows; post-change rows survive downgrade."""
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -341,7 +341,7 @@ def test_0023_batches_and_preserves_postchange_rows(tmp_path, monkeypatch):
     monkeypatch.setenv("CAREER_DATABASE_URL", db_url)
     monkeypatch.setattr(settings, "database_url", db_url, raising=False)
     config = Config("alembic.ini")
-    command.upgrade(config, "0022")
+    command.upgrade(config, "0023")
 
     old_content = {
         "blocks": BLOCKS,
@@ -392,7 +392,7 @@ def test_0023_batches_and_preserves_postchange_rows(tmp_path, monkeypatch):
         await engine.dispose()
 
     asyncio.run(seed())
-    command.upgrade(config, "0023")
+    command.upgrade(config, "0024")
     con = __import__("sqlite3").connect(db_path)
     try:
         rows = con.execute("SELECT version, content FROM cv_versions ORDER BY version").fetchall()
@@ -404,7 +404,7 @@ def test_0023_batches_and_preserves_postchange_rows(tmp_path, monkeypatch):
     assert is_folded_version(first) and is_folded_version(last_old)
     assert post == post_content, "a post-change row is never folded"
 
-    command.upgrade(config, "0024")
+    command.upgrade(config, "0025")
     con = __import__("sqlite3").connect(db_path)
     try:
         post = json.loads(
@@ -414,7 +414,7 @@ def test_0023_batches_and_preserves_postchange_rows(tmp_path, monkeypatch):
         con.close()
     assert all("photo" not in patch for patch in post["working_content"]["overrides"].values())
 
-    command.downgrade(config, "0022")
+    command.downgrade(config, "0023")
     con = __import__("sqlite3").connect(db_path)
     try:
         first = json.loads(
@@ -429,7 +429,7 @@ def test_0023_batches_and_preserves_postchange_rows(tmp_path, monkeypatch):
     assert "working_content" in post and "context" in post
 
 
-def test_0024_sanitizes_legacy_documents_and_versions(tmp_path, monkeypatch):
+def test_0025_sanitizes_legacy_documents_and_versions(tmp_path, monkeypatch):
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     from app.core.config import settings
@@ -441,7 +441,7 @@ def test_0024_sanitizes_legacy_documents_and_versions(tmp_path, monkeypatch):
     monkeypatch.setenv("CAREER_DATABASE_URL", db_url)
     monkeypatch.setattr(settings, "database_url", db_url, raising=False)
     config = Config("alembic.ini")
-    command.upgrade(config, "0023")
+    command.upgrade(config, "0024")
 
     pins = {f"experience:{n}": str(uuid.uuid4()) for n in range(150)}
     pins["badkey"] = "x"
@@ -505,7 +505,7 @@ def test_0024_sanitizes_legacy_documents_and_versions(tmp_path, monkeypatch):
         await engine.dispose()
 
     asyncio.run(seed())
-    command.upgrade(config, "0024")
+    command.upgrade(config, "0025")
 
     con = __import__("sqlite3").connect(db_path)
     try:
@@ -535,7 +535,7 @@ def test_0024_sanitizes_legacy_documents_and_versions(tmp_path, monkeypatch):
 
 
 def test_normalize_keeps_individually_valid_fields():
-    """One over-bound scalar must not discard a printable sibling (0024)."""
+    """One over-bound scalar must not discard a printable sibling (0025)."""
     from app.services.cv.cv_state_sanitize import normalize_override_patch
 
     patch = normalize_override_patch(
@@ -545,7 +545,7 @@ def test_normalize_keeps_individually_valid_fields():
     assert patch == {"description": "Valid printable text"}
 
 
-def test_0023_upgrades_and_downgrades_a_seeded_sqlite_row(tmp_path, monkeypatch):
+def test_0024_upgrades_and_downgrades_a_seeded_sqlite_row(tmp_path, monkeypatch):
     """The real migration folds a stored row and its down-revision un-folds it."""
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -559,7 +559,7 @@ def test_0023_upgrades_and_downgrades_a_seeded_sqlite_row(tmp_path, monkeypatch)
     monkeypatch.setenv("CAREER_DATABASE_URL", db_url)
     monkeypatch.setattr(settings, "database_url", db_url, raising=False)
     config = Config("alembic.ini")
-    command.upgrade(config, "0022")
+    command.upgrade(config, "0023")
 
     old_content = {
         "blocks": BLOCKS,
@@ -605,7 +605,7 @@ def test_0023_upgrades_and_downgrades_a_seeded_sqlite_row(tmp_path, monkeypatch)
         await engine.dispose()
 
     asyncio.run(seed())
-    command.upgrade(config, "0023")
+    command.upgrade(config, "0024")
     con = __import__("sqlite3").connect(db_path)
     try:
         content = json.loads(
@@ -619,7 +619,7 @@ def test_0023_upgrades_and_downgrades_a_seeded_sqlite_row(tmp_path, monkeypatch)
     )
     assert content["context"]["mode"] == "custom"
 
-    command.downgrade(config, "0022")
+    command.downgrade(config, "0023")
     con = __import__("sqlite3").connect(db_path)
     try:
         content = json.loads(

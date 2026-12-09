@@ -147,7 +147,7 @@ class CvService:
             )
             .values(**values)
         )
-        if result.rowcount != 1:
+        if result.rowcount != 1:  # type: ignore[attr-defined]
             await self.db.rollback()
             raise ConflictError("The CV changed since you loaded it — reload before saving.")
         await self.db.commit()
@@ -211,7 +211,7 @@ class CvService:
                 )
                 .values(**values)
             )
-            if result.rowcount == 1:
+            if result.rowcount == 1:  # type: ignore[attr-defined]
                 await self.db.commit()
                 current = await self.get_owned(cv_id, user_id)
                 await self.db.refresh(current)

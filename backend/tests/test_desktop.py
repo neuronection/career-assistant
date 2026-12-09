@@ -315,6 +315,22 @@ def test_within_quiet_hours_overnight_window():
     assert within_quiet_hours({"start": "bad", "end": "07:00"}, late) is False
 
 
+def test_quiet_hours_compute_in_utc_when_profile_zone_unset():
+    """No chosen zone (the new default) must not disable the guard.
+
+    Quiet hours are evaluated against UTC when the profile has no zone;
+    the unset value stays `None` rather than being rewritten to `"UTC"`.
+    """
+    from datetime import datetime
+
+    from app.schemas.profile import BasicSection
+    from app.services.notification_channels import within_quiet_hours
+
+    assert BasicSection().timezone is None
+    quiet = {"start": "00:00", "end": "23:59"}
+    assert within_quiet_hours(quiet, datetime(2026, 1, 15, 3, 30, tzinfo=UTC)) is True
+
+
 # ------------------------------------------------------- preferences endpoints
 
 

@@ -169,9 +169,9 @@ and `context` it was compiled from, alongside `blocks`, `design`, `pages`,
 `snapshot` and `snapshot_index`; restore writes those keys back so text, order,
 context and pins round-trip. Two migrations make existing data match:
 
-- **`0023_fold_cv_version_restore_payload`** folds pre-change version rows into
+- **`0024_fold_cv_version_restore_payload`** folds pre-change version rows into
   the restorable shape (idempotent via `cv_restore_fold`).
-- **`0024_sanitize_cv_documents`** is a one-way cleanup of legacy
+- **`0025_sanitize_cv_documents`** is a one-way cleanup of legacy
   `cv_documents`/`cv_versions` state — it strips override keys the renderer
   never prints and context above the model caps (which would otherwise make
   autosave/response validation fail). The removed keys were never renderable

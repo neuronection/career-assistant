@@ -2011,7 +2011,7 @@
         "type": "string"
       },
       "BasicSection": {
-        "description": "Stage-aware basics: grade/years fields are student-only.\n\n`timezone` is the IANA zone quiet hours (36), digests/check-ins (29)\nand misfire scheduling resolve against \u2014 never a UTC offset string.\nContact fields (full_name/email/phone/headline/links) land with;\n`full_name` mirrors the account's display name.",
+        "description": "Stage-aware basics: grade/years fields are student-only.\n\n`timezone` is the IANA zone quiet hours (36), digests/check-ins (29)\nand misfire scheduling resolve against \u2014 never a UTC offset string.\n`None` means the user has not chosen a zone: computations fall back to\nUTC at dispatch time, but the unset value is preserved (never written\nas `\"UTC\"` on the user's behalf). Contact fields\n(full_name/email/phone/headline/links) land with; `full_name` mirrors\nthe account's display name.",
         "properties": {
           "birth_year": {
             "anyOf": [
@@ -2107,10 +2107,16 @@
             "type": "string"
           },
           "timezone": {
-            "default": "UTC",
-            "maxLength": 60,
-            "title": "Timezone",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
           },
           "work_authorization": {
             "anyOf": [
@@ -31624,6 +31630,129 @@
         "title": "UserPresetOut",
         "type": "object"
       },
+      "UserProfileEnvelope": {
+        "description": "The family user-profile envelope (`schemaVersion: 1`).\n\n`userId`/`email` are account identity; `fullName`/`bio`/`timezone`/\n`links` come from career's Default profile; `details` is career-owned.",
+        "properties": {
+          "avatarUrl": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatarurl"
+          },
+          "bio": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Bio",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "displayName": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Displayname",
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 320,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          },
+          "fullName": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Fullname",
+            "type": "string"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/UserProfileLinkOut"
+            },
+            "maxItems": 8,
+            "title": "Links",
+            "type": "array"
+          },
+          "schemaVersion": {
+            "const": 1,
+            "default": 1,
+            "title": "Schemaversion",
+            "type": "integer"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "updatedAt": {
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "userId": {
+            "title": "Userid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "displayName",
+          "email",
+          "details",
+          "updatedAt"
+        ],
+        "title": "UserProfileEnvelope",
+        "type": "object"
+      },
+      "UserProfileLinkOut": {
+        "description": "One ordered profile link; bounds mirror the family schema.",
+        "properties": {
+          "kind": {
+            "default": "other",
+            "enum": [
+              "linkedin",
+              "github",
+              "portfolio",
+              "website",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Label",
+            "type": "string"
+          },
+          "url": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "UserProfileLinkOut",
+        "type": "object"
+      },
       "UserProviderDetailOut": {
         "properties": {
           "endpoints": {
@@ -58204,6 +58333,28 @@
         ]
       }
     },
+    "/api/v1/me/profile": {
+      "get": {
+        "description": "Read-only family user-profile envelope for the caller's Default profile.\n\n`/me` is profile-binding exempt, so this works without `X-Profile-Id`;\nthe endpoint ignores any header (own or foreign) and never borrows\nthe active profile. A missing Default row (data bug) falls back to\nthe account identity in memory and omits `details.profileId` \u2014 this\nGET never writes or provisions. Career's rich `/profile` editor and\n`/settings/account` remain the write surfaces.",
+        "operationId": "get_my_profile_api_v1_me_profile_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileEnvelope"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get My Profile",
+        "tags": [
+          "me"
+        ]
+      }
+    },
     "/api/v1/me/profile-proposals": {
       "get": {
         "operationId": "list_profile_proposals_api_v1_me_profile_proposals_get",
@@ -59113,6 +59264,32 @@
           }
         },
         "summary": "List My Sessions",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/sessions/revoke-others": {
+      "post": {
+        "description": "Sign out every family **except** the caller's (health's semantics).\n\nUnlike `POST /auth/logout-all` this keeps the current family live and\ndoes not bump `users.token_version`, so a user who suspects a lost\ndevice does not have to sign in again on the device they are holding.\nEach revoked family's refresh chain dies immediately and the sweep is\naudited (`auth.session_revoke_others`).",
+        "operationId": "revoke_other_sessions_api_v1_me_sessions_revoke_others_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Revoke Other Sessions Api V1 Me Sessions Revoke Others Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Revoke Other Sessions",
         "tags": [
           "me"
         ]

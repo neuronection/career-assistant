@@ -288,7 +288,11 @@ async def test_notification_write_flow_through_registry(db, kinds):
     from app.models.engagement_model import NotificationKind, NotificationKindPref
     from app.models.user_model import User
 
-    kind = (await db.execute(select(NotificationKind))).scalars().first()
+    kind = (
+        (await db.execute(select(NotificationKind).where(NotificationKind.mutable.is_(True))))
+        .scalars()
+        .first()
+    )
     user = User(email="tool-mute@example.com", password_hash=hash_password("pw123456"))
     db.add(user)
     await db.commit()

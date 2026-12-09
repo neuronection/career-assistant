@@ -200,7 +200,7 @@ def _skill_line(skill: Any) -> str:
     return str(skill.get("_text") or skill.get("label") if isinstance(skill, dict) else skill)
 
 
-def _template_design(template: object | None) -> dict | None:
+def _template_design(template: Any) -> dict | None:
     """The design tokens a template row carries (lint fallback)."""
     if template is None:
         return None
@@ -252,12 +252,12 @@ def to_markdown(version_payload: dict) -> str:
                     lines.append(f"- {achievement.get('text') or ''}")
                 if item.get("skills"):
                     lines.append(", ".join(str(skill) for skill in item["skills"]))
-                links = [
+                item_links = [
                     display_link(link) for link in item.get("links") or [] if isinstance(link, dict)
                 ]
-                links = [text for text in links if text]
-                if links:
-                    lines.append(" · ".join(links))
+                item_links = [text for text in item_links if text]
+                if item_links:
+                    lines.append(" · ".join(item_links))
         elif kind == "synth_items":
             lines.append(f"## {_heading_of(kind, props)}")
             for entry in data:
@@ -823,8 +823,8 @@ class CvExportService:
                     "source — regenerate or review.",
                     ref=ref_key,
                 )
-        overrides: dict[str, dict] = (cv.working_content or {}).get("overrides") or {}
-        for ref, patch in overrides.items():
+        manual_overrides: dict[str, dict] = (cv.working_content or {}).get("overrides") or {}
+        for ref, patch in manual_overrides.items():
             if isinstance(patch, dict) and patch and ref in trace:
                 add(
                     "synth_conflict",

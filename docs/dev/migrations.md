@@ -108,7 +108,7 @@ result is now folded into the baseline; the lesson stays.
 Both revisions are covered by fresh SQLite and temp-Postgres round-trip/data
 tests; the head literals live in `test_migrations.py` and `test_autopilot.py`.
 
-The current head is **`0022`**. Recent additions: `0018` is the seed-provider
+The current head is **`0025`**. Recent additions: `0018` is the seed-provider
 schema (sources, versions, runs, presets/endpoints, subscriptions/prefs,
 provenance, deferred refs, migration archive; `job_sources` provenance columns;
 widened schedule vocabulary), `0019` folds the legacy stored
@@ -127,12 +127,16 @@ templates, metric dimensions, skill packs), adds `metric_dimensions.status`
 and the `metric_category_anchors` table, and backfills only embedded literal
 keys/prompts/categories — the migration imports no `app.seeds.*` module, so
 it stays runnable now that the bank cutover has removed those modules from
-code. Both
-downgrades are runnable (`0021` maps retired paths back to published;
-`0022` drops the table/indexes/columns and the status). The historical list
-below starts at `0004`.
+code. `0023` adds the nullable session device facts (`ip`, `user_agent`,
+`last_seen_at`) the auth kit v0.7.0 records; existing rows read back NULL.
+`0024` folds pre-229 CV version snapshots into the restorable payload and
+`0025` normalizes pre-gate CV document state (one-way; see below). The
+`0021`/`0022` downgrades are runnable (`0021` maps retired paths back to
+published; `0022` drops the table/indexes/columns and the status), `0023`
+drops the device-fact columns, `0024` un-folds only marked rows, and `0025`
+is an intentional no-op. The historical list below starts at `0004`.
 
-## Later revisions (`0004`–`0012`, historical; head `0022`)
+## Later revisions (`0004`–`0012`, historical; head `0025`)
 
 - `0004_ai_cost_provenance` — call-time cost columns on `ai_generations`
   (cost, usage/price provenance, estimate method) and the new
@@ -163,10 +167,10 @@ below starts at `0004`.
   `ai_generations` (residue maps to `unknown`; no users exist).
 - `0014` — removes stored v1 job proposals, retired backfill jobs and the
   old first-boot marker (no users exist; downgrade is intentionally empty).
-- `0023_fold_cv_version_restore_payload` — folds pre-229 `cv_versions`
+- `0024_fold_cv_version_restore_payload` — folds pre-229 `cv_versions`
   rows into a restorable `working_content`/`context` payload (marked
-  `_restore_fold: "0023"`; downgrade un-folds only marked rows).
-- `0024_sanitize_cv_documents` — one-way cleanup of stored CV state
+  `_restore_fold: "0024"`; downgrade un-folds only marked rows).
+- `0025_sanitize_cv_documents` — one-way cleanup of stored CV state
   written before the write gate: strips non-renderable override keys, bounds
   stored override list values (`links`, `skills`, `achievements`), and clamps
   `blocks`, `overrides` and `context.include`/`exclude`/`synth_pins` in

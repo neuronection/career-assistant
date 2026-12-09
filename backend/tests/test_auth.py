@@ -522,6 +522,90 @@ async def test_session_list_and_revoke(client):
     assert rotated.status_code == 401
 
 
+async def test_revoke_others_keeps_the_current_family(client):
+    """86d.1: the kit route sweeps every other family through career's
+    adapter; the caller's refresh chain stays live."""
+    registered = await client.post(
+        "/api/v1/auth/register", json={"email": "sweep@example.com", "password": PASSWORD}
+    )
+    mine = session_headers(registered)
+    my_refresh = _refresh_cookie(registered)
+    second = await client.post(
+        "/api/v1/auth/login", json={"email": "sweep@example.com", "password": PASSWORD}
+    )
+    other_refresh = _refresh_cookie(second)
+    assert my_refresh and other_refresh
+
+    swept = await client.post("/api/v1/me/sessions/revoke-others", headers=mine)
+    assert swept.status_code == 200
+    assert swept.json() == {"revoked": 1}
+
+    dead = await client.post("/api/v1/auth/refresh", headers=_refresh_headers(other_refresh))
+    assert dead.status_code == 401
+    live = await client.post("/api/v1/auth/refresh", headers=_refresh_headers(my_refresh))
+    assert live.status_code == 200
+
+
+async def test_session_list_exposes_device_facts(client):
+    """86d.1: the kit's session row carries ip, user_agent and last_seen_at,
+    and career's adapter maps them into the list response unchanged."""
+    registered = await client.post(
+        "/api/v1/auth/register",
+        json={"email": "facts@example.com", "password": PASSWORD},
+        headers={"User-Agent": "CareerTest/1.0"},
+    )
+    headers = session_headers(registered)
+    listed = await client.get("/api/v1/me/sessions", headers=headers)
+    assert listed.status_code == 200
+    family = listed.json()[0]
+    assert family["user_agent"] == "CareerTest/1.0"
+    assert family["ip"] is not None, "issuance captures the request IP"
+    assert family["last_seen_at"] is not None, "issuance seeds the activity stamp"
+
+
+async def test_session_list_reads_null_device_facts_for_pre_migration_rows(client):
+    """A row written before 0023 (or revoke-cleared) has no device facts:
+    the adapter must return NULL, not a fabricated default."""
+    import uuid
+
+    from sqlalchemy import select
+
+    from app.core.database import AuthSessionLocal
+    from app.models.identity_model import AuthSession
+
+    headers = await register_user(client, "oldrow@example.com", PASSWORD)
+    user_id = uuid.UUID(user_id_from_headers(headers))
+    with AuthSessionLocal() as session:
+        row = session.scalars(select(AuthSession).where(AuthSession.user_id == user_id)).one()
+        row.ip = None
+        row.user_agent = None
+        row.last_seen_at = None
+        session.commit()
+
+    records = auth_kit().sessions.list_for_user(str(user_id))
+    assert len(records) == 1
+    assert (records[0].ip, records[0].user_agent, records[0].last_seen_at) == (None, None, None)
+
+
+async def test_revoke_clears_device_facts(client):
+    """Retention (§5): revoke ends the session's lifetime for IP/UA while the
+    revoked-family time stamps remain."""
+    import uuid
+
+    from app.core.database import AuthSessionLocal
+    from app.models.identity_model import AuthSession
+
+    headers = await register_user(client, "revoked-facts@example.com", PASSWORD)
+    user_id = uuid.UUID(user_id_from_headers(headers))
+    family_id = auth_kit().sessions.list_for_user(str(user_id))[0].id
+    auth_kit().sessions.revoke(family_id)
+    with AuthSessionLocal() as session:
+        row = session.get(AuthSession, uuid.UUID(family_id))
+        assert (row.ip, row.user_agent) == (None, None)
+        assert row.last_seen_at is not None
+        assert row.revoked_at is not None
+
+
 async def test_password_change_keeps_caller_and_kills_other_sessions(client):
     headers = await register_user(client, "pw@example.com", PASSWORD)
     second = mint_session_headers(email="pw@example.com")
@@ -549,6 +633,9 @@ async def test_delete_me_requires_password_and_cascades(client, db):
     from app.models.identity_model import AuthSession
     from app.models.user_model import Profile, User
 
+    # The kit (v0.7.0, 86d.1 pin) refuses the last admin's self-deletion;
+    # register a separate admin so "bye" is a regular user.
+    await register_user(client, "delete-admin@example.com", PASSWORD)
     headers = await register_user(client, "bye@example.com", PASSWORD)
     user_id = user_id_from_headers(headers)
 

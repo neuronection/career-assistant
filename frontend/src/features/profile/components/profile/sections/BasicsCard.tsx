@@ -199,6 +199,28 @@ export const BasicsCard = forwardRef<SectionCardHandle, BasicsCardProps>(
             placeholder={t("profileSection.placeholderCountry")}
             testId="basics-country"
           />
+          {variant === "page" && (
+            <div className="sm:col-span-2 space-y-1">
+              <TextField
+                label={t("profileSection.timezone")}
+                value={draft.timezone ?? ""}
+                onChange={(v) => patch({ timezone: v.trim() ? v.trim() : null })}
+                maxLength={60}
+                placeholder={t("profileSection.timezonePlaceholder")}
+                hint={draft.timezone ? t("profileSection.timezoneHint") : undefined}
+                testId="basics-timezone"
+              />
+              {!draft.timezone && (
+                <p
+                  className="text-xs text-[var(--as-muted-fg)]"
+                  data-testid="basics-timezone-unset"
+                >
+                  {t("profileSection.timezoneNotSet")} —{" "}
+                  {t("profileSection.timezonePrompt")}
+                </p>
+              )}
+            </div>
+          )}
           <div className="sm:col-span-2 space-y-2">
             <p className="text-xs text-[var(--as-muted-fg)]">{t("profileSection.links")}</p>
             {links.map((link, i) => (

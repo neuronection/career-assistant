@@ -7,7 +7,7 @@ layer and freezes the selection as `mode="custom"` with the applied synth
 pins. The helper is pure (a dict in, a dict out) so the migration and its
 test share one implementation.
 
-Folded rows carry `working_content["_restore_fold"] = "0023"`. The
+Folded rows carry `working_content["_restore_fold"] = "0024"`. The
 down-revision removes the added payload ONLY from marked rows, so a version
 compiled after the upgrade keeps its restorable state.
 """
@@ -15,7 +15,7 @@ compiled after the upgrade keeps its restorable state.
 from app.services.cv.cv_state_sanitize import normalize_override_patch
 
 SCALAR_SOURCES = {"basics", "summary"}
-FOLD_MARKER = "0023"
+FOLD_MARKER = "0024"
 INCLUDE_CAP = 500
 PIN_CAP = 100
 
@@ -29,7 +29,7 @@ def _item_fields(row: dict, source_key: str) -> dict:
 
 
 def is_folded_version(content: dict) -> bool:
-    """Whether this row was folded by revision 0023."""
+    """Whether this row was folded by revision 0024."""
     if not isinstance(content, dict):
         return False
     working = content.get("working_content")
