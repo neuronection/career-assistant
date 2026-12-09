@@ -40,6 +40,13 @@ class AuthSession(UUIDPrimaryKeyMixin, Base):
     client_label: Mapped[str] = mapped_column(
         String(200), nullable=False, default="", server_default=""
     )
+    # Device facts observed at issuance (identity-auth §5/§12, personal
+    # data): captured once, cleared on revoke; `last_seen_at` is the
+    # throttled activity stamp written by `SessionStore.touch`. All
+    # nullable — pre-migration rows read back NULL, never a default.
+    ip: Mapped[str | None] = mapped_column(String(45), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(TZDateTime(), nullable=False, default=_utcnow)
 
 
