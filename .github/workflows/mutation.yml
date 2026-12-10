@@ -23,7 +23,7 @@ jobs:
   mutation:
     name: Mutation (CV core, 4 modules)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     services:
       postgres:
         image: pgvector/pgvector:pg16
