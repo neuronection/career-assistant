@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   mutation:
-    name: Mutation (CV core, 4 modules)
+    name: Mutation (CV projection)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
