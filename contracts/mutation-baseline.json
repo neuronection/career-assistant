@@ -2,10 +2,7 @@
   "schemaVersion": 1,
   "score": null,
   "modules": [
-    "app/services/cv/cv_projection.py",
-    "app/services/cv/cv_override_rules.py",
-    "app/services/cv/cv_service.py",
-    "app/services/cv/cv_synth_service.py"
+    "app/services/cv/cv_projection.py"
   ],
-  "note": "Null until the first weekly run records the score; then it may only rise."
+  "note": "Starts with cv_projection (4-module generation does not fit the lane budget); add the other three once the ratchet is stable."
 }
