@@ -82,6 +82,7 @@ careerassistant = "app.shell:run"
 dev = [
     "hypothesis>=6.170.36",
     "jsonschema>=4.26.0",
+    "mutmut>=3.10.0",
     "mypy>=1.11",
     "pyinstaller>=6.0",
     "pytest>=9.0",
@@ -93,6 +94,7 @@ dev = [
     "pytest-timeout>=2.3",
     "pytest-xdist>=3.6",
     "ruff>=0.14",
+    "schemathesis>=4.35.3",
 ]
 
 [build-system]
