@@ -333,7 +333,9 @@ def junit_file_counts(paths: Iterable[Path]) -> tuple[dict[str, int], int]:
     return counts, unattributed
 
 
-def verify_junit(junit_paths: Iterable[Path], manifest_path: Path) -> list[str]:
+def verify_junit(junit_paths: Iterable[Path], manifest_path: Path,
+                 max_spread: float | None = None,
+                 advisory: bool = False) -> list[str]:
     """Prove the shard JUnit union executed every collected file's cases once.
 
     A shard is a set of whole files — ``--dist loadfile`` never splits one
@@ -354,6 +356,7 @@ def verify_junit(junit_paths: Iterable[Path], manifest_path: Path) -> list[str]:
     Returns:
         Human-readable violations (empty when the union matches the collection).
     """
+    junit_paths = list(junit_paths)
     collected = collected_node_counts(manifest_path)
     executed, unattributed = junit_file_counts(junit_paths)
     problems: list[str] = []
@@ -374,6 +377,22 @@ def verify_junit(junit_paths: Iterable[Path], manifest_path: Path) -> list[str]:
             problems.append(f"{file}: {actual} executed > {expected} collected (doubled?)")
     for file in sorted(set(executed) - set(collected)):
         problems.append(f"{file}: executed but not collected")
+    if max_spread is not None and len(junit_paths) >= 2:
+        times = []
+        for path in junit_paths:
+            root = ET.parse(path).getroot()
+            times.append(sum(float(suite.get("time") or 0)
+                             for suite in root.iter("testsuite")))
+        peak = max(times)
+        low = min(times)
+        spread = ((peak - low) / peak * 100) if peak else 0.0
+        if spread > max_spread:
+            message = (f"observed shard spread {spread:.1f}% exceeds "
+                       f"{max_spread}%")
+            if advisory:
+                print(f"WARN: {message}", file=sys.stderr)
+            else:
+                problems.append(message)
     return problems
 
 
@@ -539,6 +558,17 @@ def main(argv: list[str] | None = None) -> int:
         help="prove these shard JUnit reports executed every node in --files",
     )
     parser.add_argument(
+        "--max-spread",
+        type=float,
+        default=None,
+        help="with --verify-junit: fail (or warn) above this observed shard spread",
+    )
+    parser.add_argument(
+        "--max-spread-advisory",
+        action="store_true",
+        help="with --max-spread: warn instead of failing",
+    )
+    parser.add_argument(
         "--durations",
         type=Path,
         default=None,
@@ -552,7 +582,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.verify_junit:
         if not args.files:
             parser.error("--verify-junit needs --files (the whole-tree node manifest)")
-        problems = verify_junit(args.verify_junit, args.files)
+        problems = verify_junit(args.verify_junit, args.files,
+                                max_spread=args.max_spread,
+                                advisory=args.max_spread_advisory)
         if problems:
             for problem in problems:
                 print(f"FAIL: {problem}", file=sys.stderr)

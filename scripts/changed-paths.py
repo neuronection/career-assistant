@@ -85,6 +85,9 @@ INFRA_PATHS = (
     "pyproject.toml",
     "uv.lock",
 )
+E2E_PATHS = ("e2e/",)
+PACKAGING_PATHS = ("packaging/",)
+DOCKER_PATHS = ("docker/", "Dockerfile", ".dockerignore")
 REPO_WIDE_SCANNER_TESTS = ("tests/test_no_private_integration_mentions.py",)
 
 
@@ -179,16 +182,44 @@ def classify_paths(
             "non-empty diff is provably backend-disjoint"
         )
     )
+    fail_closed = bool(unknown) or not normalized
+    docs_only = bool(normalized) and all(
+        matches_pattern(path, docs) for path in normalized
+    )
+    e2e = fail_closed or any(matches_pattern(path, E2E_PATHS) for path in normalized)
+    packaging = fail_closed or any(
+        matches_pattern(path, PACKAGING_PATHS) for path in normalized
+    )
+    docker = fail_closed or any(
+        matches_pattern(path, DOCKER_PATHS) for path in normalized
+    )
+    frontend_hit = fail_closed or any(
+        matches_pattern(path, frontend) for path in normalized
+    )
+    lanes = {
+        "backend": bool(backend_read_hits or unknown) or fail_closed,
+        "frontend": frontend_hit,
+        "e2e": e2e,
+        "docs": any(matches_pattern(path, docs) for path in normalized),
+        "packaging": packaging,
+        "docker": docker,
+        "docs_only": docs_only,
+    }
     return {
         "backend": bool(backend_read_hits or unknown),
         "backend_read_hits": backend_read_hits,
         "frontend": any(matches_pattern(path, frontend) for path in normalized),
-        "docs": any(matches_pattern(path, docs) for path in normalized),
+        "docs": lanes["docs"],
         "infra": any(matches_pattern(path, infra) for path in normalized),
         "unknown": unknown,
         "has_unknown": bool(unknown),
         "skippable_backend": False,
         "skippable_reason": reason,
+        "docs_only": docs_only,
+        "e2e": lanes["e2e"],
+        "packaging": lanes["packaging"],
+        "docker": lanes["docker"],
+        "lanes": lanes,
     }
 
 
@@ -287,6 +318,24 @@ def _self_check() -> None:
         for key, value in expected.items():
             assert result[key] == value, f"self-check: {paths} -> {key}={result[key]!r}"
         assert result["skippable_backend"] is False, f"self-check: {paths} certified a skip"
+    lane_cases = [
+        (["docs/user/guide.md"], {"docs_only": True, "e2e": False,
+                                  "packaging": False, "docker": False}),
+        (["docs/dev/testing.md"], {"docs_only": True}),
+        (["frontend/src/App.tsx"], {"docs_only": False, "frontend": True}),
+        (["e2e/test_cv.py"], {"e2e": True, "docs_only": False}),
+        (["packaging/spec.py"], {"packaging": True, "docs_only": False}),
+        (["docker/Dockerfile"], {"docker": True, "docs_only": False}),
+        ([], {"docs_only": False, "e2e": True, "packaging": True,
+              "docker": True}),
+        (["unknown/file.txt"], {"docs_only": False, "e2e": True,
+                                "packaging": True, "docker": True}),
+    ]
+    for paths, expected in lane_cases:
+        result = classify_paths(paths)
+        for key, value in expected.items():
+            assert result[key] == value, (
+                f"lane self-check: {paths} -> {key}={result[key]!r}")
     assert "every tracked file" in classify_paths(["backend/app/x.py"])["skippable_reason"]
     reduced = tuple(path for path in BACKEND_READ_PATHS if path != "backend/")
     assert missing_required_paths(REQUIRED_BACKEND_READ, reduced) == ["backend/"]
@@ -312,6 +361,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--diff-file", type=Path, help="read synthetic paths instead of git")
     parser.add_argument("--json", action="store_true", help="print machine-readable JSON")
+    parser.add_argument("--lanes", action="store_true", help="print only the CI lane map")
+    parser.add_argument(
+        "--github-output",
+        type=Path,
+        help="append lane key=value lines to a GitHub output file",
+    )
     parser.add_argument("--check", action="store_true", help="run the built-in self-check")
     args = parser.parse_args(argv)
 
@@ -321,7 +376,13 @@ def main(argv: list[str] | None = None) -> int:
     paths = read_diff_file(args.diff_file) if args.diff_file else git_changed_paths(args.base)
     result = classify_paths(paths)
     payload = {"base": None if args.diff_file else args.base, "paths": paths, **result}
-    if args.json:
+    if args.github_output:
+        with args.github_output.open("a", encoding="utf-8") as handle:
+            for key, value in sorted(result["lanes"].items()):
+                handle.write(f"{key}={'true' if value else 'false'}\n")
+    if args.lanes:
+        print(json.dumps(result["lanes"], indent=2, sort_keys=True))
+    elif args.json:
         print(json.dumps(payload, indent=2, sort_keys=True))
     else:
         print(f"{len(paths)} changed path(s)")

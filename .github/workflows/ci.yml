@@ -14,6 +14,29 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.lanes.outputs.docs_only }}
+      e2e: ${{ steps.lanes.outputs.e2e }}
+      packaging: ${{ steps.lanes.outputs.packaging }}
+      docker: ${{ steps.lanes.outputs.docker }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Classify changed paths
+        id: lanes
+        run: |
+          if [[ "${{ github.event_name }}" != "pull_request" ]]; then
+            printf 'docs_only=false\ne2e=true\npackaging=true\ndocker=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          python3 scripts/changed-paths.py --base "origin/${{ github.base_ref }}" --github-output "$GITHUB_OUTPUT"
+
   backend:
     name: Backend (ruff + pytest) — shard ${{ matrix.shard }}/2
     runs-on: ubuntu-latest
@@ -219,7 +242,7 @@ jobs:
           python3 ../scripts/check-test-shards.py --verify-junit
           /tmp/junit/postgres-junit-1/junit-shard-1.xml
           /tmp/junit/postgres-junit-2/junit-shard-2.xml
-          --files /tmp/nodes.txt
+          --files /tmp/nodes.txt --max-spread 15 --max-spread-advisory
       - name: Combine shard coverage
         # Explicit inputs: a missing shard artifact is an error, not a pass.
         run: uv run coverage combine .coverage.shard-1 .coverage.shard-2
@@ -608,6 +631,8 @@ jobs:
         run: node scripts/check-zh-hans.mjs --self-test && node scripts/check-zh-hans.mjs
 
   packaging:
+    needs: changes
+    if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.docs_only != 'true')
     name: Packaging (PyInstaller bundle + smoke)
     # 22.04 keeps the bundled libpython loadable on glibc 2.35 hosts —
     # mirrors the release job (see the comment there).
@@ -659,6 +684,8 @@ jobs:
           echo "desktop launch survived 30s"
 
   docker:
+    needs: changes
+    if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.docs_only != 'true')
     name: Docker (build image + validate compose)
     runs-on: ubuntu-latest
     steps:
@@ -718,6 +745,8 @@ jobs:
           exit 1
 
   e2e:
+    needs: changes
+    if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.docs_only != 'true')
     name: E2E (Playwright smoke over mock AI)
     runs-on: ubuntu-latest
     services:
@@ -819,7 +848,7 @@ jobs:
   ci-required:
     name: CI Gate
     if: always()
-    needs: [backend, backend-gate, backend-checks, backend-sqlite, backend-sqlite-gate, backend-sqlite-checks, frontend, quality-gates, packaging, docker, e2e, docs-sync]
+    needs: [changes, backend, backend-gate, backend-checks, backend-sqlite, backend-sqlite-gate, backend-sqlite-checks, frontend, quality-gates, packaging, docker, e2e, docs-sync]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
