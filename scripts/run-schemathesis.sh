@@ -34,6 +34,7 @@ cleanup() {
 trap cleanup EXIT
 
 cd "$ROOT/backend"
+uv run alembic upgrade head
 uv run uvicorn app.main:app --host 127.0.0.1 --port "$PORT" \
   >"$ROOT/packaging/_fuzz-server.log" 2>&1 &
 server_pid=$!

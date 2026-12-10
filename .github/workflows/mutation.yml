@@ -58,6 +58,9 @@ jobs:
           python-version: "3.12"
       - name: Install
         run: uv sync --frozen
+      - name: Migrate the test database
+        working-directory: backend
+        run: uv run alembic upgrade head
       - name: Run mutation ratchet
         run: bash scripts/run-mutation.sh
       - name: Upload mutation stats
