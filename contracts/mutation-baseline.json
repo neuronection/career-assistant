@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "score": null,
+  "modules": [
+    "app/services/cv/cv_projection.py"
+  ],
+  "note": "Starts with cv_projection (4-module generation does not fit the lane budget); add the other three once the ratchet is stable."
+}

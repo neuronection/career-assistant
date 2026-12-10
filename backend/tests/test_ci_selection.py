@@ -2,11 +2,11 @@
 
 The selection is iteration tooling, never a gate: these cases pin the path
 sets, the always-run set, the static importer mapping (including parent-package
-imports), the full-suite triggers, the no-importer warning and the fact that no
-workflow wires the selection in. The curated ``REPO_ROOT_READ_LITERALS`` map is
-a discovery aid derived from the regression scan; a repo-root literal it does
-not name is not detected, which is safe only because the classifier never
-certifies a backend skip.
+imports), the full-suite triggers, the no-importer warning, and the fact that only
+the path classifier (not the iteration selection) is wired into the changes
+job. The curated ``REPO_ROOT_READ_LITERALS`` map is a discovery aid derived
+from the regression scan; a repo-root literal it does not name is not detected,
+which is safe only because the classifier never certifies a backend skip.
 """
 
 from __future__ import annotations
@@ -258,10 +258,10 @@ def test_a_full_suite_trigger_selects_every_test_file(tmp_path: Path) -> None:
     assert "tests/test_admin.py" in payload["selected"]
 
 
-def test_the_selection_is_not_wired_into_the_workflow() -> None:
+def test_only_the_path_classifier_is_wired_into_the_changes_job() -> None:
     workflow = WORKFLOW.read_text(encoding="utf-8")
+    assert "changed-paths.py" in workflow
     assert "changed-tests" not in workflow
-    assert "changed-paths" not in workflow
 
 
 def test_the_path_classifier_sets_keep_their_contract() -> None:

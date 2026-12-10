@@ -1,0 +1,60 @@
+name: contract-fuzz
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contract-fuzz-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  fuzz:
+    name: OpenAPI fuzz (test app, read-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: neuronection_career_test
+          POSTGRES_USER: neuronection_career_owner
+          POSTGRES_PASSWORD: career_dev_pw
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U neuronection_career_owner -d neuronection_career_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      CAREER_APP_ENV: test
+      CAREER_DATABASE_URL: postgresql+asyncpg://neuronection_career_owner:career_dev_pw@127.0.0.1:5433/neuronection_career_test
+      CAREER_SESSION_KEY: test-session-key-0123456789abcdefghijklmnopqrstuv
+      CAREER_REFRESH_KEY: test-refresh-key-0123456789abcdefghijklmnopqrstuv
+      CAREER_DATA_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY
+      CAREER_MOCK_AI: "1"
+      CAREER_RATELIMIT_AI: "0"
+      CAREER_RATELIMIT_ENABLED: "false"
+      CAREER_SCHEDULER_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: uv sync --frozen
+      - name: Run schemathesis (report-first)
+        run: bash scripts/run-schemathesis.sh
+      - name: Upload fuzz log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: contract-fuzz
+          path: |
+            packaging/_fuzz-server.log
+          if-no-files-found: ignore
