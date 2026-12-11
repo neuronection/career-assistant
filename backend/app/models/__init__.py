@@ -78,6 +78,14 @@ from app.models.metric_model import (
     SkillTransferability,
     UserMetricProfile,
 )
+from app.models.persona_model import (
+    AIPersona,
+    AIPersonaDefault,
+    AIPersonaLocale,
+    AIPersonaSkillDefault,
+    AIPersonaToolRule,
+    AIPersonaVersion,
+)
 from app.models.posting_model import (
     JobPosting,
     JobSource,
@@ -108,7 +116,7 @@ from app.models.seed_model import (
     SourcePref,
 )
 from app.models.settings_model import AppSetting
-from app.models.skill_pack_model import AISkillPack  # noqa: F401
+from app.models.skill_pack_model import AISkillPack, AISkillPackLocale
 from app.models.smart_search_model import SmartQueryCache  # noqa: F401 -- registry import
 from app.models.taxonomy_model import InterestTag, Skill, SkillRelation
 from app.models.tool_grant_model import UserToolGrant
@@ -131,8 +139,16 @@ __all__ = [
     "AIGeneration",
     "AIMCPServer",
     "AIModel",
+    "AIPersona",
+    "AIPersonaDefault",
+    "AIPersonaLocale",
+    "AIPersonaSkillDefault",
+    "AIPersonaToolRule",
+    "AIPersonaVersion",
     "AIPriceOverride",
     "AIProvider",
+    "AISkillPack",
+    "AISkillPackLocale",
     "AITaskAssignment",
     "AppSetting",
     "Application",

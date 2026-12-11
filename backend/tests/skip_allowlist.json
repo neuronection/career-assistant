@@ -166,6 +166,12 @@
       "why": "the 0019 catalog-fold round-trip needs a live throwaway Postgres database; the Postgres lane asserts it"
     },
     {
+      "id": "tests/test_persona_migration.py::test_persona_partial_uniques_on_postgres",
+      "reason_contains": "postgres lane only",
+      "when": "always",
+      "why": "the persona partial-unique round-trip needs a live throwaway Postgres database; the Postgres lane asserts it"
+    },
+    {
       "id": "tests/test_ai_provider_setup_contract.py::test_case_6_invalid_key_persists_nothing",
       "reason_contains": "AUTOCOMMIT test sessions cannot prove rollback isolation",
       "when": "always",

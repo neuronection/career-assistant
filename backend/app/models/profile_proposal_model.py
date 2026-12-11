@@ -82,6 +82,17 @@ class ProfileProposal(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     ai_generation_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("ai_generations.id", ondelete="SET NULL"), nullable=True
     )
+    # Persona snapshot for HITL replay (plan 87a): the card keeps the turn's
+    # version/locale and frozen runtime values even after a persona switch.
+    persona_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("ai_persona_versions.id", ondelete="SET NULL"), nullable=True
+    )
+    persona_locale: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    persona_locale_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("ai_persona_locales.id", ondelete="SET NULL"), nullable=True
+    )
+    variable_snapshot: Mapped[dict | None] = mapped_column(StructuredJSON, nullable=True)
+    bound_tool_keys: Mapped[list | None] = mapped_column(StructuredJSON, nullable=True)
     resolved_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
     resolve_error: Mapped[str] = mapped_column(
         String(400), nullable=False, default="", server_default=""

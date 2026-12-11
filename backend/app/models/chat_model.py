@@ -19,6 +19,12 @@ class ChatSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # Branch-tree pointer: which root-level
     # message the visible conversation starts from. Service-enforced.
     active_root_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
+    # Conversation persona pin (plan 87a): the persona applies from the next
+    # message; SET NULL keeps old conversations when a persona is removed.
+    persona_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("ai_personas.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    persona_locale: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     messages: Mapped[list["ChatMessage"]] = relationship(
         back_populates="session",

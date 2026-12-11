@@ -77,6 +77,18 @@ class AIGeneration(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # The skill-pack version that governed this call.
     pack_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
     pack_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Persona attribution (plan 87a). Plain columns, no FKs: the ledger
+    # outlives persona deletion, like pack_key above.
+    persona_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    persona_version_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    persona_locale: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    persona_locale_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    prompt_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    skill_version_ids: Mapped[list | None] = mapped_column(StructuredJSON, nullable=True)
+    bound_tool_keys: Mapped[list | None] = mapped_column(StructuredJSON, nullable=True)
+    tool_policy_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    fallback_from: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    fallback_to: Mapped[str | None] = mapped_column(String(40), nullable=True)
     # Run linkage (opt-in, no FK): the multi-step flow this call served —
     # e.g. a background job id — so a run's ledger can be consulted per
     # run. Plain columns: the audit outlives deleted CVs/jobs/users and
