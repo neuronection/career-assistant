@@ -149,6 +149,32 @@ version stripped) and either:
 
 Add or change an endpoint ⇒ update the contract in the same commit.
 
+## Admin surface contract
+
+`contracts/admin-surface.json` is the family admin-surface law (ADR-0082,
+plan 88), vendored byte-identically from the dev canonical. It declares the
+career admin resources (`app.users`, `ai.tasks`, `app.audit`,
+`tools.connectors`, `app.taxonomy`, `app.companies`, `app.storage`), their
+scopes, actions, the `is_admin` permission source, audit vocabulary, safety
+rules and per-resource adoption state. Never edit the vendored copy; change the
+dev canonical first.
+
+The route inventory is two files:
+
+- `contracts/admin-routes.source.json` — the product-owned extraction from the
+  real FastAPI route table (`app.main:app`). Every admin-gated route
+  (`require_admin` or an `/api/v1/admin` path) appears; routes not yet
+  expressible under a declared resource carry an owned, expiring
+  `manual_review` rather than being dropped.
+- `contracts/admin-routes.json` — generated, never hand-edited. Run the dev
+  repo's `scripts/generate-admin-routes.py --write --product career-assistant
+  --repo-root .`; the generator sorts and normalizes, and `--check` fails a
+  stale or hand-edited manifest. The dev gate
+  `scripts/check-admin-surface.sh --strict` diffs the manifest against the
+  contract, and `frontend/src/tests/adminSurface.test.ts` proves every declared
+  route maps to a resource or an owned `manual_review`, every career admin UI
+  route is covered, and no undeclared `/admin` route ships.
+
 ## MCP
 
 The read-scope tool registry is exposed over Streamable HTTP at `/mcp`

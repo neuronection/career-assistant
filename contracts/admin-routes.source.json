@@ -1,0 +1,3139 @@
+{
+  "schema": 1,
+  "product": "career-assistant",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/audit/ai/generations",
+      "name": "audit_generations",
+      "resource": "app.audit",
+      "ui_route": "/settings/audit",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/audit/breakdown",
+      "name": "audit_breakdown",
+      "resource": "app.audit",
+      "ui_route": "/settings/audit",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/audit/changes",
+      "name": "audit_changes",
+      "resource": "app.audit",
+      "ui_route": "/settings/audit",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/audit/events",
+      "name": "audit_events",
+      "resource": "app.audit",
+      "ui_route": "/settings/audit",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/audit/export",
+      "name": "audit_export",
+      "resource": "app.audit",
+      "ui_route": "/settings/audit",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/audit/jobs",
+      "name": "audit_jobs",
+      "resource": "app.audit",
+      "ui_route": "/settings/audit",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/audit/jobs/facets",
+      "name": "audit_job_facets",
+      "resource": "app.audit",
+      "ui_route": "/settings/audit",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/audit/jobs/failures",
+      "name": "audit_job_failures",
+      "resource": "app.audit",
+      "ui_route": "/settings/audit",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/audit/jobs/requeue",
+      "name": "audit_job_requeue",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Audit job requeue mutation not declared in app.audit career actions",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 1
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/audit/overview",
+      "name": "audit_overview",
+      "resource": "app.audit",
+      "ui_route": "/settings/audit",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/audit/production",
+      "name": "audit_production",
+      "resource": "app.audit",
+      "ui_route": "/settings/audit",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/audit/source-runs",
+      "name": "audit_source_runs",
+      "resource": "app.audit",
+      "ui_route": "/settings/audit",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/audit/timeseries",
+      "name": "audit_timeseries",
+      "resource": "app.audit",
+      "ui_route": "/settings/audit",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/catalog-mapping/settings",
+      "name": "catalog_mapping_settings",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/catalog-mapping/settings",
+      "name": "put_catalog_mapping_settings",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/companies/{key}",
+      "name": "upsert_company_profile",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Company/organization admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 17
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/extensions/capabilities",
+      "name": "extension_import_capabilities",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/extensions/desired-state",
+      "name": "get_extension_desired_state",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/extensions/desired-state",
+      "name": "put_extension_desired_state",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/extensions/installs/{install_id}/apply",
+      "name": "apply_extension_update",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/extensions/installs/{install_id}/enabled",
+      "name": "set_extension_enabled",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/extensions/installs/{install_id}/park",
+      "name": "park_extension_install",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/extensions/installs/{install_id}/preview",
+      "name": "preview_extension_update",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/extensions/installs/{install_id}/tombstone",
+      "name": "tombstone_extension_install",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/extensions/reconcile",
+      "name": "reconcile_extensions",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/extensions/sources",
+      "name": "extension_sources",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/extensions/sources",
+      "name": "add_extension_source",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/extensions/sources/mounted",
+      "name": "import_mounted_extension_source",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/extensions/sources/upload",
+      "name": "upload_extension_source",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/extensions/sources/{source_id}",
+      "name": "remove_extension_source",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/extensions/sources/{source_id}",
+      "name": "update_extension_source",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/extensions/sources/{source_id}/install",
+      "name": "install_from_source",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/extensions/sources/{source_id}/preview/{extension_id}",
+      "name": "preview_extension_install",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/extensions/sources/{source_id}/sync",
+      "name": "sync_extension_source",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/i18n/locale",
+      "name": "get_instance_locale",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "i18n / CV-template admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 10
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/i18n/locale",
+      "name": "put_instance_locale",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "i18n / CV-template admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 10
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/i18n/overlays",
+      "name": "overlay_queue",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "i18n / CV-template admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 10
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/i18n/overlays/bulk",
+      "name": "bulk_overlay_action",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "i18n / CV-template admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 10
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/i18n/overlays/draft",
+      "name": "draft_overlays",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "i18n / CV-template admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 10
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/i18n/overlays/{overlay_id}",
+      "name": "edit_overlay",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "i18n / CV-template admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 10
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/i18n/overlays/{overlay_id}/approve",
+      "name": "approve_overlay",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "i18n / CV-template admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 10
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/i18n/overlays/{overlay_id}/reject",
+      "name": "reject_overlay",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "i18n / CV-template admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 10
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/i18n/translate",
+      "name": "translate_keys",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "i18n / CV-template admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 10
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/instance",
+      "name": "update_instance",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Instance admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 1
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/jobs",
+      "name": "moderation_queue",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/jobs/bulk",
+      "name": "bulk_job_action",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/jobs/duplicate-types",
+      "name": "duplicate_job_types",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/jobs/enrichment",
+      "name": "enrichment_queue",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/jobs/enrichment/bulk",
+      "name": "bulk_enrichment",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/jobs/{duplicate_id}/merge",
+      "name": "merge_job_types",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/jobs/{job_id}/enrichment/apply",
+      "name": "apply_enrichment",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/jobs/{job_id}/enrichment/reject",
+      "name": "reject_enrichment",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/mappings/alerts",
+      "name": "mappings_alerts_get",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/mappings/alerts",
+      "name": "mappings_alerts_put",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/mappings/extract",
+      "name": "mappings_extract",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/mappings/ignore",
+      "name": "mappings_ignore",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/mappings/job-types",
+      "name": "mappings_job_types",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/mappings/map",
+      "name": "mappings_map",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/mappings/map-bulk",
+      "name": "mappings_map_bulk",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/mappings/overview",
+      "name": "mappings_overview",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/mappings/policy",
+      "name": "mappings_policy_get",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/mappings/policy",
+      "name": "mappings_policy_put",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/mappings/policy/dry-run",
+      "name": "mappings_policy_dry_run",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/mappings/postings/{posting_id}/detail",
+      "name": "mappings_detail_now",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/mappings/postings/{posting_id}/repropose",
+      "name": "mappings_repropose",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/mappings/postings/{posting_id}/trace",
+      "name": "mappings_trace",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/mappings/quality",
+      "name": "mappings_quality",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/mappings/quality/golden",
+      "name": "mappings_quality_golden",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/mappings/quality/reviews/{review_id}/resolve",
+      "name": "mappings_quality_resolve",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/mappings/quality/sample",
+      "name": "mappings_quality_sample",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/mappings/redecide",
+      "name": "mappings_redecide",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/mappings/redecide-all",
+      "name": "mappings_redecide_all",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/mappings/review",
+      "name": "mappings_review",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/mappings/snapshot",
+      "name": "mappings_snapshot",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/mappings/sources",
+      "name": "mappings_sources",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/mappings/trend",
+      "name": "mappings_trend",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/mappings/unignore",
+      "name": "mappings_unignore",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/mappings/unmap",
+      "name": "mappings_unmap",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/mappings/unmapped",
+      "name": "mappings_unmapped",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/notifications/broadcast",
+      "name": "broadcast",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Notification admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/notifications/email",
+      "name": "get_email_transport",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Notification admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 3
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/notifications/email",
+      "name": "put_email_transport",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Notification admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/organizations",
+      "name": "admin_organizations",
+      "resource": "app.companies",
+      "ui_route": "/settings/companies",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/organizations/backfill",
+      "name": "backfill_organizations",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Company/organization admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 17
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/organizations/exclusions",
+      "name": "list_organization_exclusions",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Company/organization admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 17
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/organizations/exclusions",
+      "name": "create_organization_exclusion",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Company/organization admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 17
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/organizations/exclusions/{exclusion_id}",
+      "name": "delete_organization_exclusion",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Company/organization admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 17
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/organizations/pairs",
+      "name": "list_organization_pairs",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Company/organization admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 17
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/organizations/suggestions",
+      "name": "list_organization_suggestions",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Company/organization admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 17
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/organizations/suggestions/{suggestion_id}/accept",
+      "name": "accept_organization_suggestion",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Company/organization admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 17
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/organizations/suggestions/{suggestion_id}/dismiss",
+      "name": "dismiss_organization_suggestion",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Company/organization admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 17
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/organizations/thresholds",
+      "name": "get_organization_thresholds",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Company/organization admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 17
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/organizations/thresholds",
+      "name": "set_organization_thresholds",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Company/organization admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 17
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/organizations/{org_id}/aliases",
+      "name": "list_organization_aliases",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Company/organization admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 17
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/organizations/{org_id}/aliases",
+      "name": "add_organization_alias",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Company/organization admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 17
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/organizations/{org_id}/aliases/{alias_id}",
+      "name": "delete_organization_alias",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Company/organization admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 17
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/organizations/{org_id}/aliases/{alias_id}/state",
+      "name": "set_organization_alias_state",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Company/organization admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 17
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/organizations/{org_id}/merge",
+      "name": "merge_organization",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Company/organization admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 17
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/organizations/{org_id}/promote",
+      "name": "promote_organization",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Company/organization admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 17
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/paths",
+      "name": "path_moderation_queue",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/paths/{path_id}/publish",
+      "name": "publish_path",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/paths/{path_id}/reject",
+      "name": "reject_path",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/posting-hygiene",
+      "name": "hygiene_overview",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/posting-hygiene/clear",
+      "name": "hygiene_clear",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/posting-hygiene/merge",
+      "name": "hygiene_merge",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/posting-hygiene/scan",
+      "name": "hygiene_scan",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/postings/connectors",
+      "name": "posting_connectors",
+      "resource": "tools.connectors",
+      "ui_route": "/settings/tools",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/postings/connectors/{key}/documentation",
+      "name": "posting_connector_documentation",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/postings/feature-map",
+      "name": "posting_feature_map",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/postings/job-proposals",
+      "name": "job_proposal_queue",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/postings/reextract",
+      "name": "reextract_postings_by_ids",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/postings/replay",
+      "name": "replay_postings_by_ids",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/postings/sources",
+      "name": "posting_sources",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/postings/sources",
+      "name": "create_posting_source",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/postings/sources/{source_id}",
+      "name": "delete_posting_source",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/postings/sources/{source_id}",
+      "name": "update_posting_source",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/postings/sources/{source_id}/probe",
+      "name": "probe_posting_source",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/postings/sources/{source_id}/runs",
+      "name": "list_source_runs",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/postings/sources/{source_id}/sync",
+      "name": "sync_posting_source",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/postings/{posting_id}/extract",
+      "name": "reextract_posting",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/postings/{posting_id}/job-proposal/apply",
+      "name": "apply_job_proposal",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/postings/{posting_id}/job-proposal/dismiss",
+      "name": "dismiss_job_proposal",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/postings/{posting_id}/job-proposal/map",
+      "name": "map_job_proposal",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/postings/{posting_id}/map",
+      "name": "manual_map_posting",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/postings/{posting_id}/remap",
+      "name": "remap_posting",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/providers",
+      "name": "list_providers",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/providers",
+      "name": "create_provider",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/providers/discover",
+      "name": "discover_provider",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/providers/import",
+      "name": "import_provider_repository",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/providers/{source_id}",
+      "name": "delete_provider",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/providers/{source_id}",
+      "name": "get_provider",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/providers/{source_id}",
+      "name": "update_provider",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/providers/{source_id}/adopt",
+      "name": "adopt_provider_version",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/providers/{source_id}/endpoints/{seed_key}/probe",
+      "name": "probe_provider_endpoint",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/providers/{source_id}/install",
+      "name": "install_official_provider",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/providers/{source_id}/items/{seed_key}/disable",
+      "name": "disable_provider_item",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/providers/{source_id}/items/{seed_key}/enable",
+      "name": "enable_provider_item",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/providers/{source_id}/items/{seed_key}/retire",
+      "name": "retire_provider_item",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/providers/{source_id}/publish",
+      "name": "publish_provider_skill_pack",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/providers/{source_id}/retire",
+      "name": "retire_provider_bank_item",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/providers/{source_id}/sync",
+      "name": "sync_provider",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/providers/{source_id}/sync-runs",
+      "name": "provider_sync_runs",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/providers/{source_id}/upload",
+      "name": "upload_provider_pack",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/providers/{source_id}/versions",
+      "name": "list_provider_versions",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/providers/{source_id}/versions/{version_id}/apply",
+      "name": "apply_provider_version",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/providers/{source_id}/versions/{version_id}/approve",
+      "name": "approve_provider_version",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/providers/{source_id}/versions/{version_id}/plan",
+      "name": "plan_provider_version",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/providers/{source_id}/versions/{version_id}/reject",
+      "name": "reject_provider_version",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/providers/{source_id}/versions/{version_id}/revoke",
+      "name": "revoke_provider_version",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/retrieval/coverage",
+      "name": "retrieval_coverage",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/retrieval/documents/status",
+      "name": "retrieval_document_status",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/retrieval/failures",
+      "name": "retrieval_failures",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/retrieval/health",
+      "name": "retrieval_health",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/retrieval/index",
+      "name": "enqueue_index",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/retrieval/maintenance",
+      "name": "retrieval_maintenance",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/retrieval/model-profiles",
+      "name": "retrieval_delete_model_profile",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/retrieval/model-profiles",
+      "name": "retrieval_model_profiles",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/retrieval/model-profiles",
+      "name": "retrieval_save_model_profile",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/retrieval/overview",
+      "name": "retrieval_overview",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/retrieval/quality",
+      "name": "retrieval_quality",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/retrieval/quality/compare",
+      "name": "retrieval_quality_compare",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/retrieval/query-health",
+      "name": "retrieval_query_health",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/retrieval/reconcile",
+      "name": "enqueue_reconcile",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/retrieval/reindex",
+      "name": "retrieval_reindex",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/retrieval/runs",
+      "name": "retrieval_runs",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/retrieval/runs/{run_id}",
+      "name": "retrieval_run",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/retrieval/runs/{run_id}/cancel",
+      "name": "retrieval_cancel_run",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/retrieval/runs/{run_id}/retry",
+      "name": "retrieval_retry_run",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/retrieval/spaces",
+      "name": "retrieval_spaces",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/retrieval/spaces",
+      "name": "retrieval_build_space",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/retrieval/spaces/{space_id}/activate",
+      "name": "retrieval_activate_space",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/retrieval/spaces/{space_id}/drop",
+      "name": "retrieval_drop_space",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/retrieval/spaces/{space_id}/retire",
+      "name": "retrieval_retire_space",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/retrieval/status",
+      "name": "retrieval_status",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/retrieval/tokenizer",
+      "name": "retrieval_tokenizer",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/retrieval/tokenizer/fetch",
+      "name": "retrieval_tokenizer_fetch",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/retrieval/tokenizer/fetch/{job_id}",
+      "name": "retrieval_tokenizer_fetch_status",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/retrieval/usage",
+      "name": "retrieval_usage",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Tools/connectors/retrieval admin surface not yet declared as contract resources",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 122
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/scheduler/schedules",
+      "name": "admin_schedules",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Scheduler admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 3
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/scheduler/schedules/{schedule_id}",
+      "name": "admin_update_schedule",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Scheduler admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 3
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/scheduler/schedules/{schedule_id}/run-now",
+      "name": "admin_run_schedule_now",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Scheduler admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/skill-relations",
+      "name": "list_skill_relations",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/skill-relations",
+      "name": "add_skill_relation",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/skill-relations/bulk",
+      "name": "bulk_skill_relation_action",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/skill-relations/runs",
+      "name": "list_skill_relation_runs",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/skill-relations/thresholds",
+      "name": "get_skill_relation_thresholds",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/skill-relations/thresholds",
+      "name": "put_skill_relation_thresholds",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/skill-relations/{relation_id}",
+      "name": "remove_skill_relation",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/skill-relations/{relation_id}/accept",
+      "name": "accept_skill_relation",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/skill-relations/{relation_id}/dismiss",
+      "name": "dismiss_skill_relation",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/skill-relations/{relation_id}/save-alias",
+      "name": "save_skill_relation_as_alias",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/skills/bulk",
+      "name": "bulk_skill_action",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/skills/proposals",
+      "name": "skill_proposals",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/skills/{skill_id}/merge",
+      "name": "merge_skill",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/skills/{skill_id}/promote",
+      "name": "promote_skill",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/storage/status",
+      "name": "get_storage_status",
+      "resource": "app.storage",
+      "ui_route": "/settings/storage",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/taxonomy/resolution/stats",
+      "name": "get_resolution_stats",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/taxonomy/resolution/thresholds",
+      "name": "get_resolution_thresholds",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/taxonomy/resolution/thresholds",
+      "name": "put_resolution_thresholds",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/taxonomy/stats",
+      "name": "taxonomy_queue_stats",
+      "resource": "app.taxonomy",
+      "ui_route": "/settings/taxonomy",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/users",
+      "name": "list_users",
+      "resource": "app.users",
+      "ui_route": "/settings/users",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/users/{user_id}",
+      "name": "update_user",
+      "resource": "app.users",
+      "ui_route": "/settings/users",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/users/{user_id}/force-logout",
+      "name": "force_logout_user",
+      "resource": "app.users",
+      "ui_route": "/settings/users",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/users/{user_id}/reset-password",
+      "name": "reset_user_password",
+      "resource": "app.users",
+      "ui_route": "/settings/users",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/assignments",
+      "name": "list_assignments",
+      "resource": "ai.tasks",
+      "ui_route": "/settings/ai-admin",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/ai/assignments/{task_type}",
+      "name": "set_assignment",
+      "resource": "ai.tasks",
+      "ui_route": "/settings/ai-admin",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/budgets",
+      "name": "list_budgets",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "AI budget admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 3
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ai/budgets",
+      "name": "create_budget",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "AI budget admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 3
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/ai/budgets/{budget_id}",
+      "name": "delete_budget",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "AI budget admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 3
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/config/summary",
+      "name": "config_summary",
+      "resource": "ai.tasks",
+      "ui_route": "/settings/ai",
+      "scope": "user",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/mcp/audit",
+      "name": "mcp_audit",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "MCP bridge admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 13
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/mcp/servers",
+      "name": "list_mcp_servers",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "MCP bridge admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 13
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ai/mcp/servers",
+      "name": "register_mcp_server",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "MCP bridge admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 13
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ai/mcp/servers/{server_id}/invoke",
+      "name": "invoke_mcp_tool",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "MCP bridge admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 13
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ai/mcp/servers/{server_id}/refresh",
+      "name": "refresh_mcp_server",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "MCP bridge admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 13
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ai/mcp/servers/{server_id}/tools/{tool_name}",
+      "name": "set_mcp_tool_enabled",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "MCP bridge admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 13
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/ai/mcp/settings",
+      "name": "update_mcp_settings",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "MCP bridge admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 13
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/mcp/status",
+      "name": "mcp_status",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "MCP bridge admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 13
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/mcp/tokens",
+      "name": "list_mcp_tokens",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "MCP bridge admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 13
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ai/mcp/tokens",
+      "name": "mint_mcp_token",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "MCP bridge admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 13
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/ai/mcp/tokens/{token_id}",
+      "name": "revoke_mcp_token",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "MCP bridge admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 13
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ai/mcp/tokens/{token_id}/rotate",
+      "name": "rotate_mcp_token",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "MCP bridge admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 13
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/mcp/tools",
+      "name": "mcp_tools",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "MCP bridge admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 13
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/models",
+      "name": "list_all_models",
+      "resource": "ai.tasks",
+      "ui_route": "/settings/ai",
+      "scope": "user",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/prices",
+      "name": "list_prices",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "AI price-override admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 3
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/ai/prices",
+      "name": "put_price",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "AI price-override admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 3
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/ai/prices/{override_id}",
+      "name": "delete_price",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "AI price-override admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 3
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/ai/providers/{provider_id}/set-default",
+      "name": "set_provider_default",
+      "resource": "ai.tasks",
+      "ui_route": "/settings/ai-admin",
+      "scope": "system",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/tasks",
+      "name": "tasks",
+      "resource": "ai.tasks",
+      "ui_route": "/settings/ai",
+      "scope": "user",
+      "role": "is_admin",
+      "source": "app.main:app route table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/usage/costs",
+      "name": "usage_costs",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "AI usage/cost admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 2
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/usage/rollups",
+      "name": "usage_rollups",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "AI usage/cost admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 2
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/web",
+      "name": "web_settings",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Web-search provider admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 9
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/ai/web",
+      "name": "update_web_settings",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Web-search provider admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 9
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/web/search-providers",
+      "name": "list_search_providers",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Web-search provider admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 9
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ai/web/search-providers",
+      "name": "create_search_provider",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Web-search provider admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 9
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/web/search-providers/catalog",
+      "name": "search_provider_catalog",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Web-search provider admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 9
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/ai/web/search-providers/{provider_id}",
+      "name": "remove_search_provider",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Web-search provider admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 9
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/ai/web/search-providers/{provider_id}",
+      "name": "update_search_provider",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Web-search provider admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 9
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ai/web/search-providers/{provider_id}/move",
+      "name": "reorder_search_provider",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Web-search provider admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 9
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ai/web/search-providers/{provider_id}/test",
+      "name": "test_search_provider",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Web-search provider admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 9
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/cv/templates/stats",
+      "name": "template_stats",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "i18n / CV-template admin surface not yet declared as a contract resource",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 10
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/taxonomy/interests",
+      "name": "create_interest",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/taxonomy/interests/{tag_id}",
+      "name": "delete_interest",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/taxonomy/interests/{tag_id}",
+      "name": "update_interest",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/taxonomy/skills",
+      "name": "create_skill",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/taxonomy/skills/{skill_id}",
+      "name": "delete_skill",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/taxonomy/skills/{skill_id}",
+      "name": "update_skill",
+      "source": "app.main:app route table",
+      "manual_review": {
+        "reason": "Taxonomy/catalog admin surface: only the declared read route is mapped; remaining endpoints pending",
+        "owner": "career",
+        "target_phase": "4",
+        "expiry": "2027-02-01",
+        "baseline_count": 34
+      }
+    }
+  ]
+}
