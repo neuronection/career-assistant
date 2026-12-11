@@ -234,6 +234,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Domain errors → 400 with message."""
         return JSONResponse(status_code=400, content={"detail": str(exc)})
 
+    from app.services.personas import PersonaApiError
+
+    @application.exception_handler(PersonaApiError)
+    async def persona_api_error_handler(request: Request, exc: PersonaApiError):
+        """Persona validation/authz failures carry a typed status and code."""
+        return JSONResponse(status_code=exc.status, content={"detail": exc.detail})
+
     @application.exception_handler(NotFoundError)
     async def not_found_handler(request: Request, exc: NotFoundError):
         """Missing entities → 404."""

@@ -50,3 +50,13 @@ def test_committed_contract_matches_live_schema():
         "`uv run --directory backend python ../scripts/check-openapi.py --update` "
         "in the same commit as the endpoint change"
     )
+
+
+def test_persona_routes_are_in_the_contract():
+    schema = _schema()
+    paths = schema["paths"]
+    assert "/api/v1/ai/personas/bootstrap" in paths
+    assert "/api/v1/ai/personas/{persona_id}" in paths
+    assert "/api/v1/ai/admin/personas" in paths
+    assert "/api/v1/ai/admin/personas/{persona_id}/publish" in paths
+    assert "/api/v1/chat/sessions/{session_id}/persona" in paths

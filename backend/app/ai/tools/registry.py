@@ -299,6 +299,7 @@ async def run_tool(
     bound_tool_keys: set[str] | None = None,
     skill_keys: frozenset[str] | None = None,
     skill_instructions: dict[str, str] | None = None,
+    persona_snapshot: dict | None = None,
 ) -> Any:
     """Validate args and execute a registry tool (the one executor).
 
@@ -351,6 +352,7 @@ async def run_tool(
             chat_session_id=chat_session_id,
             source=source,
             origin=origin,
+            persona_snapshot=persona_snapshot,
         )
     handler = tool.handler
     assert handler is not None, "callable tools always carry a handler"

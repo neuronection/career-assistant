@@ -51,10 +51,20 @@ class ResolvedToolPolicy:
         return _hash_document(self.document)
 
 
+_POLICY_CATEGORIES = frozenset({"retrieval", "data", "action", "agentic", "external", "system"})
+
+
+def _policy_category(value: str | None) -> str:
+    """Map career's display groups onto the contract's closed vocabulary."""
+    if value == "cv":
+        return "data"
+    return value if value in _POLICY_CATEGORIES else "action"
+
+
 def _registry_row(entry: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "tool_key": entry["key"],
-        "category": entry.get("category") or "action",
+        "category": _policy_category(entry.get("category")),
         "risk_class": entry.get("risk_class") or "read-only",
         "internal": bool(entry.get("internal", False)),
         "persona_selectable": bool(entry.get("persona_selectable", True)),

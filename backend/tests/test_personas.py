@@ -23,12 +23,14 @@ from app.ai.tools.langchain import full_chat_set
 from app.models.enums import AITaskType
 from tests.persona_factory import (
     add_locale,
+    add_skill_default,
     add_tool_rule,
     add_version,
     clean_personas,  # noqa: F401 - pytest fixture registered via pytestmark
     enable_flag,
     make_persona,
     make_session,
+    make_skill_pack,
     make_user,
     set_default,
 )
@@ -47,6 +49,42 @@ def test_full_binding_prompt_byte_identical():
     assert compose_chat_system(base=CHATBOT, bound_tool_keys=full_chat_set()) == CHATBOT
     assert prompt_version_for_bound(full_chat_set()) == "v14"
     assert prompt_version_for_bound(None) == "v14"
+
+
+def test_always_on_infrastructure_is_not_a_product_capability():
+    """Full optional set + `load_skill` is still the full-set prompt path."""
+    full_with_infra = full_chat_set() | {"load_skill"}
+    assert compose_chat_system(bound_tool_keys=full_with_infra) == CHATBOT
+    assert prompt_version_for_bound(full_with_infra) == "v14"
+    # The actual bind/execute set keeps the infrastructure key.
+    assert "load_skill" in full_with_infra
+    assert prompt_version_for_bound(full_chat_set() - {"search_jobs"}) == "v15"
+
+
+async def test_available_skill_with_full_tool_set_keeps_the_full_prompt_version(db):
+    from app.ai.tools.langchain import main_chat_tool_keys
+    from app.models.tool_grant_model import UserToolGrant
+
+    await enable_flag(db)
+    user = await make_user(db)
+    for key in main_chat_tool_keys():
+        db.add(UserToolGrant(user_id=user.id, tool_key=key))
+    await db.flush()
+    persona = await make_persona(db)
+    version = await add_version(db, persona)
+    await make_skill_pack(db, key="cv-tips")
+    await add_skill_default(db, version, "cv-tips", activation="available")
+    await set_default(db, persona, scope="system")
+    session = await make_session(db, user)
+
+    resolved = await resolve_turn_persona(db, session=session, user=user, now=NOW, locale="en")
+    assert resolved is not None
+    assert "load_skill" in resolved.bound_tool_keys
+    assert set(resolved.bound_tool_keys) - {"load_skill"} == full_chat_set()
+    assert resolved.prompt_version == "v14"
+    system = compose_system_for_persona(resolved)
+    assert CHATBOT_CAPABILITIES_FULL in system
+    assert "NOT available in this conversation" not in system
 
 
 def test_subset_capability_section_names_bound_tools():

@@ -69,10 +69,49 @@ def ensure_mock_registry() -> None:
 class RunRef(BaseModel):
     """Opt-in run linkage for multi-step flows: the audit row records
     which background run (and which stage of it) a call served. Plain
-    columns, no FK — the ledger outlives the run."""
+    columns, no FK — the ledger outlives the run.
+
+    Persona attribution (plan 87a) rides the same object: a chat turn
+    freezes its resolved persona once and every generation it makes
+    records the same ids/hashes. Fields are optional so every existing
+    caller keeps its current behaviour.
+    """
 
     id: uuid.UUID = Field(..., description="The run id (e.g. background job id)")
     stage: str = Field(..., description="Stage label, e.g. 'cv_draft.plan'")
+    prompt_version: str | None = Field(
+        default=None, description="Persona-resolved prompt version label, e.g. 'v15'"
+    )
+    persona_id: uuid.UUID | None = None
+    persona_version_id: uuid.UUID | None = None
+    persona_locale: str | None = None
+    persona_locale_id: uuid.UUID | None = None
+    prompt_hash: str | None = None
+    skill_version_ids: list[str] | None = None
+    bound_tool_keys: list[str] | None = None
+    tool_policy_hash: str | None = None
+    fallback_from: str | None = None
+    fallback_to: str | None = None
+
+
+def _attribution(run: RunRef | None) -> dict[str, Any] | None:
+    """The persona attribution columns ``_record`` writes for one call."""
+    if run is None:
+        return None
+    values = {
+        "prompt_version": run.prompt_version,
+        "persona_id": run.persona_id,
+        "persona_version_id": run.persona_version_id,
+        "persona_locale": run.persona_locale,
+        "persona_locale_id": run.persona_locale_id,
+        "prompt_hash": run.prompt_hash,
+        "skill_version_ids": run.skill_version_ids,
+        "bound_tool_keys": run.bound_tool_keys,
+        "tool_policy_hash": run.tool_policy_hash,
+        "fallback_from": run.fallback_from,
+        "fallback_to": run.fallback_to,
+    }
+    return {key: value for key, value in values.items() if value is not None} or None
 
 
 def register_mock_fixture[T: BaseModel](
@@ -338,6 +377,7 @@ async def _record(
     pack_version: int | None = None,
     run_id: uuid.UUID | None = None,
     run_stage: str | None = None,
+    attribution: Mapping[str, Any] | None = None,
     metadata: Mapping[str, Any] | None = None,
 ) -> AIGeneration:
     """Persist an audit row for one AI call (the row is returned so the
@@ -346,7 +386,8 @@ async def _record(
     ``metadata`` is the caller-supplied retrieval seam (plan 51 Q1a): the
     gateway stores exactly the tags it was handed (space/kind/view/chunk
     index) and never invents one. A row without tags keeps the column
-    default ``{}``.
+    default ``{}``. ``attribution`` carries the resolved persona's
+    ids/hashes for the turn (plan 87a); it never contains prompt text.
     """
     from app.ai.model_pricing import resolve_price
     from app.ai.model_pricing_data import MODEL_PRICING_COMPILED, MODEL_PRICING_ROWS
@@ -429,6 +470,25 @@ async def _record(
     )
     if metadata:
         row.metadata_json = dict(metadata)
+    if attribution:
+        for key in (
+            "persona_id",
+            "persona_version_id",
+            "persona_locale",
+            "persona_locale_id",
+            "prompt_hash",
+            "skill_version_ids",
+            "bound_tool_keys",
+            "tool_policy_hash",
+            "fallback_from",
+            "fallback_to",
+        ):
+            value = attribution.get(key)
+            if value is not None:
+                setattr(row, key, value)
+        prompt_version_value = attribution.get("prompt_version")
+        if prompt_version_value:
+            row.prompt_version = prompt_version_value
     db.add(row)
     await db.flush()
     return row
@@ -516,6 +576,7 @@ async def ainvoke_structured[T: BaseModel](
     resolved = await resolve_task_model(db, task.value, user_id)
     run_id = run.id if run is not None else None
     run_stage = run.stage if run is not None else None
+    attribution = _attribution(run)
     started = time.perf_counter()
     if resolved is None:
         error = (
@@ -538,6 +599,7 @@ async def ainvoke_structured[T: BaseModel](
             provider_type="none",
             run_id=run_id,
             run_stage=run_stage,
+            attribution=attribution,
         )
         raise AINotConfiguredError(error)
     if resolved.provider_type == "mock" and settings.is_production:
@@ -561,6 +623,7 @@ async def ainvoke_structured[T: BaseModel](
             provider_type="mock",
             run_id=run_id,
             run_stage=run_stage,
+            attribution=attribution,
         )
         raise AINotConfiguredError(error)
     from app.ai.budgets import enforce_budgets
@@ -607,6 +670,7 @@ async def ainvoke_structured[T: BaseModel](
                         pack_version=pack.version if pack else None,
                         run_id=run_id,
                         run_stage=run_stage,
+                        attribution=attribution,
                     )
                     llm_span.set(
                         {
@@ -640,6 +704,7 @@ async def ainvoke_structured[T: BaseModel](
                     pack_version=pack.version if pack else None,
                     run_id=run_id,
                     run_stage=run_stage,
+                    attribution=attribution,
                 )
                 llm_span.set(
                     {
@@ -673,6 +738,7 @@ async def ainvoke_structured[T: BaseModel](
             last_error,
             run_id=run_id,
             run_stage=run_stage,
+            attribution=attribution,
         )
         llm_span.set({"status": "error", "latency_ms": int(latency)})
         raise StructuredAIError(
@@ -749,6 +815,7 @@ async def ainvoke_agent(
     resolved = await resolve_task_model(db, task.value, user_id)
     run_id = run.id if run is not None else None
     run_stage = run.stage if run is not None else None
+    attribution = _attribution(run)
     started = time.perf_counter()
     user_text = _message_text(messages[-1]) if messages else ""
     if resolved is None:
@@ -772,6 +839,7 @@ async def ainvoke_agent(
             provider_type="none",
             run_id=run_id,
             run_stage=run_stage,
+            attribution=attribution,
         )
         raise AINotConfiguredError(error)
     if resolved.provider_type == "mock" and settings.is_production:
@@ -795,6 +863,7 @@ async def ainvoke_agent(
             provider_type="mock",
             run_id=run_id,
             run_stage=run_stage,
+            attribution=attribution,
         )
         raise AINotConfiguredError(error)
     from app.ai.budgets import enforce_budgets
@@ -839,6 +908,7 @@ async def ainvoke_agent(
                 pack_version=pack.version if pack else None,
                 run_id=run_id,
                 run_stage=run_stage,
+                attribution=attribution,
             )
             return message
         except Exception as exc:
@@ -865,6 +935,7 @@ async def ainvoke_agent(
         resolved=resolved,
         run_id=run_id,
         run_stage=run_stage,
+        attribution=attribution,
     )
     raise StructuredAIError(
         f"AI task '{task.value}' failed after {attempts} attempts: {last_error}"
@@ -941,6 +1012,8 @@ class StructuredStream:
         user: str,
         user_id=None,
         images: list[tuple[str, bytes]] | None = None,
+        run: RunRef | None = None,
+        include_pack: bool = True,
     ):
         from app.ai.providers.resolution import resolve_task_model
 
@@ -956,6 +1029,9 @@ class StructuredStream:
                 raise DomainError(f"AI rate limit reached; retry in {retry_after}s")
 
         resolved = await resolve_task_model(db, task.value, user_id)
+        run_id = run.id if run is not None else None
+        run_stage = run.stage if run is not None else None
+        attribution = _attribution(run)
         started = time.perf_counter()
         if resolved is None:
             raise AINotConfiguredError(
@@ -974,7 +1050,7 @@ class StructuredStream:
         await enforce_budgets(db, task, user_id)
         from app.ai.packs import compose_system, resolve_pack
 
-        pack = await resolve_pack(db, task.value, user_id=user_id)
+        pack = await resolve_pack(db, task.value, user_id=user_id) if include_pack else None
         effective_system = compose_system(system, pack)
 
         model = None
@@ -1072,6 +1148,9 @@ class StructuredStream:
                 resolved=resolved,
                 pack_key=pack.key if pack else None,
                 pack_version=pack.version if pack else None,
+                run_id=run_id,
+                run_stage=run_stage,
+                attribution=attribution,
             )
         except Exception as exc:
             self.error = sanitize_error_detail(f"{type(exc).__name__}: {exc}")
@@ -1099,6 +1178,9 @@ class StructuredStream:
                             "error",
                             audit_error,
                             resolved=resolved,
+                            run_id=run_id,
+                            run_stage=run_stage,
+                            attribution=attribution,
                         )
                 elif "AINotConfigured" not in self.error:
                     latency = (time.perf_counter() - started) * 1000
@@ -1115,6 +1197,9 @@ class StructuredStream:
                         "error",
                         audit_error,
                         resolved=resolved,
+                        run_id=run_id,
+                        run_stage=run_stage,
+                        attribution=attribution,
                     )
             raise
 

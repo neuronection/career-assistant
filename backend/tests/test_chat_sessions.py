@@ -6,10 +6,16 @@ career convention: foreign sessions yield 403, missing ones 404).
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import select
 
 from app.models.chat_model import ChatMessage, ChatSession
 from tests.conftest import session_headers
+from tests.persona_factory import (
+    add_version,
+    clean_personas,  # noqa: F401 - fixture
+    make_persona,
+)
 
 
 async def _create_session(client, headers, title="session admin"):
@@ -139,3 +145,32 @@ async def test_create_and_rename_responses_carry_last_activity(client, db, auth_
     )
     assert response.status_code == 200
     assert response.json()["last_activity_at"] >= created["created_at"]
+
+
+@pytest.mark.usefixtures("clean_personas")
+async def test_session_responses_expose_the_persona_pin(client, db, auth_headers):
+    from app.ai.personas.flags import set_personas_enabled
+
+    await set_personas_enabled(db, True)
+    await db.commit()
+    persona = await make_persona(db, name="Session guide")
+    await add_version(db, persona)
+    await db.commit()
+
+    session = await _create_session(client, auth_headers)
+    assert session["persona_id"] is None
+    switch = await client.post(
+        f"/api/v1/chat/sessions/{session['id']}/persona",
+        json={"persona_id": str(persona.id), "locale": "de"},
+        headers=auth_headers,
+    )
+    assert switch.status_code == 200, switch.text
+
+    renamed = await client.patch(
+        f"/api/v1/chat/sessions/{session['id']}",
+        json={"title": "with persona"},
+        headers=auth_headers,
+    )
+    assert renamed.status_code == 200
+    assert renamed.json()["persona_id"] == str(persona.id)
+    assert renamed.json()["persona_locale"] == "de"

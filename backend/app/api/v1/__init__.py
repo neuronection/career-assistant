@@ -19,6 +19,8 @@ from app.api.v1 import (
     mcp_admin,
     me,
     metrics,
+    personas,
+    personas_admin,
     posting_hygiene_admin,
     profiles,
     provider_prefs,
@@ -100,6 +102,8 @@ api_router.include_router(history.router)
 api_router.include_router(scheduler.router)
 api_router.include_router(chat.router)
 api_router.include_router(interview.router)
+api_router.include_router(personas.router)
+api_router.include_router(personas_admin.router)
 api_router.include_router(background_jobs.router)
 api_router.include_router(ai.router)
 api_router.include_router(ai_admin.router)

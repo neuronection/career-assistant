@@ -13,9 +13,9 @@ from app.ai.personas.render import (
     MAX_RENDERED_BYTES,
     MAX_TEMPLATE_BYTES,
     TemplateError,
-    render,
-    render_safe,
-    render_with_fallback,
+    render_persona,
+    render_persona_safe,
+    render_persona_with_fallback,
 )
 from app.ai.personas.variables import ALLOWED_VARIABLES
 
@@ -31,9 +31,22 @@ CONTEXT = {
 }
 
 
+def _version(template: str, *, variables: dict | None = None) -> dict:
+    if variables is None:
+        variables = {
+            key: {"type": "string", "required": False, "description": ""}
+            for key in ALLOWED_VARIABLES
+        }
+    return {
+        "prompt_template": template,
+        "variables_schema": variables,
+        "template_engine": "restricted",
+    }
+
+
 def test_allowed_variables_and_dot_paths_render():
-    out = render(
-        "Hi {{ user.first_name }}, today is {{today}} ({{ day_of_week }}).",
+    out = render_persona(
+        _version("Hi {{ user.first_name }}, today is {{today}} ({{ day_of_week }})."),
         CONTEXT,
         ALLOWED_VARIABLES,
     )
@@ -42,9 +55,27 @@ def test_allowed_variables_and_dot_paths_render():
 
 def test_unknown_variable_is_typed_with_the_token():
     with pytest.raises(TemplateError) as excinfo:
-        render("{{ unknown }}", CONTEXT, ALLOWED_VARIABLES)
+        render_persona(_version("{{ unknown }}"), CONTEXT, ALLOWED_VARIABLES)
     assert excinfo.value.code == "unknown_variable"
     assert excinfo.value.token == "unknown"
+
+
+def test_variables_schema_intersection_never_widens_code_allowlist():
+    version = _version("{{ env.SECRET }}", variables={"env.SECRET": {"required": False}})
+    with pytest.raises(TemplateError) as excinfo:
+        render_persona(version, {"env": {"SECRET": "x"}}, ALLOWED_VARIABLES)
+    assert excinfo.value.code == "unknown_variable"
+
+
+def test_required_variable_without_value_is_missing_value():
+    version = _version(
+        "{{ user.first_name }}",
+        variables={"user.first_name": {"required": True}},
+    )
+    with pytest.raises(TemplateError) as excinfo:
+        render_persona(version, {}, ALLOWED_VARIABLES)
+    assert excinfo.value.code == "missing_value"
+    assert excinfo.value.token == "user.first_name"
 
 
 def test_expression_loops_conditionals_and_includes_are_rejected():
@@ -56,7 +87,7 @@ def test_expression_loops_conditionals_and_includes_are_rejected():
         ("{{ user.name | upper }}", {"unsupported_syntax"}),
     ]
     for template, allowed_codes in cases:
-        outcome = render_safe(template, CONTEXT, ALLOWED_VARIABLES)
+        outcome = render_persona_safe(_version(template), CONTEXT, ALLOWED_VARIABLES)
         assert outcome["ok"] is False, template
         assert outcome["error"]["code"] in allowed_codes, template
 
@@ -67,37 +98,53 @@ def test_attribute_traversal_and_dunder_are_rejected():
         "{{ ''.__class__.__mro__ }}",
         "{{ user.__dict__ }}",
     ):
-        outcome = render_safe(template, CONTEXT, ALLOWED_VARIABLES)
+        outcome = render_persona_safe(_version(template), CONTEXT, ALLOWED_VARIABLES)
         assert outcome["ok"] is False, template
         assert outcome["error"]["code"] in {"unknown_variable", "unsupported_syntax"}
 
 
 def test_template_size_and_substitution_caps():
     with pytest.raises(TemplateError) as excinfo:
-        render("a" * (MAX_TEMPLATE_BYTES + 1), CONTEXT, ALLOWED_VARIABLES)
+        render_persona(_version("a" * (MAX_TEMPLATE_BYTES + 1)), CONTEXT, ALLOWED_VARIABLES)
     assert excinfo.value.code == "template_too_large"
 
     with pytest.raises(TemplateError) as excinfo:
-        render("{{ now }}" * 101, CONTEXT, ALLOWED_VARIABLES)
+        render_persona(_version("{{ now }}" * 101), CONTEXT, ALLOWED_VARIABLES)
     assert excinfo.value.code in {"too_many_substitutions", "unknown_variable"}
+
+
+def test_unpaired_surrogate_is_invalid_encoding():
+    with pytest.raises(TemplateError) as excinfo:
+        render_persona(_version("hi \ud800"), CONTEXT, ALLOWED_VARIABLES)
+    assert excinfo.value.code == "invalid_encoding"
 
 
 def test_rendered_output_truncates_at_the_utf8_boundary():
     huge = "é" * (MAX_RENDERED_BYTES // 2 + 10)
-    out = render("{{ now }}", {"now": huge}, ALLOWED_VARIABLES)
+    out = render_persona(_version("{{ now }}"), {"now": huge}, ALLOWED_VARIABLES)
     assert len(out.encode("utf-8")) <= MAX_RENDERED_BYTES
     assert out  # never a crash/mid-codepoint decode error
 
 
 def test_render_falls_back_to_last_good_and_booleans_are_stringified():
-    outcome = render_with_fallback(
-        "{{ missing }}", CONTEXT, ALLOWED_VARIABLES, "Fallback {{ user.first_name }}"
+    outcome = render_persona_with_fallback(
+        _version("{{ missing }}"),
+        CONTEXT,
+        ALLOWED_VARIABLES,
+        _version("Fallback {{ user.first_name }}"),
     )
     assert outcome["ok"] is True
     assert outcome["output"] == "Fallback Ada"
     assert outcome["used_fallback"] is True
 
-    assert render("{{ flag }}", {"flag": True}, ("flag",)) == "true"
+    assert (
+        render_persona(
+            _version("{{ flag }}", variables={"flag": {"required": False}}),
+            {"flag": True},
+            ("flag",),
+        )
+        == "true"
+    )
 
 
 def test_no_top_level_jinja_import():
@@ -121,3 +168,11 @@ def test_authoring_rejects_engine_escalation_and_unknown_variables():
     with pytest.raises(TemplateError) as excinfo:
         validate_authoring_template("{{ nope }}")
     assert excinfo.value.code == "unknown_variable"
+
+
+def test_service_render_wrapper_never_evaluates_jinja():
+    from app.ai.personas.service import render_persona_layer
+
+    outcome = render_persona_layer("{{ 7 * 7 }} {{ user.first_name }}", CONTEXT)
+    assert outcome["ok"] is False
+    assert outcome["error"]["code"] in {"unsupported_syntax", "unknown_variable"}

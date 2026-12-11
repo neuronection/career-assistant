@@ -22,6 +22,42 @@
       "$ref": "#/$defs/version"
     }
   },
+  "oneOf": [
+    {
+      "description": "User/tenant packs are client-writable and must use the restricted engine.",
+      "properties": {
+        "persona": {
+          "properties": {
+            "scope": {"enum": ["user", "tenant"]}
+          },
+          "required": ["scope"]
+        },
+        "version": {
+          "properties": {
+            "template_engine": {"const": "restricted"}
+          },
+          "required": ["template_engine"]
+        }
+      }
+    },
+    {
+      "description": "System/built-in packs may be engineer-authored seed packs; only this branch may carry jinja_sandboxed.",
+      "properties": {
+        "persona": {
+          "properties": {
+            "scope": {"enum": ["system", "built-in"]}
+          },
+          "required": ["scope"]
+        },
+        "version": {
+          "properties": {
+            "template_engine": {"enum": ["restricted", "jinja_sandboxed"]}
+          },
+          "required": ["template_engine"]
+        }
+      }
+    }
+  ],
   "$defs": {
     "slug": {
       "type": "string",
@@ -122,11 +158,12 @@
           "$ref": "#/$defs/nullableString"
         },
         "scope_ref": {
-          "$ref": "#/$defs/nullableString",
-          "description": "Reserved product context (for example a study profile/course later). null in v1."
+          "const": null,
+          "description": "Reserved product context. Server-assigned; client packs must send null."
         },
         "forked_from": {
-          "$ref": "#/$defs/nullableString"
+          "const": null,
+          "description": "Server-resolved visible persona id. Client packs must send null; the server stamps it after a visibility/authorization check."
         },
         "copyable": {
           "type": "boolean"
@@ -176,7 +213,10 @@
             {
               "properties": {
                 "scope": {"const": "user"},
-                "user_ref": {"type": "string", "minLength": 1}
+                "user_ref": {"type": "string", "minLength": 1},
+                "tenant_ref": {"type": "null"},
+                "scope_ref": {"type": "null"},
+                "forked_from": {"type": "null"}
               }
             }
           ]
@@ -235,7 +275,7 @@
     "toolRule": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["tool_key", "mode", "config_profile_id"],
+      "required": ["tool_key", "mode"],
       "properties": {
         "tool_key": {
           "$ref": "#/$defs/toolKey"
@@ -243,9 +283,6 @@
         "mode": {
           "type": "string",
           "enum": ["inherit", "allow", "deny"]
-        },
-        "config_profile_id": {
-          "$ref": "#/$defs/nullableString"
         }
       }
     },
@@ -372,7 +409,7 @@
         "prompt_template": {
           "type": "string",
           "maxLength": 8192,
-          "description": "Restricted {{variable}} dialect only. The renderer rejects expressions, loops, conditionals, includes, macros, filters and attribute traversal; the gate enforces the 8 KiB byte cap."
+          "description": "Restricted {{variable}} dialect only. maxLength is a character ceiling; render.py/render.ts enforce the stricter 8192 UTF-8 byte cap, the 100-substitution limit and unsupported syntax. The gate validates every pack through the real renderer."
         },
         "template_engine": {
           "type": "string",

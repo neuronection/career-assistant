@@ -26,7 +26,7 @@ from app.ai.agents.prompts import (
     CHATBOT_TRAILING,
 )
 from app.ai.prompt_versions import persona_prompt_version
-from app.ai.tools.langchain import full_chat_set
+from app.ai.tools.langchain import MAIN_CHAT_INTERNAL_KEYS, full_chat_set
 from app.ai.tools.registry import list_tools
 from app.models.enums import AITaskType
 
@@ -76,9 +76,20 @@ def _tool_entries(bound_tool_keys: set[str]) -> list[dict]:
     return [by_key[key] for key in sorted(bound_tool_keys) if key in by_key]
 
 
+def _product_bound(bound_tool_keys: set[str]) -> set[str]:
+    """Drop always-on internal infrastructure from the capability comparison.
+
+    ``load_skill`` is bound for an ``available`` skill but is not a product
+    capability (UX A30): a persona whose optional allowlist is the full chat
+    set must still get the byte-identical full capability prose and the
+    unchanged prompt version. The actual bind/execute set keeps the key.
+    """
+    return set(bound_tool_keys) - set(MAIN_CHAT_INTERNAL_KEYS)
+
+
 def capability_section(bound_tool_keys: set[str]) -> str:
     """The capability prose for a proper subset of the chat ceiling."""
-    entries = _tool_entries(set(bound_tool_keys))
+    entries = _tool_entries(_product_bound(set(bound_tool_keys)))
     groups: dict[str, list[dict]] = {}
     for entry in entries:
         groups.setdefault(entry.get("category") or "action", []).append(entry)
@@ -111,7 +122,9 @@ def prompt_version_for_bound(
     if bound_tool_keys is None:
         return persona_prompt_version(AITaskType.CHAT.value, subset=False)
     full = set(full_tool_keys) if full_tool_keys is not None else full_chat_set()
-    return persona_prompt_version(AITaskType.CHAT.value, subset=set(bound_tool_keys) != full)
+    return persona_prompt_version(
+        AITaskType.CHAT.value, subset=_product_bound(set(bound_tool_keys)) != full
+    )
 
 
 def _persona_block(overlay: str) -> str:
@@ -156,7 +169,7 @@ def compose_chat_system(
 
     full = set(full_tool_keys) if full_tool_keys is not None else full_chat_set()
     bound = set(bound_tool_keys)
-    proper_subset = bound != full
+    proper_subset = _product_bound(bound) != full
     capability = capability_section(bound) if proper_subset else CHATBOT_CAPABILITIES_FULL
 
     blocks: list[str] = []

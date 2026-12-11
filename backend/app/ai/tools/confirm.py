@@ -68,12 +68,14 @@ async def emit_tool_confirmation(
     chat_session_id: uuid.UUID | None = None,
     source: str = "chat",
     origin: dict | None = None,
+    persona_snapshot: dict | None = None,
 ) -> dict:
     """Turn one destructive call into its confirmation card. NOTHING
     executes here — the return value is the model-facing reference."""
     from app.services.profile_proposal_service import ProfileProposalService
 
     args_dict = args if isinstance(args, dict) else args.model_dump(mode="json")
+    snapshot = dict(persona_snapshot or {})
     proposal = await ProfileProposalService(db).create(
         user_id,
         kind=ProposalKind.TOOL_EXECUTION.value,
@@ -86,6 +88,11 @@ async def emit_tool_confirmation(
         chat_session_id=chat_session_id,
         source=source,
         origin=origin,
+        persona_version_id=snapshot.get("persona_version_id"),
+        persona_locale=snapshot.get("persona_locale"),
+        persona_locale_id=snapshot.get("persona_locale_id"),
+        variable_snapshot=snapshot.get("variable_snapshot"),
+        bound_tool_keys=snapshot.get("bound_tool_keys"),
     )
     from app.services.profile_proposal_service import notify_proposals
 
@@ -125,6 +132,8 @@ async def apply_tool_execution(db: AsyncSession, proposal: ProfileProposal) -> d
     tool = get_tool(str(payload.get("tool") or ""))
     if tool.kind != "tool":
         raise DomainError(f"Tool {tool.key} is no longer a callable tool")
+    if proposal.bound_tool_keys is not None and tool.key not in set(proposal.bound_tool_keys):
+        raise DomainError("tool not bound for this turn/persona")
     if tool.effective_risk_class is not ToolRiskClass.DESTRUCTIVE:
         raise DomainError(f"Tool {tool.key} is no longer destructive — this card is void")
     if tool.scope is not ToolScope.WRITE:  # pragma: no cover — implied by the class gate

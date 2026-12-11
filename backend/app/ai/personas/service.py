@@ -26,7 +26,7 @@ from app.ai.agents.prompts import CHATBOT
 from app.ai.packs import resolve_pack
 from app.ai.personas import composition
 from app.ai.personas.flags import personas_enabled
-from app.ai.personas.render import render_with_fallback
+from app.ai.personas.render import render_persona_with_fallback
 from app.ai.personas.skills import SkillResolution, resolve_persona_skills
 from app.ai.personas.tool_policy import ResolvedToolPolicy, resolve_tool_policy
 from app.ai.personas.variables import (
@@ -376,18 +376,44 @@ def _render_overlay(
 ) -> tuple[str, str | None, str | None]:
     if version is None:
         return "", None, None
-    outcome = render_with_fallback(
+    outcome = render_persona_layer(
         version.prompt_template,
         context,
-        ALLOWED_VARIABLES,
-        None,
-        engine=version.template_engine,
+        variables_schema=version.variables_schema,
     )
     if outcome["ok"]:
         return str(outcome["output"]), None, None
     # The canonical fallback is the empty overlay; the code-owned base prompt
     # is still present, so a turn never sends an empty system prompt.
     return "", "overlay", "base"
+
+
+def render_persona_layer(
+    template: str,
+    context: dict[str, Any],
+    *,
+    variables_schema: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Render a persona overlay through the vendored contract entry point.
+
+    The renderer derives ``allowed = variables_schema ∩ code_allowlist`` and
+    has no engine argument, so a stored/client engine can never select Jinja.
+    Legacy rows written before the projection existed have an empty schema;
+    they keep the code-owned allowlist as the safe projection.
+    """
+    projection = variables_schema or {
+        key: {"type": "string", "required": False, "description": ""} for key in ALLOWED_VARIABLES
+    }
+    return render_persona_with_fallback(
+        {
+            "prompt_template": template,
+            "variables_schema": projection,
+            "template_engine": "restricted",
+        },
+        context,
+        ALLOWED_VARIABLES,
+        None,
+    )
 
 
 async def resolve_turn_persona(
@@ -407,6 +433,7 @@ async def resolve_turn_persona(
     override_id = user_id_of(persona_override.get("persona_id") if persona_override else None)
     override_version = user_id_of(persona_override.get("version_id") if persona_override else None)
     override_locale = persona_override.get("locale") if persona_override else None
+    override_snapshot = persona_override.get("variable_snapshot") if persona_override else None
     target_id = override_id or session.persona_id
     requested_locale = override_locale or session.persona_locale or locale
 
@@ -460,13 +487,17 @@ async def resolve_turn_persona(
     language_notes = (locale_row.language_notes if locale_row is not None else "") or (
         version.language_notes if version is not None else ""
     )
-    variable_context = build_variable_context(
-        now=now,
-        locale=locale_code,
-        ui_locale=getattr(user, "locale", None),
-        user=user,
-        session=session,
-        response_language=response_language,
+    variable_context = (
+        dict(override_snapshot)
+        if isinstance(override_snapshot, dict) and override_snapshot
+        else build_variable_context(
+            now=now,
+            locale=locale_code,
+            ui_locale=getattr(user, "locale", None),
+            user=user,
+            session=session,
+            response_language=response_language,
+        )
     )
     rendered_overlay, overlay_from, overlay_to = _render_overlay(version, variable_context)
     if overlay_from is not None:
@@ -643,6 +674,61 @@ async def record_turn_persona_audit(
         )
 
 
+async def resolve_default_persona(
+    db: AsyncSession, *, user_id: uuid.UUID | None
+) -> tuple[AIPersona | None, str | None]:
+    """Public default-chain resolver for the bootstrap endpoint."""
+    return await _default_persona(db, user_id=user_id)
+
+
+def persona_attribution(
+    resolved: ResolvedPersona | None,
+    *,
+    prompt_hash_value: str | None = None,
+    model: str | None = None,
+) -> dict[str, Any] | None:
+    """The per-turn attribution block persisted on the assistant message.
+
+    Ids, keys and hashes only — never prompt text. Regenerate reads this block
+    back to freeze the original persona/version/locale/snapshot.
+    """
+    if resolved is None:
+        return None
+    payload: dict[str, Any] = {
+        "id": str(resolved.persona_id) if resolved.persona_id else None,
+        "key": resolved.persona_key,
+        "name": resolved.persona_name,
+        "version_id": str(resolved.version_id) if resolved.version_id else None,
+        "version": resolved.version,
+        "locale": resolved.locale,
+        "locale_id": str(resolved.locale_id) if resolved.locale_id else None,
+        "prompt_version": resolved.prompt_version,
+        "content_hash": resolved.content_hash,
+        "prompt_hash": prompt_hash_value,
+        "skill_version_ids": [str(value) for value in resolved.skill_version_ids],
+        "bound_tool_keys": list(resolved.bound_tool_keys),
+        "tool_policy_hash": resolved.tool_policy_hash,
+        "variable_snapshot": dict(resolved.variable_snapshot),
+        "fallback_from": resolved.fallback_from,
+        "fallback_to": resolved.fallback_to,
+        "model": model,
+    }
+    return payload
+
+
+def persona_proposal_snapshot(resolved: ResolvedPersona | None) -> dict[str, Any]:
+    """The frozen persona fields an HITL card carries for replay/regenerate."""
+    if resolved is None:
+        return {}
+    return {
+        "persona_version_id": resolved.version_id,
+        "persona_locale": resolved.locale,
+        "persona_locale_id": resolved.locale_id,
+        "variable_snapshot": dict(resolved.variable_snapshot),
+        "bound_tool_keys": list(resolved.bound_tool_keys),
+    }
+
+
 def base_system_prompt() -> str:
     """The product base for the flag-off path (byte-identical to today)."""
     return CHATBOT
@@ -654,7 +740,11 @@ __all__ = [
     "base_system_prompt",
     "compose_agent_system_for_persona",
     "compose_system_for_persona",
+    "persona_attribution",
+    "persona_proposal_snapshot",
     "prompt_hash",
     "record_turn_persona_audit",
+    "render_persona_layer",
+    "resolve_default_persona",
     "resolve_turn_persona",
 ]

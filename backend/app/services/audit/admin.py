@@ -62,6 +62,15 @@ ADMIN_AUDIT_ACTIONS = frozenset(
         "admin.mcp.token.revoke",
         "audit.read",
         "audit.export",
+        # Plan 87a admin persona mutations (same transaction as the row).
+        "persona.create",
+        "persona.update",
+        "persona.publish",
+        "persona.archive",
+        "persona.duplicate",
+        "persona.default.set",
+        "persona.default.lock",
+        "persona.version.restore",
     }
 )
 

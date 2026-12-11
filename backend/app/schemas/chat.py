@@ -22,6 +22,9 @@ class SessionOut(BaseModel):
     # Computed recency: newest message timestamp, else the session's own
     # last update (rename). Drives history sorting/grouping in the UI.
     last_activity_at: datetime
+    # Conversation persona pin (plan 87a): applies from the next message.
+    persona_id: UUID | None = None
+    persona_locale: str | None = None
 
     model_config = {"from_attributes": True}
 

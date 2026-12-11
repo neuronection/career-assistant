@@ -17,7 +17,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.personas.composition import CatalogEntry, SkillLayer
-from app.ai.personas.render import render_safe
+from app.ai.personas.render import render_persona_safe
 from app.ai.personas.variables import ALLOWED_VARIABLES
 from app.models.persona_model import AIPersonaSkillDefault
 from app.models.skill_pack_model import AISkillPack
@@ -76,7 +76,18 @@ async def _load_pack(
 
 
 def _render_instructions(pack: AISkillPack, context: Mapping[str, object]) -> str:
-    outcome = render_safe(pack.instructions, context, ALLOWED_VARIABLES)
+    projection = {
+        key: {"type": "string", "required": False, "description": ""} for key in ALLOWED_VARIABLES
+    }
+    outcome = render_persona_safe(
+        {
+            "prompt_template": pack.instructions,
+            "variables_schema": projection,
+            "template_engine": "restricted",
+        },
+        context,
+        ALLOWED_VARIABLES,
+    )
     if outcome["ok"]:
         return str(outcome["output"])
     # Skill text is engineer/admin-authored and save-validated; a render-time
