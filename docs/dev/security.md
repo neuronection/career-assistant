@@ -128,6 +128,35 @@ shared `neuronection-auth-kit` package is the implementation:
   on: users register (while enabled) or are created through the admin
   surface, and every user gets an auto-provisioned Default profile (§6).
 
+## Admin trust and audit
+
+- **Authorization is still `is_admin`.** There is no second role model and no
+  shared super-admin token; admin routes use `require_admin`
+  (`app/services/deps.py`) and the auth-kit's `require_admin` for the mounted
+  `/api/v1/admin/users` surface.
+- **Step-up is a recorded delta, not a mechanism.** Career has no re-auth or
+  TOTP step-up service, and the auth kit exposes none. Sensitive actions
+  (role/admin change, credential reset, force logout, bulk mutation and audit
+  export) are protected by the authenticated session plus the product's
+  confirmation flows only. Do not describe a UI confirmation as step-up.
+  - **ADR-0082 delta — career:** `safety.step_up: {mode: "delta",
+    owner: "career", expiry: "2027-02-01"}`. The family ADR owns the
+    canonical wording; this is the product-side dated record required by
+    plan 88b (task 2).
+- **Admin mutations write a required audit row in the same transaction.**
+  AI provider/model/task config, tool grants and external MCP server config
+  use `app/services/audit/admin.py`; an audit insert failure aborts the
+  mutation (see `backend/tests/test_admin_audit.py`). User role/activation
+  rows are written by the auth-kit's `CareerAuditSink`; that surface still
+  commits its store write before the sink (the auth-kit transactional change
+  is plan 88b task 3 in the auth-kit repo).
+- **Audit reads are best-effort.** Opening `/settings/audit` writes one
+  debounced `audit.read` row and exporting writes one debounced
+  `audit.export` row; an audit-lane failure is logged and never blocks the
+  read surface. Exports are capped at 10 000 rows, CSV formulas are
+  neutralized, and the response carries `X-Audit-Total` plus
+  `X-Audit-Truncated` when the cap applies.
+
 ## Rate limiting
 
 The kit's family limiter (`nx_auth.ratelimit`) with career's

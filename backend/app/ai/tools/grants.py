@@ -18,6 +18,7 @@ from app.ai.tools.base import ToolRiskClass
 from app.ai.tools.registry import get_tool
 from app.core.errors import ValidationError
 from app.models.tool_grant_model import UserToolGrant
+from app.services.audit import admin as admin_audit
 
 
 async def has_grant(db: AsyncSession, user_id: uuid.UUID, tool_key: str) -> bool:
@@ -45,7 +46,13 @@ async def granted_keys(db: AsyncSession, user_id: uuid.UUID) -> set[str]:
     return set(rows)
 
 
-async def grant(db: AsyncSession, user_id: uuid.UUID, tool_key: str) -> None:
+async def grant(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    tool_key: str,
+    *,
+    actor: uuid.UUID | None = None,
+) -> None:
     """Enable one state-changing tool for one user (idempotent)."""
     tool = get_tool(tool_key)
     if tool.effective_risk_class is not ToolRiskClass.STATE_CHANGING:
@@ -57,10 +64,23 @@ async def grant(db: AsyncSession, user_id: uuid.UUID, tool_key: str) -> None:
     if await has_grant(db, user_id, tool.key):
         return
     db.add(UserToolGrant(user_id=user_id, tool_key=tool.key))
+    if actor is not None:
+        await admin_audit.emit(
+            db,
+            actor=actor,
+            action="admin.tool.grant",
+            resource_ref=admin_audit.resource(tool=tool.key, user=user_id),
+        )
     await db.commit()
 
 
-async def revoke(db: AsyncSession, user_id: uuid.UUID, tool_key: str) -> bool:
+async def revoke(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    tool_key: str,
+    *,
+    actor: uuid.UUID | None = None,
+) -> bool:
     """Remove the grant (the toggle off); True when a row was removed."""
     row = (
         (
@@ -76,6 +96,13 @@ async def revoke(db: AsyncSession, user_id: uuid.UUID, tool_key: str) -> bool:
     )
     if row is None:
         return False
+    if actor is not None:
+        await admin_audit.emit(
+            db,
+            actor=actor,
+            action="admin.tool.revoke",
+            resource_ref=admin_audit.resource(tool=tool_key, user=user_id),
+        )
     await db.delete(row)
     await db.commit()
     return True

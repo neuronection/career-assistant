@@ -12,7 +12,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.models.user_model import User
 from app.services import audit
+from app.services.audit import admin as admin_audit
 from app.services.deps import require_admin
 from app.services.job_reprocess_service import JobReprocessService
 
@@ -60,11 +62,19 @@ async def audit_overview(
     window: str = WINDOW_QUERY,
     date_from: datetime | None = Query(default=None, alias="from"),
     date_to: datetime | None = Query(default=None, alias="to"),
+    user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Dashboard KPIs + recent failures, aggregated server-side. An
     explicit ``from``/``to`` range overrides the preset window."""
-    return await audit.overview(db, window, date_from=date_from, date_to=date_to)
+    body = await audit.overview(db, window, date_from=date_from, date_to=date_to)
+    await admin_audit.record_read(
+        db,
+        actor=user.id,
+        action="audit.read",
+        surface="overview",
+    )
+    return body
 
 
 @router.get("/timeseries")
@@ -96,7 +106,7 @@ async def audit_breakdown(
 
 @router.get("/events")
 async def audit_events(
-    group: str = Query(default="all", pattern="^(all|auth|admin|vector)$"),
+    group: str = Query(default="all", pattern="^(all|auth|admin|audit|vector)$"),
     outcome: str | None = Query(default=None),
     actor: str | None = Query(default=None),
     window: str = Query(default="7d", pattern="^(24h|7d|30d)$"),
@@ -332,17 +342,18 @@ async def audit_export(
     provider: str | None = Query(default=None),
     status: str | None = Query(default=None),
     q: str | None = Query(default=None, max_length=200),
-    group: str = Query(default="all", pattern="^(all|auth|admin|vector)$"),
+    group: str = Query(default="all", pattern="^(all|auth|admin|audit|vector)$"),
     outcome: str | None = Query(default=None),
     actor: str | None = Query(default=None),
     job_type: str | None = Query(default=None),
     trigger: str | None = Query(default=None, pattern="^(manual|scheduled)$"),
     event: str | None = Query(default=None),
+    user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     """The filtered ledger as CSV (plans 152/157), capped at 10 000 rows —
     carries the same filters as the stream's list endpoint."""
-    csv_text, truncated = await audit.export_csv(
+    csv_text, truncated, total = await audit.export_csv(
         db,
         stream,
         window=window,
@@ -360,7 +371,16 @@ async def audit_export(
         entity=entity,
         event=event,
     )
-    headers = {"Content-Disposition": f'attachment; filename="audit-{stream}.csv"'}
+    await admin_audit.record_read(
+        db,
+        actor=user.id,
+        action="audit.export",
+        surface="export",
+    )
+    headers = {
+        "Content-Disposition": f'attachment; filename="audit-{stream}.csv"',
+        "X-Audit-Total": str(total),
+    }
     if truncated:
         headers["X-Audit-Truncated"] = "true"
     return Response(content=csv_text, media_type="text/csv", headers=headers)

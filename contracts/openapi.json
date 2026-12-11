@@ -33271,7 +33271,7 @@
             "required": false,
             "schema": {
               "default": "all",
-              "pattern": "^(all|auth|admin|vector)$",
+              "pattern": "^(all|auth|admin|audit|vector)$",
               "title": "Group",
               "type": "string"
             }
@@ -33556,7 +33556,7 @@
             "required": false,
             "schema": {
               "default": "all",
-              "pattern": "^(all|auth|admin|vector)$",
+              "pattern": "^(all|auth|admin|audit|vector)$",
               "title": "Group",
               "type": "string"
             }

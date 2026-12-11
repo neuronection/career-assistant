@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import NotFoundError, ValidationError
 from app.models.enums import McpTokenScope
 from app.models.mcp_bridge_model import McpToken
+from app.services.audit import admin as admin_audit
 from app.services.notification_channels import utcnow
 
 TOKEN_BYTES = 32
@@ -74,6 +75,7 @@ async def mint(
     label: str = "",
     scopes: list[str] | None = None,
     rotated_from_id: UUID | None = None,
+    actor: UUID | None = None,
 ) -> tuple[McpToken, str]:
     """Create a token; returns the row and the plaintext (shown once)."""
     plaintext = _new_secret()
@@ -86,6 +88,13 @@ async def mint(
     )
     db.add(row)
     await db.flush()
+    if actor is not None:
+        await admin_audit.emit(
+            db,
+            actor=actor,
+            action="admin.mcp.token.mint",
+            resource_ref=admin_audit.resource(f"token:{row.id}", scopes=row.scopes),
+        )
     return row, plaintext
 
 
@@ -119,27 +128,44 @@ async def resolve(db: AsyncSession, plaintext: str) -> McpToken | None:
     return row
 
 
-async def revoke(db: AsyncSession, token_id: UUID) -> None:
+async def revoke(db: AsyncSession, token_id: UUID, *, actor: UUID | None = None) -> None:
     """Revoke one token (idempotent)."""
     row = await get(db, token_id)
     if row.revoked_at is None:
         row.revoked_at = utcnow()
+        if actor is not None:
+            await admin_audit.emit(
+                db,
+                actor=actor,
+                action="admin.mcp.token.revoke",
+                resource_ref=admin_audit.resource(f"token:{row.id}"),
+            )
 
 
-async def rotate(db: AsyncSession, token_id: UUID) -> tuple[McpToken, str]:
+async def rotate(
+    db: AsyncSession, token_id: UUID, *, actor: UUID | None = None
+) -> tuple[McpToken, str]:
     """Revoke the old token and mint its successor in the rotation chain."""
     old = await get(db, token_id)
     if old.revoked_at is not None:
         raise ValidationError("Token is already revoked")
     old.rotated_at = utcnow()
     await revoke(db, token_id)
-    return await mint(
+    successor, plaintext = await mint(
         db,
         old.user_id,
         label=old.label,
         scopes=list(old.scopes or []),
         rotated_from_id=old.id,
     )
+    if actor is not None:
+        await admin_audit.emit(
+            db,
+            actor=actor,
+            action="admin.mcp.token.rotate",
+            resource_ref=admin_audit.resource(f"token:{successor.id}", rotated_from=old.id),
+        )
+    return successor, plaintext
 
 
 async def write_enabled(db: AsyncSession) -> bool:
@@ -154,7 +180,7 @@ async def write_enabled(db: AsyncSession) -> bool:
     return bool((row.value or {}).get("enabled")) if row is not None else False
 
 
-async def set_write_enabled(db: AsyncSession, enabled: bool) -> bool:
+async def set_write_enabled(db: AsyncSession, enabled: bool, *, actor: UUID | None = None) -> bool:
     """Flip the admin write-scope switch."""
     from app.models.settings_model import AppSetting
 
@@ -173,5 +199,12 @@ async def set_write_enabled(db: AsyncSession, enabled: bool) -> bool:
         )
     else:
         row.value = {"enabled": bool(enabled)}
+    if actor is not None:
+        await admin_audit.emit(
+            db,
+            actor=actor,
+            action="admin.mcp.write_switch",
+            resource_ref=admin_audit.resource(enabled=bool(enabled)),
+        )
     await db.commit()
     return bool(enabled)

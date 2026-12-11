@@ -4,6 +4,10 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Admin AI and tool changes now write an audit row.** Provider/model/task configuration, the tools catalog grants, web-search providers and MCP server/token changes land in the append-only audit trail in the same transaction as the mutation; if the audit write fails the change is rolled back. Audit exports now report the full matching row count in `X-Audit-Total` and write one debounced read/export row when the audit surface is opened or exported.
+
 ## [v0.22.0-rc.6] - 2026-12-09
 
 ### Fixed

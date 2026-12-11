@@ -465,6 +465,8 @@ async def events(
         conditions.append(AuditEvent.action.like("auth.%"))
     elif group == "admin":
         conditions.append(AuditEvent.action.like("admin.%"))
+    elif group == "audit":
+        conditions.append(AuditEvent.action.like("audit.%"))
     elif group == "vector":
         conditions.append(AuditEvent.action.like("vector.%"))
     if outcome:
@@ -876,16 +878,18 @@ async def export_csv(
     trigger: str | None = None,
     entity: str = "postings",
     event: str | None = None,
-) -> tuple[str, bool]:
+) -> tuple[str, bool, int]:
     """The filtered ledger as CSV (plans 152/157), capped at EXPORT_LIMIT
-    rows. Returns (csv_text, truncated)."""
+    rows. Returns ``(csv_text, truncated, total)`` where ``total`` is the
+    full matching row count the cap was applied to."""
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     columns_key = f"changes_{entity}" if stream == "changes" else stream
     writer.writerow(EXPORT_COLUMNS[columns_key])
     truncated = False
+    total = 0
     if stream == "ai":
-        _, rows = await generations(
+        total, rows = await generations(
             db,
             task=task,
             provider=provider,
@@ -896,7 +900,7 @@ async def export_csv(
             date_to=date_to,
             limit=EXPORT_LIMIT,
         )
-        truncated = len(rows) >= EXPORT_LIMIT
+        truncated = total > EXPORT_LIMIT
         for row in rows:
             writer.writerow(
                 [
@@ -915,7 +919,7 @@ async def export_csv(
             )
     elif stream == "events":
         window = window or "7d"
-        _, event_rows = await events(
+        total, event_rows = await events(
             db,
             window=window,
             group=group,
@@ -925,7 +929,7 @@ async def export_csv(
             date_to=date_to,
             limit=EXPORT_LIMIT,
         )
-        truncated = len(event_rows) >= EXPORT_LIMIT
+        truncated = total > EXPORT_LIMIT
         for event_row in event_rows:
             writer.writerow(
                 [
@@ -938,7 +942,7 @@ async def export_csv(
                 ]
             )
     elif stream == "jobs":
-        _, job_rows = await jobs(
+        total, job_rows = await jobs(
             db,
             status=status,
             job_type=job_type,
@@ -947,7 +951,7 @@ async def export_csv(
             date_to=date_to,
             limit=EXPORT_LIMIT,
         )
-        truncated = len(job_rows) >= EXPORT_LIMIT
+        truncated = total > EXPORT_LIMIT
         for job_row in job_rows:
             writer.writerow(
                 [
@@ -962,7 +966,7 @@ async def export_csv(
                 ]
             )
     elif stream == "source_runs":
-        _, run_rows = await source_runs(
+        total, run_rows = await source_runs(
             db,
             status=status,
             trigger=trigger,
@@ -971,7 +975,7 @@ async def export_csv(
             date_to=date_to,
             limit=EXPORT_LIMIT,
         )
-        truncated = len(run_rows) >= EXPORT_LIMIT
+        truncated = total > EXPORT_LIMIT
         for run_row in run_rows:
             writer.writerow(
                 [
@@ -985,7 +989,7 @@ async def export_csv(
                 ]
             )
     elif stream == "changes":
-        _, change_rows = await changes(
+        total, change_rows = await changes(
             db,
             entity=entity,
             actor_kind=status,
@@ -996,7 +1000,7 @@ async def export_csv(
             date_to=date_to,
             limit=EXPORT_LIMIT,
         )
-        truncated = len(change_rows) >= EXPORT_LIMIT
+        truncated = total > EXPORT_LIMIT
         for change_row in change_rows:
             if entity == "postings":
                 writer.writerow(
@@ -1020,4 +1024,4 @@ async def export_csv(
                         _csv_safe(change_row.get("skill_label") or ""),
                     ]
                 )
-    return buffer.getvalue(), truncated
+    return buffer.getvalue(), truncated, int(total)
