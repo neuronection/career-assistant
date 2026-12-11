@@ -18,6 +18,7 @@ from tests.persona_factory import (
     clean_personas,  # noqa: F401 - fixture
     make_persona,
     make_session,
+    make_user,
     set_default,
 )
 from tests.test_chat_profile_ops import _auth_user
@@ -200,6 +201,67 @@ async def test_regenerate_keeps_the_turn_persona_and_frozen_snapshot(client, db,
     assert resolved.persona_id == persona.id
     assert resolved.version_id == version.id
     assert resolved.locale == "de"
+
+
+async def test_regenerate_on_tombstoned_turn_persona_is_409(client, db, auth_headers):
+    await _enable(db)
+    user = await _auth_user(db)
+    persona = await make_persona(db, name="Deleted turn", deleted_at=NOW)
+    version = await add_version(db, persona)
+    session = await make_session(db, user)
+    user_message = ChatMessage(session_id=session.id, role="user", content="Regenerate this")
+    db.add(user_message)
+    await db.flush()
+    session.active_root_id = user_message.id
+    assistant = ChatMessage(
+        session_id=session.id,
+        role="assistant",
+        content="old answer",
+        parent_id=user_message.id,
+        metadata_json={
+            "persona": {
+                "id": str(persona.id),
+                "version_id": str(version.id),
+                "locale": "en",
+            }
+        },
+    )
+    db.add(assistant)
+    await db.flush()
+    user_message.active_child_id = assistant.id
+    await db.commit()
+
+    response = await client.post(
+        f"/api/v1/chat/messages/{user_message.id}/regenerate",
+        headers=auth_headers,
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "persona_unavailable"
+
+
+async def test_resolve_override_deleted_persona_never_falls_back(db):
+    from app.ai.personas.service import PersonaUnavailableError
+
+    await _enable(db)
+    user = await make_user(db)
+    persona = await make_persona(db, name="Deleted override", deleted_at=NOW)
+    version = await add_version(db, persona)
+    session = await make_session(db, user)
+    await db.commit()
+
+    with pytest.raises(PersonaUnavailableError):
+        await resolve_turn_persona(
+            db,
+            session=session,
+            user=user,
+            now=NOW,
+            locale="en",
+            persona_override={
+                "persona_id": str(persona.id),
+                "version_id": str(version.id),
+                "locale": "en",
+            },
+        )
 
 
 async def test_switch_is_a_noop_when_the_flag_is_off(client, db, auth_headers):

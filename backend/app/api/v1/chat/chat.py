@@ -519,6 +519,10 @@ async def regenerate_message(
             db
         ).regenerate_message(user.id, message_id)
     except DomainError as exc:
+        from app.services.personas import PersonaApiError
+
+        if isinstance(exc, PersonaApiError):
+            raise
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     return await _run_turn_stream(
         session, history, content, target_id, user, db, persona_override=persona_override

@@ -323,6 +323,54 @@ async def test_user_detail_children_preview_and_default(client, db, auth_headers
     assert defaults.json()["persona_id"] == persona_id
 
 
+async def test_non_admin_detail_hides_system_draft_versions(client, db, auth_headers):
+    await _enable(db)
+    created = (
+        await client.post(
+            "/api/v1/ai/admin/personas",
+            json={"name": "Draft leak", "prompt_template": "v1 text"},
+            headers=auth_headers,
+        )
+    ).json()
+    persona_id = created["id"]
+    patched = await client.patch(
+        f"/api/v1/ai/admin/personas/{persona_id}",
+        json={"prompt_template": "v2 draft text"},
+        headers=auth_headers,
+    )
+    assert patched.status_code == 200
+
+    other = await _register(client, "persona-draft-reader@example.com")
+    detail = await client.get(f"/api/v1/ai/personas/{persona_id}", headers=other)
+    assert detail.status_code == 200, detail.text
+    body = detail.json()
+    assert [row["version"] for row in body["versions"]] == [1]
+    assert all(row["prompt_template"] != "v2 draft text" for row in body["versions"])
+    assert body["current_version"]["version"] == 1
+
+
+async def test_invalid_generation_config_is_422(client, db, auth_headers):
+    await _enable(db)
+    for index, config in enumerate(
+        (
+            {"temperature": "hot"},
+            {"top_p": "wide"},
+            {"max_tokens": "many"},
+            {"stop": "not-a-list"},
+            {"stop": ["ok", 3]},
+            {"unknown": 1},
+        )
+    ):
+        response = await _create(
+            client,
+            auth_headers,
+            name=f"Bad config {index}",
+            generation_config=config,
+        )
+        assert response.status_code == 422, (config, response.text)
+        assert response.json()["detail"]["code"] == "invalid_generation_config"
+
+
 async def test_admin_archive_keeps_the_last_published_version(client, db, auth_headers):
     await _enable(db)
     created = (

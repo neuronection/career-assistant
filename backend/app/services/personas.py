@@ -150,18 +150,27 @@ def _validate_generation_config(value: Mapping[str, Any] | None) -> dict[str, An
     unknown = set(config) - GENERATION_KEYS
     if unknown:
         raise PersonaApiError(422, "invalid_generation_config", "Unknown generation field")
-    temperature = config.get("temperature")
-    if temperature is not None and not 0 <= float(temperature) <= 2:
-        raise PersonaApiError(422, "invalid_generation_config", "temperature out of range")
-    top_p = config.get("top_p")
-    if top_p is not None and not 0 <= float(top_p) <= 1:
-        raise PersonaApiError(422, "invalid_generation_config", "top_p out of range")
-    max_tokens = config.get("max_tokens")
-    if max_tokens is not None and not 1 <= int(max_tokens) <= 65536:
-        raise PersonaApiError(422, "invalid_generation_config", "max_tokens out of range")
-    stop = config.get("stop")
-    if stop is not None and (not isinstance(stop, list) or len(stop) > 4):
-        raise PersonaApiError(422, "invalid_generation_config", "stop must list ≤4 strings")
+    try:
+        temperature = config.get("temperature")
+        if temperature is not None and not 0 <= float(temperature) <= 2:
+            raise PersonaApiError(422, "invalid_generation_config", "temperature out of range")
+        top_p = config.get("top_p")
+        if top_p is not None and not 0 <= float(top_p) <= 1:
+            raise PersonaApiError(422, "invalid_generation_config", "top_p out of range")
+        max_tokens = config.get("max_tokens")
+        if max_tokens is not None and not 1 <= int(max_tokens) <= 65536:
+            raise PersonaApiError(422, "invalid_generation_config", "max_tokens out of range")
+        stop = config.get("stop")
+        if stop is not None and (
+            not isinstance(stop, list)
+            or len(stop) > 4
+            or not all(isinstance(item, str) for item in stop)
+        ):
+            raise PersonaApiError(422, "invalid_generation_config", "stop must list ≤4 strings")
+    except (TypeError, ValueError) as exc:
+        raise PersonaApiError(
+            422, "invalid_generation_config", "generation values must be numeric"
+        ) from exc
     return config
 
 
@@ -994,6 +1003,13 @@ async def get_detail(
         raise PersonaApiError(404, "not_found", "Persona not found")
     versions = await _versions(db, persona.id)
     current = await _current_version(db, persona)
+    if not admin and persona.user_id != user.id:
+        # A visible system/built-in row never exposes another author's draft
+        # versions to a non-owner; only published content (or the published
+        # current pointer) is serialized.
+        versions = [row for row in versions if row.published_at is not None]
+        if current is not None and current.published_at is None:
+            current = None
     tools, skills, locales = (
         await _children(db, current.id) if current is not None else ([], [], [])
     )

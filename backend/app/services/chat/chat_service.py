@@ -430,6 +430,35 @@ class ChatService:
             if m.id != message.id and m.role in ("user", "assistant")
         ]
         persona_override = self._regenerate_persona_override(all_messages, message)
+        if persona_override is not None and persona_override.get("persona_id"):
+            from app.models.persona_model import AIPersona
+            from app.services.personas import PersonaApiError
+
+            try:
+                persona_id = uuid.UUID(str(persona_override["persona_id"]))
+            except (TypeError, ValueError) as exc:
+                raise PersonaApiError(
+                    409, "persona_unavailable", "The turn's persona is no longer available"
+                ) from exc
+            row = (
+                (
+                    await self.db.execute(
+                        select(AIPersona).where(
+                            AIPersona.id == persona_id,
+                            AIPersona.deleted_at.is_(None),
+                            (AIPersona.scope == "system") | (AIPersona.user_id == user_id),
+                        )
+                    )
+                )
+                .scalars()
+                .first()
+            )
+            if row is None:
+                raise PersonaApiError(
+                    409,
+                    "persona_unavailable",
+                    "The turn's persona is no longer available; choose another",
+                )
         return session, history, message.id, message.content, persona_override
 
     @staticmethod

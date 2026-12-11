@@ -82,21 +82,17 @@ async def test_delete_tombstone_blocks_a_pinned_switch_and_falls_back_on_regener
     with pytest.raises(PersonaUnavailableError):
         await resolve_turn_persona(db, session=session, user=user, now=NOW, locale="en")
 
-    # Regenerate uses the recorded attribution; when the persona is gone the
-    # same-persona last-good is the product default, never an empty prompt.
-    resolved = await resolve_turn_persona(
-        db,
-        session=session,
-        user=user,
-        now=NOW,
-        locale="en",
-        persona_override={"persona_id": persona.id},
-    )
-    assert resolved is not None
-    assert resolved.persona_id == builtin.id
-    assert (
-        resolved.fallback_from in {"version", "overlay", None} or resolved.fallback_to is not None
-    )
+    # Regenerate with the recorded attribution also blocks: a deleted persona
+    # is never silently swapped for the product default/another persona.
+    with pytest.raises(PersonaUnavailableError):
+        await resolve_turn_persona(
+            db,
+            session=session,
+            user=user,
+            now=NOW,
+            locale="en",
+            persona_override={"persona_id": persona.id},
+        )
 
 
 async def test_row_lock_default_lock_and_locked_chain(db):

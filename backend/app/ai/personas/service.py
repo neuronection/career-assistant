@@ -50,6 +50,7 @@ from app.models.user_model import User
 from app.services.audit import admin as admin_audit
 
 BUILTIN_PERSONA_SEED_KEY = "career-general"
+MAX_DENIAL_KEYS = 20
 
 
 class PersonaUnavailableError(DomainError):
@@ -451,12 +452,10 @@ async def resolve_turn_persona(
     if target_id is not None:
         persona = await _get_visible_persona(db, target_id, user_id=user.id, include_archived=True)
         if persona is None:
-            if persona_override:
-                # Regenerate onto a deleted persona: same-persona is gone, so
-                # the product base is the last-good (never another persona).
-                persona, _ = await _default_persona(db, user_id=user.id)
-            else:
-                raise PersonaUnavailableError()
+            # Never silently run a turn under a different persona: a deleted
+            # or invisible pinned/regenerate target blocks with the typed
+            # 409 the caller maps to `persona_unavailable`.
+            raise PersonaUnavailableError()
     if persona is None:
         persona, _ = await _default_persona(db, user_id=user.id)
 
@@ -625,7 +624,7 @@ async def record_turn_persona_audit(
         persona=resolved.persona_id,
         version=resolved.version_id,
         locale=resolved.locale,
-        prompt_hash=resolved.content_hash,
+        content_hash=resolved.content_hash,
         policy_hash=resolved.tool_policy_hash,
         session=session_id,
     )
@@ -648,27 +647,35 @@ async def record_turn_persona_audit(
                 session=session_id,
             ),
         )
-    for dropped in resolved.dropped_tools:
-        await admin_audit.emit(
-            db,
-            actor=actor,
-            action="persona.denied",
-            resource_ref=admin_audit.resource(
-                persona=resolved.persona_id,
-                tool=dropped.get("tool_key"),
-                reason=dropped.get("reason"),
-                session=session_id,
-            ),
+    # One bounded summary row per turn: a persona can deny a large catalog
+    # and per-tool rows would amplify the audit trail every single turn.
+    dropped_tools = list(resolved.dropped_tools)
+    skill_off = list(resolved.skill_off)
+    if dropped_tools or skill_off:
+        tool_keys = [str(row.get("tool_key")) for row in dropped_tools if row.get("tool_key")]
+        skill_keys = [str(row.get("skill_key")) for row in skill_off if row.get("skill_key")]
+        first_tool = dropped_tools[0] if dropped_tools else None
+        first_skill = skill_off[0] if skill_off else None
+        reasons = sorted(
+            {str(row.get("reason")) for row in [*dropped_tools, *skill_off] if row.get("reason")}
         )
-    for skill in resolved.skill_off:
         await admin_audit.emit(
             db,
             actor=actor,
             action="persona.denied",
             resource_ref=admin_audit.resource(
                 persona=resolved.persona_id,
-                skill=skill.get("skill_key"),
-                reason=skill.get("reason"),
+                tool=first_tool.get("tool_key") if first_tool else None,
+                reason=(
+                    first_tool.get("reason")
+                    if first_tool
+                    else (first_skill.get("reason") if first_skill else None)
+                ),
+                skill=first_skill.get("skill_key") if first_skill else None,
+                denied_tools=",".join(tool_keys[:MAX_DENIAL_KEYS]),
+                denied_skills=",".join(skill_keys[:MAX_DENIAL_KEYS]),
+                reasons=",".join(reasons),
+                dropped_count=len(dropped_tools) + len(skill_off),
                 session=session_id,
             ),
         )

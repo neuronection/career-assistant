@@ -53,7 +53,7 @@ async def test_selection_audit_resource_is_ids_and_hashes_only(db):
     resource = rows[0].resource
     assert f"persona={persona.id}" in resource
     assert f"version={version.id}" in resource
-    assert "prompt_hash=" in resource and "policy_hash=" in resource
+    assert "content_hash=" in resource and "policy_hash=" in resource
     assert "SECRET-PROMPT-TEXT" not in resource
     assert "Ada Lovelace" not in resource
     assert "You are a" not in resource
@@ -79,9 +79,38 @@ async def test_denial_audit_names_the_tool_and_reason_not_the_prompt(db):
         .all()
     )
     assert rows
-    assert any("tool=search_jobs" in row.resource for row in rows)
-    assert any("reason=persona_deny" in row.resource for row in rows)
+    assert any("search_jobs" in row.resource for row in rows)
+    assert any("persona_deny" in row.resource for row in rows)
     assert all("SECRET-PROMPT-TEXT" not in row.resource for row in rows)
+
+
+async def test_denial_audit_is_one_bounded_summary_row_per_turn(db):
+    from app.ai.tools.langchain import main_chat_tool_keys
+
+    await enable_flag(db)
+    user = await make_user(db)
+    persona = await make_persona(db)
+    version = await add_version(db, persona)
+    for key in main_chat_tool_keys()[:30]:
+        await add_tool_rule(db, version, key, "deny")
+    await set_default(db, persona, scope="system")
+    session = await make_session(db, user)
+
+    resolved = await resolve_turn_persona(db, session=session, user=user, now=NOW, locale="en")
+    assert resolved is not None and len(resolved.dropped_tools) >= 20
+    await record_turn_persona_audit(db, actor=user.id, resolved=resolved, session_id=session.id)
+    await db.flush()
+
+    rows = (
+        (await db.execute(select(AuditEvent).where(AuditEvent.action == "persona.denied")))
+        .scalars()
+        .all()
+    )
+    assert len(rows) == 1, "definitions of a large denial set emit one bounded row"
+    resource = rows[0].resource
+    assert "dropped_count=" in resource
+    assert "denied_tools=" in resource
+    assert len(resource) <= admin_audit.RESOURCE_LIMIT
 
 
 async def test_fallback_audit_records_same_persona_last_good(db):
