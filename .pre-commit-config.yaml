@@ -5,7 +5,7 @@
 #   pre-commit install --hook-type commit-msg
 # Byte-identical vendored family contracts and generated modules: lint findings
 # belong in the dev canonical, not the product copy.
-exclude: ^backend/app/(storage/(object_storage|object_storage_migrate|retrieval_ops|vector_contract|tokenizer_contract)|extensions/(contract|polite_http|conformance|extension_sources|isolation)|ai/(model_pricing|model_pricing_data|flow_events|providers/presets_data))\.py$
+exclude: ^backend/app/(storage/(object_storage|object_storage_migrate|retrieval_ops|vector_contract|tokenizer_contract)|extensions/(contract|polite_http|conformance|extension_sources|isolation)|ai/(model_pricing|model_pricing_data|flow_events|providers/presets_data|personas/policy|personas/render))\.py$
 repos:
   - repo: local
     hooks:

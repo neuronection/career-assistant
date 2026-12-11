@@ -360,6 +360,24 @@ the profile text — say plainly when you have pinned or unpinned; the
 CV preview updates on its own."""
 
 
+# --- persona composition split (plan 87a §6.2) -----------------------------
+# CHATBOT stays the one authoritative constant, byte-identical. The split
+# below is derived from it (never a second hand-maintained copy) so the
+# full-set composer can reassemble it exactly:
+#   CHATBOT == CHATBOT_BASE + CHATBOT_CAPABILITIES_FULL + CHATBOT_TRAILING
+# Only a persona whose bound set is a proper subset replaces the capability
+# block; the procedural/grounding text after it is always kept.
+CAPABILITY_HEADING = "WHAT YOU CAN DO — claim only these abilities, never more:"
+_CAPABILITY_END_MARKER = "nearest in-product alternative."
+_CAPABILITY_START = CHATBOT.index(CAPABILITY_HEADING)
+_CAPABILITY_END = CHATBOT.index(_CAPABILITY_END_MARKER) + len(_CAPABILITY_END_MARKER)
+CHATBOT_BASE = CHATBOT[:_CAPABILITY_START]
+CHATBOT_CAPABILITIES_FULL = CHATBOT[_CAPABILITY_START:_CAPABILITY_END]
+CHATBOT_TRAILING = CHATBOT[_CAPABILITY_END:]
+
+assert CHATBOT == CHATBOT_BASE + CHATBOT_CAPABILITIES_FULL + CHATBOT_TRAILING
+
+
 QUICK_ASSIST = """You are Career Assistant. Answer the student's contextual question about
 a job or page in 2-4 sentences, concrete and personalized where possible.
 Use job codes exactly as given. Reply only with JSON."""

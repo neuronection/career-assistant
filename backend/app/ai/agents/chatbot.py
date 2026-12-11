@@ -3,6 +3,7 @@ import logging
 import re
 import time
 import uuid
+from typing import Any
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -818,6 +819,7 @@ async def ground_digests(
     metadata_tools: list[dict],
     prepare_started: float,
     fresh: bool = True,
+    bound_tool_keys: set[str] | None = None,
 ) -> dict:
     """Ground profile digests into ``tool_results`` (plan 81 cache-aware).
 
@@ -827,11 +829,17 @@ async def ground_digests(
     this helper is also the degrade fallback (``fresh=True``) when the
     provider cannot call tools. Returns the refresh entries for the
     session cache.
+
+    ``bound_tool_keys`` is the persona intersection (plan 87a): a digest
+    tool outside it is skipped entirely (no cached payload, no trace row).
     """
     lowered = f" {message.lower()} "
     started = prepare_started
 
     from app.ai.tools import run_tool
+
+    def _allowed(name: str) -> bool:
+        return bound_tool_keys is None or name in bound_tool_keys
 
     async def _timed(name: str, args: dict):
         result = await run_tool(db, name, user_id, args)
@@ -865,15 +873,19 @@ async def ground_digests(
         keyword_requested = [
             name
             for name, keywords in digest_plan
-            if any(keyword in lowered for keyword in keywords)
+            if _allowed(name) and any(keyword in lowered for keyword in keywords)
         ]
         want_sigs = [
-            name for name in DIGEST_SEQUENCE if name in cached_entries or name in keyword_requested
+            name
+            for name in DIGEST_SEQUENCE
+            if _allowed(name) and (name in cached_entries or name in keyword_requested)
         ]
         signatures = (
             await chat_digest_cache.digest_signatures(db, user_id, want_sigs) if want_sigs else {}
         )
         for name, _keywords in digest_plan:
+            if not _allowed(name):
+                continue
             if name in tool_results:
                 continue
             entry = cached_entries.get(name)
@@ -924,6 +936,7 @@ async def prepare_chat_prompt(
     cv_references: list[dict] | None = None,
     session=None,
     digest_mode: str = "full",
+    bound_tool_keys: set[str] | None = None,
 ) -> tuple[str, dict]:
     """Run the server-side tools and build the user prompt.
 
@@ -943,6 +956,9 @@ async def prepare_chat_prompt(
     from app.ai.tools import run_tool
 
     prepare_started = time.monotonic()
+
+    def _allowed(name: str) -> bool:
+        return bound_tool_keys is None or name in bound_tool_keys
 
     async def _timed(name: str, args: dict):
         """Run one registry tool, returning (result, trace-meta) with the
@@ -964,26 +980,35 @@ async def prepare_chat_prompt(
     posting_refs: list[str] = []
     explore_query: str | None = None
 
-    retrieved, meta = await _timed("search_jobs", {"query": message})
+    retrieved: Any = None
+    meta: dict | None = None
+    if _allowed("search_jobs"):
+        retrieved, meta = await _timed("search_jobs", {"query": message})
     if retrieved:
+        assert meta is not None
         tool_results["search_jobs"] = retrieved
         meta["results"] = [r["code"] for r in retrieved]
         meta["result_summary"] = _summarize(meta["results"])
         metadata_tools.append(meta)
 
     ref = await _detect_posting_ref(db, message)
-    if ref is not None and user_id is not None:
+    if ref is not None and user_id is not None and _allowed("get_posting"):
         detail, meta = await _timed("get_posting", {"ref": ref})
         tool_results["get_posting"] = detail
-        similar = await run_tool(db, "similar_postings", user_id, {"ref": ref})
-        tool_results["similar_postings"] = similar
+        if _allowed("similar_postings"):
+            similar = await run_tool(db, "similar_postings", user_id, {"ref": ref})
+            tool_results["similar_postings"] = similar
         posting_refs.append(ref)
         meta["results"] = [ref]
         meta["result_summary"] = _summarize(meta["results"])
         metadata_tools.append(meta)
 
     lowered = f" {message.lower()} "
-    if any(keyword in lowered for keyword in NOTIFICATION_KEYWORDS) and user_id is not None:
+    if (
+        any(keyword in lowered for keyword in NOTIFICATION_KEYWORDS)
+        and user_id is not None
+        and _allowed("my_notifications")
+    ):
         tool_result, meta = await _timed("my_notifications", {"message": message})
         if tool_result is not None:
             tool_results["my_notifications"] = tool_result
@@ -994,7 +1019,7 @@ async def prepare_chat_prompt(
         sources = (await db.execute(select(JobSource))).scalars().all()
         source_cards = [{"key": s.key, "title": s.connector_key} for s in sources]
         filters, source_error = _detect_explore_filters(message, source_cards)
-        if user_id is not None:
+        if user_id is not None and _allowed("search_postings"):
             postings, meta = await _timed(
                 "search_postings",
                 {"query": message, "filters": filters, "n": 5},
@@ -1021,6 +1046,7 @@ async def prepare_chat_prompt(
             metadata_tools=metadata_tools,
             prepare_started=prepare_started,
             fresh=digest_mode == "full",
+            bound_tool_keys=bound_tool_keys,
         )
         if refreshed and session is not None:
             from app.services.chat import chat_digest_cache
@@ -1033,6 +1059,8 @@ async def prepare_chat_prompt(
     lowered_urls = _detect_web_urls(message)
     for index, url in enumerate(lowered_urls[:2]):
         base = "github_repo" if "github.com/" in url.lower() else "fetch_url"
+        if not _allowed(base):
+            continue
         if base == "github_repo":
             key = "github_repo" if index == 0 else f"github_repo_{index}"
             tool_result, meta = await _timed("github_repo", {"repo": url})
@@ -1052,7 +1080,7 @@ async def prepare_chat_prompt(
                 "payload": tool_result,
                 "sig": "",
             }
-    if any(keyword in lowered for keyword in WEB_SEARCH_KEYWORDS):
+    if any(keyword in lowered for keyword in WEB_SEARCH_KEYWORDS) and _allowed("web_search"):
         query = message[:200]
         tool_result, meta = await _timed("web_search", {"query": query})
         tool_results["web_search"] = tool_result

@@ -19,6 +19,11 @@ from app.ai.tools.registry import list_tools
 #: Tool families owned by other chat surfaces — never bound in main chat.
 MAIN_CHAT_EXCLUDED_PREFIXES = ("web_",)
 
+#: Internal infrastructure that is bound only when a persona advertises an
+#: ``available`` skill (plan 87a §7.3). Excluding it here keeps the
+#: no-persona/full-set capability prose byte-identical.
+MAIN_CHAT_INTERNAL_KEYS = frozenset({"load_skill"})
+
 #: cv_* tools the main chat may bind: inspect a CV's state, review how
 #: it looks, restyle it (theme/curated tokens/template switch), and
 #: control its context selection (the allowlist — the non-destructive
@@ -39,6 +44,8 @@ MAIN_CHAT_CV_TOOLS = frozenset(
 
 def _main_chat_bindable(key: str) -> bool:
     """web_* is never bound; cv_* only through the explicit allowlist."""
+    if key in MAIN_CHAT_INTERNAL_KEYS:
+        return False
     if any(key.startswith(prefix) for prefix in MAIN_CHAT_EXCLUDED_PREFIXES):
         return False
     if key.startswith("cv_"):
@@ -55,6 +62,11 @@ def main_chat_tool_keys() -> list[str]:
         and "chat" in entry.get("audiences", [])
         and _main_chat_bindable(entry["key"])
     ]
+
+
+def full_chat_set() -> set[str]:
+    """The product chat ceiling used by the capability byte-identity rule."""
+    return set(main_chat_tool_keys())
 
 
 def tool_spec(key: str) -> dict | None:

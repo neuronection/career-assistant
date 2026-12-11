@@ -21,7 +21,7 @@ PROMPT_VERSIONS: dict[str, int] = {
     AITaskType.SMART_SEARCH.value: 1,
     AITaskType.MATCH_SCORE.value: 1,
     AITaskType.UNIVERSITY_PARSE.value: 1,
-    AITaskType.CHAT.value: 14,
+    AITaskType.CHAT.value: 15,
     AITaskType.CHAT_OPS.value: 2,
     AITaskType.ASSIST.value: 2,
     AITaskType.PATH_SUGGEST.value: 1,

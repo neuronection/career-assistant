@@ -65,6 +65,19 @@ ADMIN_AUDIT_ACTIONS = frozenset(
     }
 )
 
+#: Turn-level persona audit vocabulary (plan 87a §6.4/§7.4). These rows ride
+#: the caller's turn transaction and carry ids/hashes/reasons only — never
+#: prompt text, templates or secrets.
+PERSONA_AUDIT_ACTIONS = frozenset(
+    {
+        "persona.select",
+        "persona.denied",
+        "persona.fallback",
+    }
+)
+
+AUDIT_ACTIONS = ADMIN_AUDIT_ACTIONS | PERSONA_AUDIT_ACTIONS
+
 READ_DEBOUNCE = timedelta(minutes=15)
 RESOURCE_LIMIT = 500
 
@@ -86,9 +99,9 @@ def audit_event(
     outcome: str = "ok",
     tenant_id: uuid.UUID | None = None,
 ) -> AuditEvent:
-    """Build (but do not commit) one allowlisted admin audit row."""
-    if action not in ADMIN_AUDIT_ACTIONS:
-        raise ValueError(f"unknown admin audit action {action!r}")
+    """Build (but do not commit) one allowlisted audit row."""
+    if action not in AUDIT_ACTIONS:
+        raise ValueError(f"unknown audit action {action!r}")
     return AuditEvent(
         actor=str(actor),
         action=action,
@@ -311,6 +324,8 @@ async def record_read(
 
 __all__ = [
     "ADMIN_AUDIT_ACTIONS",
+    "AUDIT_ACTIONS",
+    "PERSONA_AUDIT_ACTIONS",
     "READ_DEBOUNCE",
     "RESOURCE_LIMIT",
     "AuditReadFailureSnapshot",
