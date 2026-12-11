@@ -1605,6 +1605,10 @@
           },
           "scope": {
             "default": "user",
+            "enum": [
+              "user",
+              "system"
+            ],
             "title": "Scope",
             "type": "string"
           },
@@ -24045,6 +24049,10 @@
           },
           "scope": {
             "default": "user",
+            "enum": [
+              "user",
+              "system"
+            ],
             "title": "Scope",
             "type": "string"
           }
@@ -24279,6 +24287,10 @@
           },
           "scope": {
             "default": "user",
+            "enum": [
+              "user",
+              "system"
+            ],
             "title": "Scope",
             "type": "string"
           }
@@ -27701,6 +27713,10 @@
           },
           "scope": {
             "default": "user",
+            "enum": [
+              "user",
+              "system"
+            ],
             "title": "Scope",
             "type": "string"
           },
@@ -43648,6 +43664,7 @@
             "required": false,
             "schema": {
               "default": "user",
+              "pattern": "^(user|system)$",
               "title": "Scope",
               "type": "string"
             }

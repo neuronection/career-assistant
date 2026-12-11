@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
@@ -46,7 +47,7 @@ class ProviderCreate(BaseModel):
     provider_type: str = "openai_compatible"
     api_base: str = Field(default="https://api.openai.com/v1", max_length=500)
     api_key: str | None = Field(default=None, max_length=400)
-    scope: str = "user"
+    scope: Literal["user", "system"] = "user"
     is_local: bool | None = None
     country: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
 
@@ -129,7 +130,7 @@ class AssignmentOut(BaseModel):
 
 
 class AssignmentSet(BaseModel):
-    scope: str = "user"
+    scope: Literal["user", "system"] = "user"
     model_id: UUID | None = None
     tier: str | None = Field(default=None, pattern="^(fast|strong)$")
 
@@ -148,7 +149,7 @@ class SetupOptionsIn(BaseModel):
 class ProviderSetupIn(BaseModel):
     api_key: str | None = Field(default=None, max_length=500)
     name: str | None = Field(default=None, max_length=120)
-    scope: str = "user"
+    scope: Literal["user", "system"] = "user"
     options: SetupOptionsIn | None = None
 
 
@@ -167,7 +168,7 @@ class SetupOut(BaseModel):
 class SetDefaultIn(BaseModel):
     model_name: str = Field(min_length=1, max_length=200)
     task: str = Field(default="chat", max_length=50)
-    scope: str = "user"
+    scope: Literal["user", "system"] = "user"
 
 
 class EffectiveAssignment(BaseModel):

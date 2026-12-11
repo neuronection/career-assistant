@@ -1,9 +1,10 @@
 """Admin audit writers and audit read/export parity (plan 88b)."""
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models.ai_provider_model import AIProvider
+from app.models.background_job_model import BackgroundJob
 from app.models.identity_model import AuditEvent
 from app.services.audit import admin as admin_audit
 from tests.conftest import session_headers, user_id_from_headers
@@ -244,6 +245,140 @@ async def test_tools_page_mutations_write_admin_audit(client, db, auth_headers):
         "admin.ai.search_provider.delete",
         "admin.ai.search_provider.move",
     } <= set(actions)
+
+
+async def test_github_token_and_budget_mutations_write_admin_audit(client, db, auth_headers):
+    token = await client.put(
+        "/api/v1/ai/web",
+        json={"github_token": "ghp_synthetic_token_value"},
+        headers=auth_headers,
+    )
+    assert token.status_code == 200, token.text
+
+    created = await client.post(
+        "/api/v1/ai/budgets",
+        json={"name": "audit-budget", "window": "day", "max_tokens": 1000},
+        headers=auth_headers,
+    )
+    assert created.status_code == 201, created.text
+    budget_id = created.json()["id"]
+    deleted = await client.delete(f"/api/v1/ai/budgets/{budget_id}", headers=auth_headers)
+    assert deleted.status_code == 204, deleted.text
+
+    actions = (
+        (
+            await db.execute(
+                select(AuditEvent.action).where(
+                    AuditEvent.action.in_(
+                        [
+                            "admin.ai.web.update",
+                            "admin.ai.budget.create",
+                            "admin.ai.budget.delete",
+                        ]
+                    )
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert {
+        "admin.ai.web.update",
+        "admin.ai.budget.create",
+        "admin.ai.budget.delete",
+    } <= set(actions)
+
+
+async def test_bulk_requeue_writes_pre_write_and_success_audit(client, db, auth_headers):
+    db.add(
+        BackgroundJob(
+            job_type="posting_extract",
+            status="failed",
+            attempts=2,
+            max_attempts=2,
+            error="boom",
+            payload={"posting_id": "p-1"},
+        )
+    )
+    await db.flush()
+
+    response = await client.post(
+        "/api/v1/admin/audit/jobs/requeue",
+        json={"window": "24h", "job_type": "posting_extract", "confirm": True},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["requeued"] == 1
+
+    rows = (
+        (
+            await db.execute(
+                select(AuditEvent.outcome)
+                .where(AuditEvent.action == "admin.job.requeue")
+                .order_by(AuditEvent.created_at)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert list(rows) == ["pending", "ok"]
+
+
+async def test_bulk_requeue_audit_failure_aborts_before_the_mutation(
+    client, db, auth_headers, monkeypatch
+):
+    db.add(
+        BackgroundJob(
+            job_type="posting_extract",
+            status="failed",
+            attempts=2,
+            max_attempts=2,
+            error="boom",
+            payload={"posting_id": "p-2"},
+        )
+    )
+    await db.flush()
+    before = (
+        await db.execute(
+            select(func.count(BackgroundJob.id)).where(BackgroundJob.job_type == "posting_extract")
+        )
+    ).scalar()
+
+    real_emit = admin_audit.emit
+
+    async def _boom(db, **kwargs):
+        if kwargs.get("action") == "admin.job.requeue":
+            raise RuntimeError("audit lane down")
+        return await real_emit(db, **kwargs)
+
+    monkeypatch.setattr(admin_audit, "emit", _boom)
+    with pytest.raises(RuntimeError):
+        await client.post(
+            "/api/v1/admin/audit/jobs/requeue",
+            json={"window": "24h", "job_type": "posting_extract", "confirm": True},
+            headers=auth_headers,
+        )
+
+    after = (
+        await db.execute(
+            select(func.count(BackgroundJob.id)).where(BackgroundJob.job_type == "posting_extract")
+        )
+    ).scalar()
+    assert after == before
+
+
+async def test_provider_scope_is_closed(client, auth_headers):
+    response = await client.post(
+        "/api/v1/ai/providers",
+        json={
+            "name": "Bad Scope",
+            "provider_type": "openai",
+            "api_base": "https://api.example.com/v1",
+            "scope": "tenant",
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 422
 
 
 async def test_user_admin_mutation_writes_audit_row(client, db, auth_headers):

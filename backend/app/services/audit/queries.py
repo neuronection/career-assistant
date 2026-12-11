@@ -16,12 +16,14 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import String, case, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import sanitize_error_detail
 from app.models.ai_model import AIGeneration
 from app.models.background_job_model import BackgroundJob
 from app.models.company_model import CompanyProfile
@@ -850,12 +852,19 @@ EXPORT_COLUMNS = {
 }
 
 
+_FORMULA_PREFIX = re.compile(r"^[\s\x00-\x1f]*[=+\-@]")
+
+
 def _csv_safe(value: Any) -> str:
-    """Neutralize spreadsheet formula injection: a cell whose first
-    character is `=`, `+`, `-` or `@` is prefixed with an apostrophe so
-    Excel/Sheets renders it as text instead of executing it."""
+    """Neutralize spreadsheet formula injection.
+
+    The trigger is the first non-whitespace/control character, so a tab,
+    carriage return or leading space before `=`, `+`, `-` or `@` cannot
+    slip a formula past the guard. The apostrophe is prefixed to the
+    original cell so the visible value is preserved.
+    """
     text = "" if value is None else str(value)
-    if text[:1] in {"=", "+", "-", "@"}:
+    if _FORMULA_PREFIX.match(text):
         return f"'{text}"
     return text
 
@@ -912,7 +921,7 @@ async def export_csv(
                     row.tokens_in if row.tokens_in is not None else "",
                     row.tokens_out if row.tokens_out is not None else "",
                     row.latency_ms if row.latency_ms is not None else "",
-                    _csv_safe(row.error),
+                    _csv_safe(sanitize_error_detail(row.error or "")),
                     _csv_safe(row.run_id),
                     _csv_safe(row.user_id),
                 ]
@@ -962,7 +971,7 @@ async def export_csv(
                     job_row["attempts"],
                     _csv_safe(job_row["stage"] or ""),
                     _csv_safe(job_row["finished_at"].isoformat() if job_row["finished_at"] else ""),
-                    _csv_safe(job_row["error"]),
+                    _csv_safe(sanitize_error_detail(job_row["error"] or "")),
                 ]
             )
     elif stream == "source_runs":
@@ -985,7 +994,7 @@ async def export_csv(
                     _csv_safe(run_row["status"]),
                     run_row["duration_ms"],
                     run_row["items_synced"],
-                    _csv_safe(run_row["error"]),
+                    _csv_safe(sanitize_error_detail(run_row["error"] or "")),
                 ]
             )
     elif stream == "changes":

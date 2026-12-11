@@ -12375,8 +12375,9 @@ export interface components {
             /**
              * Scope
              * @default user
+             * @enum {string}
              */
-            scope: string;
+            scope: "user" | "system";
             /** Tier */
             tier?: string | null;
         };
@@ -21068,8 +21069,9 @@ export interface components {
             /**
              * Scope
              * @default user
+             * @enum {string}
              */
-            scope: string;
+            scope: "user" | "system";
         };
         /** ProviderCreateIn */
         ProviderCreateIn: {
@@ -21162,8 +21164,9 @@ export interface components {
             /**
              * Scope
              * @default user
+             * @enum {string}
              */
-            scope: string;
+            scope: "user" | "system";
         };
         /** ProviderSubscriptionIn */
         ProviderSubscriptionIn: {
@@ -22572,8 +22575,9 @@ export interface components {
             /**
              * Scope
              * @default user
+             * @enum {string}
              */
-            scope: string;
+            scope: "user" | "system";
             /**
              * Task
              * @default chat

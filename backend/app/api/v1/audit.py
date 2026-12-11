@@ -27,6 +27,15 @@ router = APIRouter(
 WINDOW_QUERY = Query(default="24h", pattern="^(24h|7d|30d)$")
 
 
+def audit_read(surface: str, action: str = "audit.read"):
+    """Route dependency: one debounced read row per actor + surface + window."""
+
+    async def _record_read(user: User = Depends(require_admin)) -> None:
+        await admin_audit.record_read(actor=user.id, action=action, surface=surface)
+
+    return _record_read
+
+
 class AIGenerationOut(BaseModel):
     id: uuid.UUID
     task_type: str
@@ -57,27 +66,19 @@ class AIGenerationOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
-@router.get("/overview")
+@router.get("/overview", dependencies=[Depends(audit_read("overview"))])
 async def audit_overview(
     window: str = WINDOW_QUERY,
     date_from: datetime | None = Query(default=None, alias="from"),
     date_to: datetime | None = Query(default=None, alias="to"),
-    user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Dashboard KPIs + recent failures, aggregated server-side. An
     explicit ``from``/``to`` range overrides the preset window."""
-    body = await audit.overview(db, window, date_from=date_from, date_to=date_to)
-    await admin_audit.record_read(
-        db,
-        actor=user.id,
-        action="audit.read",
-        surface="overview",
-    )
-    return body
+    return await audit.overview(db, window, date_from=date_from, date_to=date_to)
 
 
-@router.get("/timeseries")
+@router.get("/timeseries", dependencies=[Depends(audit_read("timeseries"))])
 async def audit_timeseries(
     window: str = WINDOW_QUERY,
     date_from: datetime | None = Query(default=None, alias="from"),
@@ -89,7 +90,7 @@ async def audit_timeseries(
     return await audit.timeseries(db, window, date_from=date_from, date_to=date_to)
 
 
-@router.get("/breakdown")
+@router.get("/breakdown", dependencies=[Depends(audit_read("breakdown"))])
 async def audit_breakdown(
     dimension: str = Query(default="task", pattern="^(task|provider|model)$"),
     window: str = WINDOW_QUERY,
@@ -104,7 +105,7 @@ async def audit_breakdown(
     )
 
 
-@router.get("/events")
+@router.get("/events", dependencies=[Depends(audit_read("events"))])
 async def audit_events(
     group: str = Query(default="all", pattern="^(all|auth|admin|audit|vector)$"),
     outcome: str | None = Query(default=None),
@@ -131,7 +132,7 @@ async def audit_events(
     return {"total": total, "items": items}
 
 
-@router.get("/ai/generations")
+@router.get("/ai/generations", dependencies=[Depends(audit_read("ai_generations"))])
 async def audit_generations(
     task: str | None = Query(default=None),
     provider: str | None = Query(default=None),
@@ -171,7 +172,7 @@ async def audit_generations(
     return {"total": total, "items": [AIGenerationOut.model_validate(r) for r in rows]}
 
 
-@router.get("/production")
+@router.get("/production", dependencies=[Depends(audit_read("production"))])
 async def audit_production(
     window: str = WINDOW_QUERY,
     date_from: datetime | None = Query(default=None, alias="from"),
@@ -183,7 +184,7 @@ async def audit_production(
     return await audit.production(db, window, date_from=date_from, date_to=date_to)
 
 
-@router.get("/jobs")
+@router.get("/jobs", dependencies=[Depends(audit_read("jobs"))])
 async def audit_jobs(
     status: str | None = Query(default=None),
     job_type: str | None = Query(default=None),
@@ -210,7 +211,7 @@ async def audit_jobs(
     return {"total": total, "items": items}
 
 
-@router.get("/jobs/facets")
+@router.get("/jobs/facets", dependencies=[Depends(audit_read("job_facets"))])
 async def audit_job_facets(
     window: str | None = Query(default=None, pattern="^(24h|7d|30d)$"),
     date_from: datetime | None = Query(default=None, alias="from"),
@@ -221,7 +222,7 @@ async def audit_job_facets(
     return {"rows": await audit.job_facets(db, window=window, date_from=date_from, date_to=date_to)}
 
 
-@router.get("/jobs/failures")
+@router.get("/jobs/failures", dependencies=[Depends(audit_read("job_failures"))])
 async def audit_job_failures(
     job_type: str | None = Query(default=None),
     user_id: uuid.UUID | None = Query(default=None),
@@ -258,6 +259,7 @@ class JobRequeueRequest(BaseModel):
 @router.post("/jobs/requeue")
 async def audit_job_requeue(
     payload: JobRequeueRequest,
+    user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Bulk-requeue terminally failed background jobs as fresh rows
@@ -274,10 +276,10 @@ async def audit_job_requeue(
     service = JobReprocessService(db)
     if not payload.confirm:
         return await service.preview(**kwargs)  # type: ignore[arg-type]
-    return await service.requeue(**kwargs)  # type: ignore[arg-type]
+    return await service.requeue(**kwargs, actor=user.id)  # type: ignore[arg-type]
 
 
-@router.get("/source-runs")
+@router.get("/source-runs", dependencies=[Depends(audit_read("source_runs"))])
 async def audit_source_runs(
     status: str | None = Query(default=None),
     trigger: str | None = Query(default=None, pattern="^(manual|scheduled)$"),
@@ -302,7 +304,7 @@ async def audit_source_runs(
     return {"total": total, "items": items}
 
 
-@router.get("/changes")
+@router.get("/changes", dependencies=[Depends(audit_read("changes"))])
 async def audit_changes(
     entity: str = Query(default="postings", pattern="^(postings|skills)$"),
     actor_kind: str | None = Query(default=None),
@@ -331,7 +333,10 @@ async def audit_changes(
     return {"entity": entity, "total": total, "items": items}
 
 
-@router.get("/export")
+@router.get(
+    "/export",
+    dependencies=[Depends(audit_read("export", action="audit.export"))],
+)
 async def audit_export(
     stream: str = Query(default="ai", pattern="^(ai|events|jobs|source_runs|changes)$"),
     entity: str = Query(default="postings", pattern="^(postings|skills)$"),
@@ -348,7 +353,6 @@ async def audit_export(
     job_type: str | None = Query(default=None),
     trigger: str | None = Query(default=None, pattern="^(manual|scheduled)$"),
     event: str | None = Query(default=None),
-    user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     """The filtered ledger as CSV (plans 152/157), capped at 10 000 rows —
@@ -370,12 +374,6 @@ async def audit_export(
         trigger=trigger,
         entity=entity,
         event=event,
-    )
-    await admin_audit.record_read(
-        db,
-        actor=user.id,
-        action="audit.export",
-        surface="export",
     )
     headers = {
         "Content-Disposition": f'attachment; filename="audit-{stream}.csv"',

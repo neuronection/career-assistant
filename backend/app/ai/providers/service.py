@@ -38,6 +38,11 @@ def _test_failure(error: Exception, provider: AIProvider, detail: str) -> dict:
     return {"ok": False, "error": detail, "code": classified.code.value}
 
 
+def normalize_scope(scope: str | None) -> str:
+    """Closed admin scope: only ``system`` is global; everything else is owner."""
+    return "system" if scope == "system" else "user"
+
+
 def _validate_provider_type(provider_type: str) -> str:
     """Normalise/validate a provider type value (mock is dev-only)."""
     try:
@@ -218,7 +223,7 @@ class AIProviderService:
         provider = rows.scalars().first()
         if provider is None:
             raise ValidationError("Provider not found")
-        if provider.scope == "user" and provider.user_id != user.id:
+        if provider.scope != "system" and provider.user_id != user.id:
             raise PermissionDeniedError("Not your provider")
         return provider
 
@@ -235,6 +240,7 @@ class AIProviderService:
         country: str | None = None,
     ) -> AIProvider:
         """Create a provider; system scope requires admin."""
+        scope = normalize_scope(scope)
         if scope == "system" and not user.is_admin:
             raise PermissionDeniedError("Only admins can add global providers")
         provider = AIProvider(
@@ -469,6 +475,7 @@ class AIProviderService:
         (``text``/``vision``/``stt``/``tts``) and decision slots are
         assignable like any task type, under D4 slot-separation guards.
         """
+        scope = normalize_scope(scope)
         if scope == "system" and not user.is_admin:
             raise PermissionDeniedError("Only admins can change global task assignments")
         from app.ai.tasks import TASKS_BY_NAME

@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -434,7 +434,7 @@ async def list_all_models(
 
 @router.get("/assignments", response_model=list[AssignmentOut])
 async def list_assignments(
-    scope: str = "user",
+    scope: str = Query(default="user", pattern="^(user|system)$"),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> list[AssignmentOut]:
@@ -553,7 +553,7 @@ async def _put_web_setting(db: AsyncSession, key: str, value: dict) -> None:
         db.add(AppSetting(key=key, value=value))
     else:
         row.value = value
-    await db.commit()
+    await db.flush()
 
 
 @router.get("/web", response_model=WebSettingsOut)
@@ -585,6 +585,13 @@ async def update_web_settings(
             "web.github_token",
             {"token": encrypt_secret(data.github_token) or ""},
         )
+        await admin_audit.emit(
+            db,
+            actor=user.id,
+            action="admin.ai.web.update",
+            resource_ref=admin_audit.resource("setting:web.github_token"),
+        )
+        await db.commit()
     return WebSettingsOut(
         github_token_set=bool((await _web_setting(db, "web.github_token")).get("token")),
     )
@@ -912,6 +919,15 @@ async def create_budget(
         max_tokens=data.max_tokens,
     )
     db.add(budget)
+    await db.flush()
+    await admin_audit.emit(
+        db,
+        actor=user.id,
+        action="admin.ai.budget.create",
+        resource_ref=admin_audit.resource(
+            f"budget:{budget.id}", window=data.window, task=data.task_type
+        ),
+    )
     await db.commit()
     await db.refresh(budget)
     return BudgetOut.model_validate(budget)
@@ -930,6 +946,12 @@ async def delete_budget(
     budget = rows.scalars().first()
     if budget is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Budget not found")
+    await admin_audit.emit(
+        db,
+        actor=user.id,
+        action="admin.ai.budget.delete",
+        resource_ref=admin_audit.resource(f"budget:{budget.id}"),
+    )
     await db.delete(budget)
     await db.commit()
 

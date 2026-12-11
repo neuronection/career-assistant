@@ -25,7 +25,7 @@ from app.ai.decide.systemone.probe import (
 )
 from app.ai.providers.errors import ClassifiedProviderError, classify_provider_error
 from app.ai.providers.presets import ALL_PRESETS, decision_probe_model_id
-from app.ai.providers.service import infer_caps
+from app.ai.providers.service import infer_caps, normalize_scope
 from app.core.encryption import encrypt_secret
 from app.models.ai_provider_model import AIModel, AIProvider, AITaskAssignment
 from app.models.user_model import User
@@ -245,6 +245,7 @@ async def setup_provider_from_preset(
     admin. Every write (adoption, catalog, key, gap-fill) stays strictly
     inside that scope.
     """
+    scope = normalize_scope(scope)
     if scope == "system" and not user.is_admin:
         from app.core.errors import PermissionDeniedError
 
@@ -559,6 +560,7 @@ async def set_default_model(
     from app.ai.providers.resolution import known_task_types
     from app.ai.providers.service import _check_assignment_capability
 
+    scope = normalize_scope(scope)
     if scope == "system" and not user.is_admin:
         from app.core.errors import PermissionDeniedError
 
