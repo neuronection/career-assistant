@@ -62,3 +62,4 @@ provider_subscriptions.collections :: typed-out list[str] followed pack collecti
 provider_subscriptions.filters :: keep-open user visibility filter document
 source_prefs.filters :: keep-open user overlay filter document (visibility narrows, no source creation)
 migration_archive.old_value :: keep-open exact pre-fold value blob (data-migration rollback evidence)
+audit_events.details :: typed-out bounded display metadata (is_admin/is_active; never secrets)

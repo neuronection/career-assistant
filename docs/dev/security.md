@@ -134,13 +134,14 @@ shared `neuronection-auth-kit` package is the implementation:
   shared super-admin token; admin routes use `require_admin`
   (`app/services/deps.py`) and the auth-kit's `require_admin` for the mounted
   `/api/v1/admin/users` surface.
-- **Step-up is a recorded delta, not a mechanism.** Career has **not
-  adopted** the auth-kit step-up seam yet (this checkout's `nx_auth` exposes
-  no step-up module) and enforces no re-auth or TOTP step-up. Sensitive
-  actions (role/admin change, credential reset, force logout, bulk mutation
-  and audit export) rely on the authenticated session plus the product's
-  confirmation flows only. Do not describe a UI confirmation as step-up;
-  revisit this delta when the auth-kit seam is pinned.
+- **Step-up is a recorded delta, not a mechanism.** The auth-kit now
+  exposes a step-up seam (`install(step_up_mode=…)`, `StepUpAction`,
+  `StepUpVerifier`), but career declares `step_up_mode="delta"`: no
+  re-auth or TOTP verifier is installed, and the sensitive actions
+  (role/admin change, credential reset, force logout, bulk mutation and
+  audit export) rely on the authenticated session plus the product's
+  confirmation flows. Do not describe a UI confirmation as step-up; this
+  remains the dated ADR-0082 delta until a real verifier is adopted.
   - **ADR-0082 delta — career:** `safety.step_up: {mode: "delta",
     owner: "career", expiry: "2027-02-01"}`. The family ADR owns the
     canonical wording; this is the product-side dated record required by
@@ -152,9 +153,13 @@ shared `neuronection-auth-kit` package is the implementation:
   (see `backend/tests/test_admin_audit.py`). Bulk job requeue commits in
   several steps, so it writes a durable `pending` row before the mutation and
   an `ok` row after it — a crash leaves the pending row for reconciliation.
-  User role/activation rows are written by the auth-kit's `CareerAuditSink`;
-  that surface still commits its store write before the sink (the auth-kit
-  transactional change is plan 88b task 3 in the auth-kit repo).
+  User role/activation, admin password reset and force-logout use the
+  auth-kit's transactional seam: `CareerUserStore.apply_user_mutation`
+  writes the store change, any `token_version` bump and the
+  `CareerAuditSink.record_in_session` row in one transaction, with an
+  in-transaction active-admin guard (`SELECT … FOR UPDATE` on PostgreSQL;
+  `BEGIN IMMEDIATE` plus the in-process admin lock on SQLite). An audit
+  failure rolls the user mutation back.
 - **Audit reads are best-effort and alarmed.** Every audit GET surface
   (`overview`, `timeseries`, `breakdown`, `events`, `ai/generations`,
   `production`, `jobs`, `jobs/facets`, `jobs/failures`, `source-runs`,

@@ -12,7 +12,8 @@ def test_step_up_is_recorded_as_a_dated_delta() -> None:
     text = security.read_text(encoding="utf-8")
 
     assert "Step-up is a recorded delta, not a mechanism" in text
-    assert "has **not\n  adopted** the auth-kit step-up seam yet" in text
+    assert "auth-kit now\n  exposes a step-up seam" in text
+    assert 'step_up_mode="delta"' in text
     assert "ADR-0082 delta — career" in text
     assert 'mode: "delta"' in text
     assert 'owner: "career"' in text

@@ -172,4 +172,8 @@ def install_identity(application: FastAPI, settings: Settings) -> None:
             "/api/v1/me/feeds",
         ),
         owner_email="owner@local",
+        # Plan 88b task 2: career has not adopted a re-auth/TOTP verifier;
+        # the explicit dated ADR-0082 delta is recorded in
+        # docs/dev/security.md. The kit requires the mode to be declared.
+        step_up_mode="delta",
     )
