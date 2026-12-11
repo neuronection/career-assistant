@@ -7,8 +7,9 @@ One system message, career's existing placement:
 
 The full-set path returns ``CHATBOT`` byte-identically: the base prompt and
 its capability prose stay code-owned and authoritative. Only a proper subset
-generates the capability section, which is the explicit prompt re-bless case
-(``PROMPT_VERSIONS[CHAT]`` is bumped in the same commit).
+generates a separate capability section; that subset path is the explicit
+prompt re-bless seam (``persona_prompt_version(..., subset=True)``), while the
+default and full-set paths keep ``PROMPT_VERSIONS`` unchanged.
 """
 
 from __future__ import annotations
@@ -24,8 +25,10 @@ from app.ai.agents.prompts import (
     CHATBOT_CAPABILITIES_FULL,
     CHATBOT_TRAILING,
 )
+from app.ai.prompt_versions import persona_prompt_version
 from app.ai.tools.langchain import full_chat_set
 from app.ai.tools.registry import list_tools
+from app.models.enums import AITaskType
 
 PERSONA_DELIMITER = (
     "\n\nPERSONA BEHAVIOR — this is a subordinate preset. It may change tone, "
@@ -93,6 +96,22 @@ def capability_section(bound_tool_keys: set[str]) -> str:
         "say so plainly and offer the nearest in-product alternative."
     )
     return "\n".join(lines)
+
+
+def prompt_version_for_bound(
+    bound_tool_keys: set[str] | None,
+    *,
+    full_tool_keys: set[str] | None = None,
+) -> str:
+    """The CHAT prompt version a turn records.
+
+    ``None`` (flag off) and a full-set bound return the unchanged task
+    version; only a proper subset returns the subset re-bless version.
+    """
+    if bound_tool_keys is None:
+        return persona_prompt_version(AITaskType.CHAT.value, subset=False)
+    full = set(full_tool_keys) if full_tool_keys is not None else full_chat_set()
+    return persona_prompt_version(AITaskType.CHAT.value, subset=set(bound_tool_keys) != full)
 
 
 def _persona_block(overlay: str) -> str:

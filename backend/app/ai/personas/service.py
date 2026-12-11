@@ -95,6 +95,7 @@ class ResolvedPersona:
     unavailable_tool_keys: tuple[str, ...]
     task_pack_text: str | None
     content_hash: str
+    prompt_version: str
     tool_policy_hash: str
     fallback_from: str | None
     fallback_to: str | None
@@ -529,6 +530,7 @@ async def resolve_turn_persona(
         unavailable_tool_keys=_unavailable_tool_keys(rules, policy.dropped),
         task_pack_text=_pack_overlay(pack),
         content_hash=version.content_hash if version is not None else "",
+        prompt_version=composition.prompt_version_for_bound(bound),
         tool_policy_hash=policy.hash,
         fallback_from=fallback_from,
         fallback_to=fallback_to,

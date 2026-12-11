@@ -8,17 +8,22 @@ from datetime import UTC, datetime
 import pytest
 
 from app.ai.agents.prompts import CHATBOT, CHATBOT_BASE, CHATBOT_CAPABILITIES_FULL, CHATBOT_TRAILING
-from app.ai.personas.composition import compose_chat_system
+from app.ai.personas.composition import compose_chat_system, prompt_version_for_bound
 from app.ai.personas.service import (
     PersonaUnavailableError,
     compose_system_for_persona,
     resolve_turn_persona,
 )
-from app.ai.prompt_versions import PROMPT_VERSIONS
+from app.ai.prompt_versions import (
+    PERSONA_SUBSET_PROMPT_VERSIONS,
+    PROMPT_VERSIONS,
+    persona_prompt_version,
+)
 from app.ai.tools.langchain import full_chat_set
 from app.models.enums import AITaskType
 from tests.persona_factory import (
     add_locale,
+    add_tool_rule,
     add_version,
     clean_personas,  # noqa: F401 - pytest fixture registered via pytestmark
     enable_flag,
@@ -40,6 +45,8 @@ def test_split_reassembles_chatbot_byte_identically():
 def test_full_binding_prompt_byte_identical():
     assert compose_chat_system(bound_tool_keys=full_chat_set()) == CHATBOT
     assert compose_chat_system(base=CHATBOT, bound_tool_keys=full_chat_set()) == CHATBOT
+    assert prompt_version_for_bound(full_chat_set()) == "v14"
+    assert prompt_version_for_bound(None) == "v14"
 
 
 def test_subset_capability_section_names_bound_tools():
@@ -54,9 +61,43 @@ def test_subset_capability_section_names_bound_tools():
 
 
 def test_subset_prompt_bumps_prompt_version():
-    assert PROMPT_VERSIONS[AITaskType.CHAT.value] == 15
+    """The base/full-set version is unchanged; only the subset path re-blesses."""
+    assert PROMPT_VERSIONS[AITaskType.CHAT.value] == 14
+    assert PERSONA_SUBSET_PROMPT_VERSIONS[AITaskType.CHAT.value] == 15
+    assert persona_prompt_version(AITaskType.CHAT.value, subset=False) == "v14"
+    assert persona_prompt_version(AITaskType.CHAT.value, subset=True) == "v15"
+    assert prompt_version_for_bound(full_chat_set()) == "v14"
+    assert prompt_version_for_bound({"search_jobs"}) == "v15"
     subset = compose_chat_system(bound_tool_keys={"search_jobs"})
     assert subset != CHATBOT
+
+
+def test_subset_generator_does_not_mutate_base_or_full_prose():
+    base_before = CHATBOT_BASE
+    full_before = CHATBOT_CAPABILITIES_FULL
+    chatbot_before = CHATBOT
+    # Subset composition in between must leave every module constant intact.
+    compose_chat_system(bound_tool_keys={"search_jobs"})
+    assert base_before == CHATBOT_BASE
+    assert full_before == CHATBOT_CAPABILITIES_FULL
+    assert chatbot_before == CHATBOT
+    assert compose_chat_system(bound_tool_keys=full_chat_set()) == CHATBOT
+
+
+async def test_resolved_persona_records_subset_version(db):
+    await enable_flag(db)
+    user = await make_user(db)
+    persona = await make_persona(db)
+    version = await add_version(db, persona)
+    await add_tool_rule(db, version, "search_jobs", "deny")
+    await set_default(db, persona, scope="system")
+    session = await make_session(db, user)
+
+    resolved = await resolve_turn_persona(db, session=session, user=user, now=NOW, locale="en")
+    assert resolved is not None
+    assert set(resolved.bound_tool_keys) != full_chat_set()
+    assert resolved.prompt_version == "v15"
+    assert resolved.prompt_version == prompt_version_for_bound(set(resolved.bound_tool_keys))
 
 
 async def test_flag_off_composition_byte_identical(db):
