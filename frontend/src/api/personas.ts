@@ -84,24 +84,24 @@ export function personaErrorCode(error: unknown): string | null {
 export async function fetchPersonaBootstrap(
   sessionId?: string | null,
 ): Promise<PersonaBootstrap> {
-  const { data } = await api.get<PersonaBootstrap>("/ai/personas/bootstrap", {
+  const { data } = await api.get<PersonaBootstrap>("/personas/bootstrap", {
     params: sessionId ? { session_id: sessionId } : {},
   });
   return data;
 }
 
 export async function fetchPersonas(): Promise<Persona[]> {
-  const { data } = await api.get<Persona[]>("/ai/personas");
+  const { data } = await api.get<Persona[]>("/personas");
   return data;
 }
 
 export async function fetchPersona(id: string): Promise<PersonaDetail> {
-  const { data } = await api.get<PersonaDetail>(`/ai/personas/${id}`);
+  const { data } = await api.get<PersonaDetail>(`/personas/${id}`);
   return data;
 }
 
 export async function createPersona(payload: PersonaCreate): Promise<Persona> {
-  const { data } = await api.post<Persona>("/ai/personas", payload);
+  const { data } = await api.post<Persona>("/personas", payload);
   return data;
 }
 
@@ -109,26 +109,26 @@ export async function updatePersona(
   id: string,
   payload: PersonaUpdate,
 ): Promise<Persona> {
-  const { data } = await api.patch<Persona>(`/ai/personas/${id}`, payload);
+  const { data } = await api.patch<Persona>(`/personas/${id}`, payload);
   return data;
 }
 
 export async function deletePersona(id: string): Promise<void> {
-  await api.delete(`/ai/personas/${id}`);
+  await api.delete(`/personas/${id}`);
 }
 
 export async function duplicatePersona(
   id: string,
   name?: string,
 ): Promise<Persona> {
-  const { data } = await api.post<Persona>(`/ai/personas/${id}/duplicate`, {
+  const { data } = await api.post<Persona>(`/personas/${id}/duplicate`, {
     ...(name ? { name } : {}),
   });
   return data;
 }
 
 export async function fetchPersonaLocales(id: string): Promise<PersonaLocale[]> {
-  const { data } = await api.get<PersonaLocale[]>(`/ai/personas/${id}/locales`);
+  const { data } = await api.get<PersonaLocale[]>(`/personas/${id}/locales`);
   return data;
 }
 
@@ -136,12 +136,12 @@ export async function putPersonaLocales(
   id: string,
   rows: PersonaLocaleIn[],
 ): Promise<PersonaLocale[]> {
-  const { data } = await api.put<PersonaLocale[]>(`/ai/personas/${id}/locales`, rows);
+  const { data } = await api.put<PersonaLocale[]>(`/personas/${id}/locales`, rows);
   return data;
 }
 
 export async function fetchPersonaTools(id: string): Promise<PersonaToolRule[]> {
-  const { data } = await api.get<PersonaToolRule[]>(`/ai/personas/${id}/tools`);
+  const { data } = await api.get<PersonaToolRule[]>(`/personas/${id}/tools`);
   return data;
 }
 
@@ -149,12 +149,12 @@ export async function putPersonaTools(
   id: string,
   rows: PersonaToolRuleIn[],
 ): Promise<PersonaToolRule[]> {
-  const { data } = await api.put<PersonaToolRule[]>(`/ai/personas/${id}/tools`, rows);
+  const { data } = await api.put<PersonaToolRule[]>(`/personas/${id}/tools`, rows);
   return data;
 }
 
 export async function fetchPersonaSkills(id: string): Promise<PersonaSkill[]> {
-  const { data } = await api.get<PersonaSkill[]>(`/ai/personas/${id}/skills`);
+  const { data } = await api.get<PersonaSkill[]>(`/personas/${id}/skills`);
   return data;
 }
 
@@ -162,7 +162,7 @@ export async function putPersonaSkills(
   id: string,
   rows: PersonaSkillIn[],
 ): Promise<PersonaSkill[]> {
-  const { data } = await api.put<PersonaSkill[]>(`/ai/personas/${id}/skills`, rows);
+  const { data } = await api.put<PersonaSkill[]>(`/personas/${id}/skills`, rows);
   return data;
 }
 
@@ -170,7 +170,7 @@ export async function previewPersona(
   id: string,
   payload: components["schemas"]["PreviewIn"],
 ): Promise<PersonaPreview> {
-  const { data } = await api.post<PersonaPreview>(`/ai/personas/${id}/preview`, payload);
+  const { data } = await api.post<PersonaPreview>(`/personas/${id}/preview`, payload);
   return data;
 }
 
@@ -179,19 +179,19 @@ export async function previewAdminPersona(
   payload: components["schemas"]["AdminPreviewIn"],
 ): Promise<PersonaPreview> {
   const { data } = await api.post<PersonaPreview>(
-    `/ai/admin/personas/${id}/preview`,
+    `/admin/personas/${id}/preview`,
     payload,
   );
   return data;
 }
 
 export async function fetchPersonaDefault(): Promise<PersonaDefault> {
-  const { data } = await api.get<PersonaDefault>("/ai/persona-defaults");
+  const { data } = await api.get<PersonaDefault>("/personas/default");
   return data;
 }
 
 export async function setPersonaDefault(personaId: string): Promise<PersonaDefault> {
-  const { data } = await api.put<PersonaDefault>("/ai/persona-defaults", {
+  const { data } = await api.put<PersonaDefault>("/personas/default", {
     persona_id: personaId,
   });
   return data;
@@ -212,19 +212,19 @@ export async function switchSessionPersona(
 // ------------------------------------------------- instance admin surface
 
 export async function listAdminPersonas(status?: string): Promise<Persona[]> {
-  const { data } = await api.get<Persona[]>("/ai/admin/personas", {
+  const { data } = await api.get<Persona[]>("/admin/personas", {
     params: status ? { status } : {},
   });
   return data;
 }
 
 export async function fetchAdminPersona(id: string): Promise<PersonaDetail> {
-  const { data } = await api.get<PersonaDetail>(`/ai/admin/personas/${id}`);
+  const { data } = await api.get<PersonaDetail>(`/admin/personas/${id}`);
   return data;
 }
 
 export async function createAdminPersona(payload: PersonaCreate): Promise<Persona> {
-  const { data } = await api.post<Persona>("/ai/admin/personas", payload);
+  const { data } = await api.post<Persona>("/admin/personas", payload);
   return data;
 }
 
@@ -232,7 +232,7 @@ export async function updateAdminPersona(
   id: string,
   payload: PersonaUpdate,
 ): Promise<Persona> {
-  const { data } = await api.patch<Persona>(`/ai/admin/personas/${id}`, payload);
+  const { data } = await api.patch<Persona>(`/admin/personas/${id}`, payload);
   return data;
 }
 
@@ -240,17 +240,17 @@ export async function publishPersona(
   id: string,
   payload: PublishPayload,
 ): Promise<Persona> {
-  const { data } = await api.post<Persona>(`/ai/admin/personas/${id}/publish`, payload);
+  const { data } = await api.post<Persona>(`/admin/personas/${id}/publish`, payload);
   return data;
 }
 
 export async function archivePersona(id: string): Promise<Persona> {
-  const { data } = await api.post<Persona>(`/ai/admin/personas/${id}/archive`);
+  const { data } = await api.post<Persona>(`/admin/personas/${id}/archive`);
   return data;
 }
 
 export async function fetchPersonaVersions(id: string): Promise<PersonaVersion[]> {
-  const { data } = await api.get<PersonaVersion[]>(`/ai/admin/personas/${id}/versions`);
+  const { data } = await api.get<PersonaVersion[]>(`/admin/personas/${id}/versions`);
   return data;
 }
 
@@ -260,7 +260,7 @@ export async function diffPersonaVersion(
   against?: number,
 ): Promise<PersonaVersionDiff> {
   const { data } = await api.get<PersonaVersionDiff>(
-    `/ai/admin/personas/${id}/versions/${version}/diff`,
+    `/admin/personas/${id}/versions/${version}/diff`,
     { params: against === undefined ? {} : { against } },
   );
   return data;
@@ -271,27 +271,27 @@ export async function restorePersonaVersion(
   version: number,
 ): Promise<PersonaVersion> {
   const { data } = await api.post<PersonaVersion>(
-    `/ai/admin/personas/${id}/versions/${version}/restore`,
+    `/admin/personas/${id}/versions/${version}/restore`,
   );
   return data;
 }
 
 export async function fetchAdminDefault(): Promise<PersonaDefault> {
-  const { data } = await api.get<PersonaDefault>("/ai/admin/persona-defaults", {
+  const { data } = await api.get<PersonaDefault>("/admin/personas/default", {
     params: { scope: "system" },
   });
   return data;
 }
 
 export async function setAdminDefault(personaId: string): Promise<PersonaDefault> {
-  const { data } = await api.put<PersonaDefault>("/ai/admin/persona-defaults", {
+  const { data } = await api.put<PersonaDefault>("/admin/personas/default", {
     persona_id: personaId,
   });
   return data;
 }
 
 export async function setAdminDefaultLock(locked: boolean): Promise<PersonaDefault> {
-  const { data } = await api.put<PersonaDefault>("/ai/admin/persona-defaults/lock", {
+  const { data } = await api.put<PersonaDefault>("/admin/personas/default/lock", {
     locked,
   });
   return data;

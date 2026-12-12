@@ -53,3 +53,12 @@ Archive removes a persona from the picker for new conversations without
 breaking existing ones. Delete is an archive/tombstone. Default and lock
 control the instance-wide default; while locked, users cannot choose a
 different personal default.
+
+## API paths
+
+The app serves personal personas at `/api/v1/personas` and the instance admin
+surface at `/api/v1/admin/personas` (persona defaults are the `/default` and
+`/default/lock` actions under those nouns). The old `/api/v1/ai/personas`,
+`/api/v1/ai/admin/personas` and `/api/v1/persona-defaults` paths still work as
+deprecated aliases during the compatibility window (until 2027-06-30) and
+return `Deprecation`/`Sunset` response headers.

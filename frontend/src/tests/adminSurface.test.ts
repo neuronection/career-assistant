@@ -55,6 +55,12 @@ type Route = {
   scope?: string;
   role?: string;
   permission?: string;
+  variant?: string;
+  common_resource?: string;
+  alias_of?: string;
+  alias_kind?: string;
+  deprecated?: boolean;
+  deprecation_id?: string;
   manual_review?: {
     reason?: string;
     owner?: string;
@@ -207,9 +213,71 @@ describe("admin-surface contract conformance (plan 88)", () => {
     expect(resource?.baseline?.audit?.required).toBe(true);
 
     const personaRoutes = routes.filter((route) => route.resource === "tools.personas");
-    expect(personaRoutes.length).toBeGreaterThanOrEqual(12);
-    for (const route of personaRoutes) {
-      expect(route.path.startsWith("/api/v1/ai/admin/"), route.path).toBe(true);
+    expect(personaRoutes).toHaveLength(68);
+
+    const userRoutes = personaRoutes.filter((route) => route.variant === "user");
+    const adminRoutes = personaRoutes.filter((route) => route.variant === "admin-tenant");
+    expect(userRoutes).toHaveLength(36);
+    expect(adminRoutes).toHaveLength(32);
+
+    const canonicalUser = [
+      "GET /api/v1/personas",
+      "POST /api/v1/personas",
+      "GET /api/v1/personas/bootstrap",
+      "GET /api/v1/personas/default",
+      "PUT /api/v1/personas/default",
+      "DELETE /api/v1/personas/{persona_id}",
+      "GET /api/v1/personas/{persona_id}",
+      "PATCH /api/v1/personas/{persona_id}",
+      "POST /api/v1/personas/{persona_id}/duplicate",
+      "GET /api/v1/personas/{persona_id}/locales",
+      "PUT /api/v1/personas/{persona_id}/locales",
+      "POST /api/v1/personas/{persona_id}/preview",
+      "GET /api/v1/personas/{persona_id}/skills",
+      "PUT /api/v1/personas/{persona_id}/skills",
+      "GET /api/v1/personas/{persona_id}/tools",
+      "PUT /api/v1/personas/{persona_id}/tools",
+    ];
+    const canonicalAdmin = [
+      "GET /api/v1/admin/personas",
+      "POST /api/v1/admin/personas",
+      "GET /api/v1/admin/personas/default",
+      "PUT /api/v1/admin/personas/default",
+      "PUT /api/v1/admin/personas/default/lock",
+      "GET /api/v1/admin/personas/{persona_id}",
+      "PATCH /api/v1/admin/personas/{persona_id}",
+      "POST /api/v1/admin/personas/{persona_id}/archive",
+      "POST /api/v1/admin/personas/{persona_id}/preview",
+      "POST /api/v1/admin/personas/{persona_id}/publish",
+      "GET /api/v1/admin/personas/{persona_id}/versions",
+      "GET /api/v1/admin/personas/{persona_id}/versions/{version}/diff",
+      "POST /api/v1/admin/personas/{persona_id}/versions/{version}/restore",
+    ];
+    const hasRoute = (method: string, path: string): boolean =>
+      personaRoutes.some((route) => route.method === method && route.path === path);
+    for (const tuple of [...canonicalUser, ...canonicalAdmin]) {
+      const [method, path] = tuple.split(" ") as [string, string];
+      expect(hasRoute(method, path), `${tuple} not mapped to tools.personas`).toBe(true);
+      expect(
+        personaRoutes.find((route) => route.method === method && route.path === path)?.alias_of,
+        `${tuple} must be canonical (no alias_of)`,
+      ).toBeUndefined();
+    }
+
+    // Canonical user rows are the personal settings surface; canonical admin
+    // rows stay on the admin surface with the declared admin role.
+    for (const route of userRoutes.filter((row) => !row.alias_of)) {
+      expect(route.path.startsWith("/api/v1/personas"), route.path).toBe(true);
+      expect(route.ui_route, `${route.method} ${route.path}: ui route`).toBe(
+        "/settings/personas",
+      );
+      expect(route.scope, `${route.method} ${route.path}: scope`).toBe("user");
+      expect(route.permission, `${route.method} ${route.path}: permission`).toMatch(
+        /^persona:(read|write)$/,
+      );
+    }
+    for (const route of adminRoutes.filter((row) => !row.alias_of)) {
+      expect(route.path.startsWith("/api/v1/admin/personas"), route.path).toBe(true);
       expect(route.role, `${route.method} ${route.path}: must be admin`).toBe(
         product.admin_role,
       );
@@ -219,7 +287,34 @@ describe("admin-surface contract conformance (plan 88)", () => {
       );
     }
 
-    const expected = [
+    // The deprecated aliases stay mounted: the whole /ai prefixes and the two
+    // old default nouns. Each points at a canonical path and is registered.
+    const aliasRoutes = personaRoutes.filter((route) => route.alias_of);
+    expect(aliasRoutes).toHaveLength(39);
+    for (const route of aliasRoutes) {
+      expect(route.deprecated, `${route.method} ${route.path}: deprecated`).toBe(true);
+      expect(route.alias_kind, `${route.method} ${route.path}: alias_kind`).toMatch(
+        /^(prefix|route)$/,
+      );
+      expect(route.deprecation_id, `${route.method} ${route.path}: register`).toBeTruthy();
+      expect(route.common_resource, `${route.method} ${route.path}: common`).toBe(
+        "tools.personas",
+      );
+      expect(
+        canonicalUser.includes(`GET ${route.alias_of}`) ||
+          canonicalAdmin.includes(`GET ${route.alias_of}`),
+        `${route.alias_of} is not a canonical path`,
+      ).toBe(true);
+      if (route.alias_kind === "prefix") {
+        expect(route.alias_of, `${route.method} ${route.path}: prefix alias`).toBe(
+          route.path.startsWith("/api/v1/ai/admin/")
+            ? "/api/v1/admin/personas"
+            : "/api/v1/personas",
+        );
+      }
+    }
+
+    const deprecatedAliases = [
       "GET /api/v1/ai/admin/personas",
       "POST /api/v1/ai/admin/personas",
       "GET /api/v1/ai/admin/personas/{persona_id}",
@@ -234,21 +329,19 @@ describe("admin-surface contract conformance (plan 88)", () => {
       "PUT /api/v1/ai/admin/persona-defaults",
       "PUT /api/v1/ai/admin/persona-defaults/lock",
     ];
-    for (const tuple of expected) {
+    for (const tuple of deprecatedAliases) {
       const [method, path] = tuple.split(" ") as [string, string];
       expect(
-        personaRoutes.some((route) => route.method === method && route.path === path),
-        `${tuple} not mapped to tools.personas`,
+        personaRoutes.some(
+          (route) =>
+            route.method === method &&
+            route.path === path &&
+            route.deprecated === true &&
+            route.deprecation_id,
+        ),
+        `${tuple} not mapped as a registered alias`,
       ).toBe(true);
     }
-
-    // A persona route must never be mapped through the user surface.
-    expect(
-      routes.some(
-        (route) =>
-          route.resource === "tools.personas" && route.ui_route === "/settings/personas",
-      ),
-    ).toBe(false);
 
     const evidence = config?.adoption?.evidence;
     expect(evidence?.command).toContain("adminSurface");

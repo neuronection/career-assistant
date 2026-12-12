@@ -16,10 +16,18 @@ under `/settings/personas`, instance rows under `/settings/personas-admin`
 | Admin | `/settings/personas-admin` | system rows only | create, edit, publish, archive/delete, duplicate, default, lock |
 
 The personal list is read-only for system rows; duplicating one creates a user
-copy (`POST /ai/personas/{id}/duplicate`) and names any tools the caller no
-longer has. The admin editor sends one `PATCH /ai/admin/personas/{id}` with the
+copy (`POST /personas/{id}/duplicate`) and names any tools the caller no
+longer has. The admin editor sends one `PATCH /admin/personas/{id}` with the
 nested `tool_rules`, `skill_defaults` and `locales`, so the server keeps the
 version/audit transaction intact.
+
+The canonical API paths are resource-first (ADR-0084, plan 89-1): user rows at
+`/api/v1/personas` (+ `/bootstrap`, `/default`), admin rows at
+`/api/v1/admin/personas` (+ `/default`, `/default/lock`). The old
+`/api/v1/ai/personas`, `/api/v1/ai/admin/personas` and the noun
+`/api/v1/persona-defaults` paths stay mounted as deprecated aliases until the
+registered `2027-06-30` window closes; they return the same handler and
+dependencies plus `Deprecation`/`Sunset` headers.
 
 ## Editor contract
 
@@ -32,7 +40,7 @@ scopes. It uses the shared `AdminResourceEditor` save bar and
   tokens, unsupported syntax, substitutions over 100 and the 8 KB cap; the
   editor repeats the checks before saving so a stale library cannot bypass them.
 - `PersonaToolMatrix`, an adapter over the library `ToolAccessMatrix`. The
-  catalogue comes from `GET /ai/personas/bootstrap`; `available && entitled`
+  catalogue comes from `GET /personas/bootstrap`; `available && entitled`
   becomes selectable, unavailable rows keep their reason, and a synthetic
   `load_skill` row is always-on because the main-chat registry excludes internal
   infrastructure.
@@ -44,7 +52,7 @@ scopes. It uses the shared `AdminResourceEditor` save bar and
   version. A pin that is no longer listed is flagged and blocks saving with the
   typed `skillsStale` error (the server independently answers `skill_unavailable`).
 - A sample-value preview: the user surface renders locally, while the admin
-  surface calls `POST /ai/admin/personas/{id}/preview` so an unsaved draft is
+  surface calls `POST /admin/personas/{id}/preview` so an unsaved draft is
   rendered by the same restricted renderer + allowlist as production. The
   endpoint never persists and rejects unknown/malicious tokens.
 
@@ -69,6 +77,9 @@ translation rather than showing a raw key.
 - `frontend/src/tests/personasPage.test.tsx` — list badges/search, error/retry,
   duplicate/dropped tools, typed-echo delete, admin publish diff/note, default
   lock and the non-admin redirect.
-- `frontend/src/tests/adminSurface.test.ts` — `tools.personas` route,
-  permission, audit and destructive/step-up declaration.
+- `frontend/src/tests/adminSurface.test.ts` — `tools.personas` canonical
+  user/admin rows, the `/ai` + noun deprecated aliases, permission, audit and
+  destructive/step-up declaration.
+- `backend/tests/test_api_surface.py` — canonical paths, deprecated aliases,
+  unique operation ids and extracted/source route agreement.
 - `frontend/src/tests/settingsMap.test.ts` — the two tabs and the domain home.
