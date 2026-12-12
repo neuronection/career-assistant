@@ -40049,6 +40049,782 @@
         ]
       }
     },
+    "/api/v1/admin/persona-defaults": {
+      "get": {
+        "deprecated": true,
+        "operationId": "get_defaults_legacy_api_v1_admin_persona_defaults_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "system",
+              "title": "Scope",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultPersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Defaults Legacy",
+        "tags": [
+          "personas-admin"
+        ]
+      },
+      "put": {
+        "deprecated": true,
+        "operationId": "set_defaults_legacy_api_v1_admin_persona_defaults_put",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "system",
+              "title": "Scope",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaDefaultIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultPersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Defaults Legacy",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/persona-defaults/lock": {
+      "put": {
+        "deprecated": true,
+        "operationId": "set_default_lock_legacy_api_v1_admin_persona_defaults_lock_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaDefaultLockIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultPersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Default Lock Legacy",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/personas": {
+      "get": {
+        "operationId": "list_personas_api_v1_admin_personas_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PersonaOut"
+                  },
+                  "title": "Response List Personas Api V1 Admin Personas Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Personas",
+        "tags": [
+          "personas-admin"
+        ]
+      },
+      "post": {
+        "operationId": "create_persona_api_v1_admin_personas_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Persona",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/personas/default": {
+      "get": {
+        "operationId": "get_defaults_api_v1_admin_personas_default_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "system",
+              "title": "Scope",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultPersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Defaults",
+        "tags": [
+          "personas-admin"
+        ]
+      },
+      "put": {
+        "operationId": "set_defaults_api_v1_admin_personas_default_put",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "system",
+              "title": "Scope",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaDefaultIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultPersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Defaults",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/personas/default/lock": {
+      "put": {
+        "operationId": "set_default_lock_api_v1_admin_personas_default_lock_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaDefaultLockIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultPersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Default Lock",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/personas/{persona_id}": {
+      "get": {
+        "operationId": "get_persona_api_v1_admin_personas__persona_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Persona",
+        "tags": [
+          "personas-admin"
+        ]
+      },
+      "patch": {
+        "operationId": "update_persona_api_v1_admin_personas__persona_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Persona",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/personas/{persona_id}/archive": {
+      "post": {
+        "operationId": "archive_persona_api_v1_admin_personas__persona_id__archive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive Persona",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/personas/{persona_id}/preview": {
+      "post": {
+        "description": "Render a system-persona version, including an unpublished draft.\n\nRead-only: nothing is persisted, the restricted renderer and code-owned\nallowlist gate the template, and unknown/malicious tokens are a typed 422.",
+        "operationId": "preview_persona_api_v1_admin_personas__persona_id__preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminPreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Persona",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/personas/{persona_id}/publish": {
+      "post": {
+        "operationId": "publish_persona_api_v1_admin_personas__persona_id__publish_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publish Persona",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/personas/{persona_id}/versions": {
+      "get": {
+        "operationId": "list_versions_api_v1_admin_personas__persona_id__versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PersonaVersionOut"
+                  },
+                  "title": "Response List Versions Api V1 Admin Personas  Persona Id  Versions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Versions",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/personas/{persona_id}/versions/{version}/diff": {
+      "get": {
+        "operationId": "diff_version_api_v1_admin_personas__persona_id__versions__version__diff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "against",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Against"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionDiffOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Diff Version",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/personas/{persona_id}/versions/{version}/restore": {
+      "post": {
+        "operationId": "restore_version_api_v1_admin_personas__persona_id__versions__version__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaVersionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Version",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
     "/api/v1/admin/posting-hygiene": {
       "get": {
         "operationId": "hygiene_overview_api_v1_admin_posting_hygiene_get",
@@ -45164,7 +45940,8 @@
     },
     "/api/v1/ai/admin/persona-defaults": {
       "get": {
-        "operationId": "get_defaults_api_v1_ai_admin_persona_defaults_get",
+        "deprecated": true,
+        "operationId": "get_defaults_legacy_api_v1_ai_admin_persona_defaults_get",
         "parameters": [
           {
             "in": "query",
@@ -45199,13 +45976,14 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Defaults",
+        "summary": "Get Defaults Legacy",
         "tags": [
           "personas-admin"
         ]
       },
       "put": {
-        "operationId": "set_defaults_api_v1_ai_admin_persona_defaults_put",
+        "deprecated": true,
+        "operationId": "set_defaults_legacy_api_v1_ai_admin_persona_defaults_put",
         "parameters": [
           {
             "in": "query",
@@ -45250,7 +46028,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Set Defaults",
+        "summary": "Set Defaults Legacy",
         "tags": [
           "personas-admin"
         ]
@@ -45258,7 +46036,8 @@
     },
     "/api/v1/ai/admin/persona-defaults/lock": {
       "put": {
-        "operationId": "set_default_lock_api_v1_ai_admin_persona_defaults_lock_put",
+        "deprecated": true,
+        "operationId": "set_default_lock_legacy_api_v1_ai_admin_persona_defaults_lock_put",
         "requestBody": {
           "content": {
             "application/json": {
@@ -45291,7 +46070,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Set Default Lock",
+        "summary": "Set Default Lock Legacy",
         "tags": [
           "personas-admin"
         ]
@@ -45299,6 +46078,7 @@
     },
     "/api/v1/ai/admin/personas": {
       "get": {
+        "deprecated": true,
         "operationId": "list_personas_api_v1_ai_admin_personas_get",
         "parameters": [
           {
@@ -45350,6 +46130,7 @@
         ]
       },
       "post": {
+        "deprecated": true,
         "operationId": "create_persona_api_v1_ai_admin_personas_post",
         "requestBody": {
           "content": {
@@ -45389,8 +46170,147 @@
         ]
       }
     },
+    "/api/v1/ai/admin/personas/default": {
+      "get": {
+        "deprecated": true,
+        "operationId": "get_defaults_api_v1_ai_admin_personas_default_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "system",
+              "title": "Scope",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultPersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Defaults",
+        "tags": [
+          "personas-admin"
+        ]
+      },
+      "put": {
+        "deprecated": true,
+        "operationId": "set_defaults_api_v1_ai_admin_personas_default_put",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "system",
+              "title": "Scope",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaDefaultIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultPersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Defaults",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/ai/admin/personas/default/lock": {
+      "put": {
+        "deprecated": true,
+        "operationId": "set_default_lock_api_v1_ai_admin_personas_default_lock_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaDefaultLockIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultPersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Default Lock",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
     "/api/v1/ai/admin/personas/{persona_id}": {
       "get": {
+        "deprecated": true,
         "operationId": "get_persona_api_v1_ai_admin_personas__persona_id__get",
         "parameters": [
           {
@@ -45432,6 +46352,7 @@
         ]
       },
       "patch": {
+        "deprecated": true,
         "operationId": "update_persona_api_v1_ai_admin_personas__persona_id__patch",
         "parameters": [
           {
@@ -45485,6 +46406,7 @@
     },
     "/api/v1/ai/admin/personas/{persona_id}/archive": {
       "post": {
+        "deprecated": true,
         "operationId": "archive_persona_api_v1_ai_admin_personas__persona_id__archive_post",
         "parameters": [
           {
@@ -45528,6 +46450,7 @@
     },
     "/api/v1/ai/admin/personas/{persona_id}/preview": {
       "post": {
+        "deprecated": true,
         "description": "Render a system-persona version, including an unpublished draft.\n\nRead-only: nothing is persisted, the restricted renderer and code-owned\nallowlist gate the template, and unknown/malicious tokens are a typed 422.",
         "operationId": "preview_persona_api_v1_ai_admin_personas__persona_id__preview_post",
         "parameters": [
@@ -45582,6 +46505,7 @@
     },
     "/api/v1/ai/admin/personas/{persona_id}/publish": {
       "post": {
+        "deprecated": true,
         "operationId": "publish_persona_api_v1_ai_admin_personas__persona_id__publish_post",
         "parameters": [
           {
@@ -45635,6 +46559,7 @@
     },
     "/api/v1/ai/admin/personas/{persona_id}/versions": {
       "get": {
+        "deprecated": true,
         "operationId": "list_versions_api_v1_ai_admin_personas__persona_id__versions_get",
         "parameters": [
           {
@@ -45682,6 +46607,7 @@
     },
     "/api/v1/ai/admin/personas/{persona_id}/versions/{version}/diff": {
       "get": {
+        "deprecated": true,
         "operationId": "diff_version_api_v1_ai_admin_personas__persona_id__versions__version__diff_get",
         "parameters": [
           {
@@ -45750,6 +46676,7 @@
     },
     "/api/v1/ai/admin/personas/{persona_id}/versions/{version}/restore": {
       "post": {
+        "deprecated": true,
         "operationId": "restore_version_api_v1_ai_admin_personas__persona_id__versions__version__restore_post",
         "parameters": [
           {
@@ -46727,7 +47654,8 @@
     },
     "/api/v1/ai/persona-defaults": {
       "get": {
-        "operationId": "get_persona_default_api_v1_ai_persona_defaults_get",
+        "deprecated": true,
+        "operationId": "get_persona_default_legacy_api_v1_ai_persona_defaults_get",
         "responses": {
           "200": {
             "content": {
@@ -46740,13 +47668,14 @@
             "description": "Successful Response"
           }
         },
-        "summary": "Get Persona Default",
+        "summary": "Get Persona Default Legacy",
         "tags": [
           "personas"
         ]
       },
       "put": {
-        "operationId": "set_persona_default_api_v1_ai_persona_defaults_put",
+        "deprecated": true,
+        "operationId": "set_persona_default_legacy_api_v1_ai_persona_defaults_put",
         "requestBody": {
           "content": {
             "application/json": {
@@ -46779,7 +47708,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Set Persona Default",
+        "summary": "Set Persona Default Legacy",
         "tags": [
           "personas"
         ]
@@ -46787,6 +47716,7 @@
     },
     "/api/v1/ai/personas": {
       "get": {
+        "deprecated": true,
         "operationId": "list_personas_api_v1_ai_personas_get",
         "responses": {
           "200": {
@@ -46810,6 +47740,7 @@
         ]
       },
       "post": {
+        "deprecated": true,
         "operationId": "create_persona_api_v1_ai_personas_post",
         "requestBody": {
           "content": {
@@ -46851,6 +47782,7 @@
     },
     "/api/v1/ai/personas/bootstrap": {
       "get": {
+        "deprecated": true,
         "description": "One round trip for the switcher: visible personas, default, pin.",
         "operationId": "persona_bootstrap_api_v1_ai_personas_bootstrap_get",
         "parameters": [
@@ -46900,8 +47832,71 @@
         ]
       }
     },
+    "/api/v1/ai/personas/default": {
+      "get": {
+        "deprecated": true,
+        "operationId": "get_persona_default_api_v1_ai_personas_default_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultPersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Persona Default",
+        "tags": [
+          "personas"
+        ]
+      },
+      "put": {
+        "deprecated": true,
+        "operationId": "set_persona_default_api_v1_ai_personas_default_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaDefaultIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultPersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Persona Default",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
     "/api/v1/ai/personas/{persona_id}": {
       "delete": {
+        "deprecated": true,
         "operationId": "delete_persona_api_v1_ai_personas__persona_id__delete",
         "parameters": [
           {
@@ -46936,6 +47931,7 @@
         ]
       },
       "get": {
+        "deprecated": true,
         "operationId": "get_persona_api_v1_ai_personas__persona_id__get",
         "parameters": [
           {
@@ -46977,6 +47973,7 @@
         ]
       },
       "patch": {
+        "deprecated": true,
         "operationId": "update_persona_api_v1_ai_personas__persona_id__patch",
         "parameters": [
           {
@@ -47030,6 +48027,7 @@
     },
     "/api/v1/ai/personas/{persona_id}/duplicate": {
       "post": {
+        "deprecated": true,
         "operationId": "duplicate_persona_api_v1_ai_personas__persona_id__duplicate_post",
         "parameters": [
           {
@@ -47090,6 +48088,7 @@
     },
     "/api/v1/ai/personas/{persona_id}/locales": {
       "get": {
+        "deprecated": true,
         "operationId": "get_persona_locales_api_v1_ai_personas__persona_id__locales_get",
         "parameters": [
           {
@@ -47135,6 +48134,7 @@
         ]
       },
       "put": {
+        "deprecated": true,
         "operationId": "put_persona_locales_api_v1_ai_personas__persona_id__locales_put",
         "parameters": [
           {
@@ -47196,6 +48196,7 @@
     },
     "/api/v1/ai/personas/{persona_id}/preview": {
       "post": {
+        "deprecated": true,
         "operationId": "preview_persona_api_v1_ai_personas__persona_id__preview_post",
         "parameters": [
           {
@@ -47249,6 +48250,7 @@
     },
     "/api/v1/ai/personas/{persona_id}/skills": {
       "get": {
+        "deprecated": true,
         "operationId": "get_persona_skills_api_v1_ai_personas__persona_id__skills_get",
         "parameters": [
           {
@@ -47294,6 +48296,7 @@
         ]
       },
       "put": {
+        "deprecated": true,
         "operationId": "put_persona_skills_api_v1_ai_personas__persona_id__skills_put",
         "parameters": [
           {
@@ -47355,6 +48358,7 @@
     },
     "/api/v1/ai/personas/{persona_id}/tools": {
       "get": {
+        "deprecated": true,
         "operationId": "get_persona_tools_api_v1_ai_personas__persona_id__tools_get",
         "parameters": [
           {
@@ -47400,6 +48404,7 @@
         ]
       },
       "put": {
+        "deprecated": true,
         "operationId": "put_persona_tools_api_v1_ai_personas__persona_id__tools_put",
         "parameters": [
           {
@@ -64595,6 +65600,802 @@
         "summary": "Update Path Step",
         "tags": [
           "paths"
+        ]
+      }
+    },
+    "/api/v1/persona-defaults": {
+      "get": {
+        "deprecated": true,
+        "operationId": "get_persona_default_legacy_api_v1_persona_defaults_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultPersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Persona Default Legacy",
+        "tags": [
+          "personas"
+        ]
+      },
+      "put": {
+        "deprecated": true,
+        "operationId": "set_persona_default_legacy_api_v1_persona_defaults_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaDefaultIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultPersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Persona Default Legacy",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/personas": {
+      "get": {
+        "operationId": "list_personas_api_v1_personas_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PersonaOut"
+                  },
+                  "title": "Response List Personas Api V1 Personas Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Personas",
+        "tags": [
+          "personas"
+        ]
+      },
+      "post": {
+        "operationId": "create_persona_api_v1_personas_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Persona",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/personas/bootstrap": {
+      "get": {
+        "description": "One round trip for the switcher: visible personas, default, pin.",
+        "operationId": "persona_bootstrap_api_v1_personas_bootstrap_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "session_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaBootstrapOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Persona Bootstrap",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/personas/default": {
+      "get": {
+        "operationId": "get_persona_default_api_v1_personas_default_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultPersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Persona Default",
+        "tags": [
+          "personas"
+        ]
+      },
+      "put": {
+        "operationId": "set_persona_default_api_v1_personas_default_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaDefaultIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultPersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Persona Default",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/personas/{persona_id}": {
+      "delete": {
+        "operationId": "delete_persona_api_v1_personas__persona_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Persona",
+        "tags": [
+          "personas"
+        ]
+      },
+      "get": {
+        "operationId": "get_persona_api_v1_personas__persona_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Persona",
+        "tags": [
+          "personas"
+        ]
+      },
+      "patch": {
+        "operationId": "update_persona_api_v1_personas__persona_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Persona",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/personas/{persona_id}/duplicate": {
+      "post": {
+        "operationId": "duplicate_persona_api_v1_personas__persona_id__duplicate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DuplicateIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Duplicate Persona",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/personas/{persona_id}/locales": {
+      "get": {
+        "operationId": "get_persona_locales_api_v1_personas__persona_id__locales_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LocaleVariantOut"
+                  },
+                  "title": "Response Get Persona Locales Api V1 Personas  Persona Id  Locales Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Persona Locales",
+        "tags": [
+          "personas"
+        ]
+      },
+      "put": {
+        "operationId": "put_persona_locales_api_v1_personas__persona_id__locales_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/LocaleVariantIn"
+                },
+                "title": "Data",
+                "type": "array"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LocaleVariantOut"
+                  },
+                  "title": "Response Put Persona Locales Api V1 Personas  Persona Id  Locales Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Persona Locales",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/personas/{persona_id}/preview": {
+      "post": {
+        "operationId": "preview_persona_api_v1_personas__persona_id__preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Persona",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/personas/{persona_id}/skills": {
+      "get": {
+        "operationId": "get_persona_skills_api_v1_personas__persona_id__skills_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SkillDefaultOut"
+                  },
+                  "title": "Response Get Persona Skills Api V1 Personas  Persona Id  Skills Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Persona Skills",
+        "tags": [
+          "personas"
+        ]
+      },
+      "put": {
+        "operationId": "put_persona_skills_api_v1_personas__persona_id__skills_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/SkillDefaultIn"
+                },
+                "title": "Data",
+                "type": "array"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SkillDefaultOut"
+                  },
+                  "title": "Response Put Persona Skills Api V1 Personas  Persona Id  Skills Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Persona Skills",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/personas/{persona_id}/tools": {
+      "get": {
+        "operationId": "get_persona_tools_api_v1_personas__persona_id__tools_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ToolRuleOut"
+                  },
+                  "title": "Response Get Persona Tools Api V1 Personas  Persona Id  Tools Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Persona Tools",
+        "tags": [
+          "personas"
+        ]
+      },
+      "put": {
+        "operationId": "put_persona_tools_api_v1_personas__persona_id__tools_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/ToolRuleIn"
+                },
+                "title": "Data",
+                "type": "array"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ToolRuleOut"
+                  },
+                  "title": "Response Put Persona Tools Api V1 Personas  Persona Id  Tools Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Persona Tools",
+        "tags": [
+          "personas"
         ]
       }
     },

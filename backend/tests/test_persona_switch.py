@@ -304,7 +304,7 @@ async def test_bootstrap_reports_pinned_state(client, db, auth_headers):
     await db.commit()
 
     response = await client.get(
-        f"/api/v1/ai/personas/bootstrap?session_id={session.id}", headers=auth_headers
+        f"/api/v1/personas/bootstrap?session_id={session.id}", headers=auth_headers
     )
     assert response.status_code == 200, response.text
     body = response.json()
@@ -324,7 +324,7 @@ async def test_bootstrap_pinned_deleted_blocks_send_state(client, db, auth_heade
     await db.commit()
 
     response = await client.get(
-        f"/api/v1/ai/personas/bootstrap?session_id={session.id}", headers=auth_headers
+        f"/api/v1/personas/bootstrap?session_id={session.id}", headers=auth_headers
     )
     assert response.status_code == 200
     assert response.json()["pinned"] == "deleted"

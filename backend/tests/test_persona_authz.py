@@ -28,7 +28,7 @@ async def _create(client, headers, **overrides):
         "prompt_template": "Be concise and practical. Hi {{user.first_name}}.",
         **overrides,
     }
-    return await client.post("/api/v1/ai/personas", json=payload, headers=headers)
+    return await client.post("/api/v1/personas", json=payload, headers=headers)
 
 
 async def test_user_scope_is_fixed_and_client_scope_rejected(client, db, auth_headers):
@@ -60,12 +60,12 @@ async def test_foreign_persona_is_hidden_404(client, db, auth_headers):
     for method in ("get", "patch", "delete"):
         kwargs = {"json": {"name": "stolen"}} if method == "patch" else {}
         response = await getattr(client, method)(
-            f"/api/v1/ai/personas/{created['id']}", headers=auth_headers, **kwargs
+            f"/api/v1/personas/{created['id']}", headers=auth_headers, **kwargs
         )
         assert response.status_code == 404, method
 
     response = await client.post(
-        f"/api/v1/ai/personas/{created['id']}/duplicate", headers=auth_headers
+        f"/api/v1/personas/{created['id']}/duplicate", headers=auth_headers
     )
     assert response.status_code == 404
 
@@ -74,10 +74,10 @@ async def test_non_admin_admin_route_is_403(client, db, auth_headers):
     await _enable(db)
     other = await _register(client, "persona-nonadmin@example.com")
     for method, path, payload in (
-        ("get", "/api/v1/ai/admin/personas", None),
+        ("get", "/api/v1/admin/personas", None),
         (
             "post",
-            "/api/v1/ai/admin/personas",
+            "/api/v1/admin/personas",
             {"name": "Org", "prompt_template": "Be brief."},
         ),
     ):
@@ -89,7 +89,7 @@ async def test_non_admin_admin_route_is_403(client, db, auth_headers):
 async def test_admin_cannot_read_a_user_private_persona(client, db, auth_headers):
     await _enable(db)
     created = (await _create(client, auth_headers)).json()
-    response = await client.get(f"/api/v1/ai/admin/personas/{created['id']}", headers=auth_headers)
+    response = await client.get(f"/api/v1/admin/personas/{created['id']}", headers=auth_headers)
     assert response.status_code == 404
 
 
@@ -97,7 +97,7 @@ async def test_copyable_false_duplicate_is_403(client, db, auth_headers):
     await _enable(db)
     created = (await _create(client, auth_headers, copyable=False, name="Locked")).json()
     response = await client.post(
-        f"/api/v1/ai/personas/{created['id']}/duplicate", headers=auth_headers
+        f"/api/v1/personas/{created['id']}/duplicate", headers=auth_headers
     )
     assert response.status_code == 403
 
@@ -105,8 +105,8 @@ async def test_copyable_false_duplicate_is_403(client, db, auth_headers):
 async def test_jinja_engine_rejected_for_user_and_admin(client, db, auth_headers):
     await _enable(db)
     for path, headers in (
-        ("/api/v1/ai/personas", auth_headers),
-        ("/api/v1/ai/admin/personas", auth_headers),
+        ("/api/v1/personas", auth_headers),
+        ("/api/v1/admin/personas", auth_headers),
     ):
         response = await client.post(
             path,
@@ -194,7 +194,7 @@ async def test_skill_default_pins_a_version_and_rejects_stale_foreign_ids(client
     )
     assert created.status_code == 201, created.text
     persona_id = created.json()["id"]
-    detail = await client.get(f"/api/v1/ai/personas/{persona_id}", headers=auth_headers)
+    detail = await client.get(f"/api/v1/personas/{persona_id}", headers=auth_headers)
     assert detail.status_code == 200, detail.text
     assert detail.json()["skills"][0]["skill_version_id"] == str(pack.id)
 
@@ -234,7 +234,7 @@ async def test_skill_default_pins_a_version_and_rejects_stale_foreign_ids(client
 async def test_admin_mutation_writes_audit_in_same_transaction(client, db, auth_headers):
     await _enable(db)
     response = await client.post(
-        "/api/v1/ai/admin/personas",
+        "/api/v1/admin/personas",
         json={"name": "Instance guide", "prompt_template": "Be warm."},
         headers=auth_headers,
     )
@@ -253,34 +253,34 @@ async def test_admin_publish_diff_restore_and_locked_default(client, db, auth_he
     await _enable(db)
     created = (
         await client.post(
-            "/api/v1/ai/admin/personas",
+            "/api/v1/admin/personas",
             json={"name": "Lifecycle", "prompt_template": "v1 text"},
             headers=auth_headers,
         )
     ).json()
     persona_id = created["id"]
     patched = await client.patch(
-        f"/api/v1/ai/admin/personas/{persona_id}",
+        f"/api/v1/admin/personas/{persona_id}",
         json={"prompt_template": "v2 text", "name": "Lifecycle v2"},
         headers=auth_headers,
     )
     assert patched.status_code == 200, patched.text
 
     versions = (
-        await client.get(f"/api/v1/ai/admin/personas/{persona_id}/versions", headers=auth_headers)
+        await client.get(f"/api/v1/admin/personas/{persona_id}/versions", headers=auth_headers)
     ).json()
     assert [row["version"] for row in versions] == [1, 2]
     assert versions[1]["published_at"] is None
 
     diff = (
         await client.get(
-            f"/api/v1/ai/admin/personas/{persona_id}/versions/2/diff",
+            f"/api/v1/admin/personas/{persona_id}/versions/2/diff",
             headers=auth_headers,
         )
     ).json()
     assert "v2 text" in diff["prompt_diff"]
     stale = await client.post(
-        f"/api/v1/ai/admin/personas/{persona_id}/publish",
+        f"/api/v1/admin/personas/{persona_id}/publish",
         json={"change_note": "ship", "confirm_diff_hash": "0" * 64},
         headers=auth_headers,
     )
@@ -288,14 +288,14 @@ async def test_admin_publish_diff_restore_and_locked_default(client, db, auth_he
     assert stale.json()["detail"]["code"] == "diff_changed"
 
     published = await client.post(
-        f"/api/v1/ai/admin/personas/{persona_id}/publish",
+        f"/api/v1/admin/personas/{persona_id}/publish",
         json={"change_note": "ship", "confirm_diff_hash": diff["diff_hash"]},
         headers=auth_headers,
     )
     assert published.status_code == 200, published.text
 
     restored = await client.post(
-        f"/api/v1/ai/admin/personas/{persona_id}/versions/1/restore",
+        f"/api/v1/admin/personas/{persona_id}/versions/1/restore",
         headers=auth_headers,
     )
     assert restored.status_code == 200
@@ -303,20 +303,20 @@ async def test_admin_publish_diff_restore_and_locked_default(client, db, auth_he
     assert restored.json()["published_at"] is None
 
     default = await client.put(
-        "/api/v1/ai/admin/persona-defaults",
+        "/api/v1/admin/personas/default",
         json={"persona_id": persona_id},
         headers=auth_headers,
     )
     assert default.status_code == 200
     locked = await client.put(
-        "/api/v1/ai/admin/persona-defaults/lock",
+        "/api/v1/admin/personas/default/lock",
         json={"locked": True},
         headers=auth_headers,
     )
     assert locked.status_code == 200 and locked.json()["locked"] is True
 
     user_default = await client.put(
-        "/api/v1/ai/persona-defaults",
+        "/api/v1/personas/default",
         json={"persona_id": persona_id},
         headers=auth_headers,
     )
@@ -341,28 +341,28 @@ async def test_user_detail_children_preview_and_default(client, db, auth_headers
     assert created.status_code == 201, created.text
     persona_id = created.json()["id"]
 
-    detail = await client.get(f"/api/v1/ai/personas/{persona_id}", headers=auth_headers)
+    detail = await client.get(f"/api/v1/personas/{persona_id}", headers=auth_headers)
     assert detail.status_code == 200
     assert detail.json()["tools"][0]["tool_key"] == "search_jobs"
     assert detail.json()["skills"][0]["skill_key"] == "authz-tips"
     assert detail.json()["locales"][0]["locale"] == "de"
 
     tools = await client.put(
-        f"/api/v1/ai/personas/{persona_id}/tools",
+        f"/api/v1/personas/{persona_id}/tools",
         json=[{"tool_key": "search_jobs", "mode": "deny"}],
         headers=auth_headers,
     )
     assert tools.status_code == 200 and tools.json()[0]["mode"] == "deny"
 
     locales = await client.put(
-        f"/api/v1/ai/personas/{persona_id}/locales",
+        f"/api/v1/personas/{persona_id}/locales",
         json=[{"locale": "el", "name": "Επεξεργάσιμο"}],
         headers=auth_headers,
     )
     assert locales.status_code == 200 and locales.json()[0]["locale"] == "el"
 
     preview = await client.post(
-        f"/api/v1/ai/personas/{persona_id}/preview",
+        f"/api/v1/personas/{persona_id}/preview",
         json={"sample": {"user.first_name": "Ada"}},
         headers=auth_headers,
     )
@@ -371,12 +371,12 @@ async def test_user_detail_children_preview_and_default(client, db, auth_headers
     assert preview.json()["unknown_variables"] == []
 
     default = await client.put(
-        "/api/v1/ai/persona-defaults",
+        "/api/v1/personas/default",
         json={"persona_id": persona_id},
         headers=auth_headers,
     )
     assert default.status_code == 200
-    defaults = await client.get("/api/v1/ai/persona-defaults", headers=auth_headers)
+    defaults = await client.get("/api/v1/personas/default", headers=auth_headers)
     assert defaults.status_code == 200
     assert defaults.json()["persona_id"] == persona_id
 
@@ -385,21 +385,21 @@ async def test_non_admin_detail_hides_system_draft_versions(client, db, auth_hea
     await _enable(db)
     created = (
         await client.post(
-            "/api/v1/ai/admin/personas",
+            "/api/v1/admin/personas",
             json={"name": "Draft leak", "prompt_template": "v1 text"},
             headers=auth_headers,
         )
     ).json()
     persona_id = created["id"]
     patched = await client.patch(
-        f"/api/v1/ai/admin/personas/{persona_id}",
+        f"/api/v1/admin/personas/{persona_id}",
         json={"prompt_template": "v2 draft text"},
         headers=auth_headers,
     )
     assert patched.status_code == 200
 
     other = await _register(client, "persona-draft-reader@example.com")
-    detail = await client.get(f"/api/v1/ai/personas/{persona_id}", headers=other)
+    detail = await client.get(f"/api/v1/personas/{persona_id}", headers=other)
     assert detail.status_code == 200, detail.text
     body = detail.json()
     assert [row["version"] for row in body["versions"]] == [1]
@@ -433,13 +433,13 @@ async def test_admin_archive_keeps_the_last_published_version(client, db, auth_h
     await _enable(db)
     created = (
         await client.post(
-            "/api/v1/ai/admin/personas",
+            "/api/v1/admin/personas",
             json={"name": "Archive me", "prompt_template": "Keep me."},
             headers=auth_headers,
         )
     ).json()
     archived = await client.post(
-        f"/api/v1/ai/admin/personas/{created['id']}/archive", headers=auth_headers
+        f"/api/v1/admin/personas/{created['id']}/archive", headers=auth_headers
     )
     assert archived.status_code == 200
     assert archived.json()["status"] == "archived"
@@ -465,7 +465,7 @@ async def test_injected_audit_failure_rolls_back_the_mutation(
     monkeypatch.setattr(persona_service.admin_audit, "emit", broken)
     with pytest.raises(RuntimeError):
         await client.post(
-            "/api/v1/ai/admin/personas",
+            "/api/v1/admin/personas",
             json={"name": "Never saved", "prompt_template": "Be brief."},
             headers=auth_headers,
         )
@@ -480,21 +480,21 @@ async def test_admin_preview_renders_an_unpublished_draft_without_persisting(
     await _enable(db)
     created = (
         await client.post(
-            "/api/v1/ai/admin/personas",
+            "/api/v1/admin/personas",
             json={"name": "Preview draft", "prompt_template": "Published says hi."},
             headers=auth_headers,
         )
     ).json()
     persona_id = created["id"]
     patched = await client.patch(
-        f"/api/v1/ai/admin/personas/{persona_id}",
+        f"/api/v1/admin/personas/{persona_id}",
         json={"prompt_template": "Draft says hi to {{user.first_name}}."},
         headers=auth_headers,
     )
     assert patched.status_code == 200, patched.text
 
     response = await client.post(
-        f"/api/v1/ai/admin/personas/{persona_id}/preview",
+        f"/api/v1/admin/personas/{persona_id}/preview",
         json={"version": 2, "sample": {"user.first_name": "Ada"}},
         headers=auth_headers,
     )
@@ -506,7 +506,7 @@ async def test_admin_preview_renders_an_unpublished_draft_without_persisting(
     assert body["fallback"] is False
 
     versions = (
-        await client.get(f"/api/v1/ai/admin/personas/{persona_id}/versions", headers=auth_headers)
+        await client.get(f"/api/v1/admin/personas/{persona_id}/versions", headers=auth_headers)
     ).json()
     assert [row["version"] for row in versions] == [1, 2]
 
@@ -518,7 +518,7 @@ async def test_admin_preview_is_admin_gated_and_hides_foreign_rows(client, db, a
 
     # Non-admin caller never reaches the route, even for a row it owns.
     forbidden = await client.post(
-        f"/api/v1/ai/admin/personas/{user_persona['id']}/preview",
+        f"/api/v1/admin/personas/{user_persona['id']}/preview",
         json={"version": 1},
         headers=other,
     )
@@ -526,14 +526,14 @@ async def test_admin_preview_is_admin_gated_and_hides_foreign_rows(client, db, a
 
     # The admin surface only sees system rows: a user-scope persona is a 404.
     hidden = await client.post(
-        f"/api/v1/ai/admin/personas/{user_persona['id']}/preview",
+        f"/api/v1/admin/personas/{user_persona['id']}/preview",
         json={"version": 1},
         headers=auth_headers,
     )
     assert hidden.status_code == 404
 
     missing = await client.post(
-        f"/api/v1/ai/admin/personas/{uuid.uuid4()}/preview",
+        f"/api/v1/admin/personas/{uuid.uuid4()}/preview",
         json={"version": 1},
         headers=auth_headers,
     )
@@ -546,7 +546,7 @@ async def test_admin_preview_rejects_invalid_version_and_malicious_templates(
     await _enable(db)
     created = (
         await client.post(
-            "/api/v1/ai/admin/personas",
+            "/api/v1/admin/personas",
             json={"name": "Preview guard", "prompt_template": "Safe."},
             headers=auth_headers,
         )
@@ -554,7 +554,7 @@ async def test_admin_preview_rejects_invalid_version_and_malicious_templates(
     persona_id = created["id"]
 
     no_version = await client.post(
-        f"/api/v1/ai/admin/personas/{persona_id}/preview",
+        f"/api/v1/admin/personas/{persona_id}/preview",
         json={"version": 99},
         headers=auth_headers,
     )
@@ -566,7 +566,7 @@ async def test_admin_preview_rejects_invalid_version_and_malicious_templates(
         ("x" * (8 * 1024 + 1), "template_too_large"),
     ):
         response = await client.post(
-            f"/api/v1/ai/admin/personas/{persona_id}/preview",
+            f"/api/v1/admin/personas/{persona_id}/preview",
             json={"prompt_template": template},
             headers=auth_headers,
         )
@@ -583,7 +583,7 @@ async def test_admin_preview_never_writes_prompt_text_to_audit_or_logs(
     marker = "SENSITIVE-PREVIEW-MARKER"
     created = (
         await client.post(
-            "/api/v1/ai/admin/personas",
+            "/api/v1/admin/personas",
             json={"name": "Preview secrecy", "prompt_template": "Safe."},
             headers=auth_headers,
         )
@@ -592,7 +592,7 @@ async def test_admin_preview_never_writes_prompt_text_to_audit_or_logs(
 
     with caplog.at_level(logging.DEBUG):
         response = await client.post(
-            f"/api/v1/ai/admin/personas/{persona_id}/preview",
+            f"/api/v1/admin/personas/{persona_id}/preview",
             json={"prompt_template": f"Show {marker} and {{user.first_name}}."},
             headers=auth_headers,
         )
@@ -603,3 +603,171 @@ async def test_admin_preview_never_writes_prompt_text_to_audit_or_logs(
     events = (await db.execute(select(AuditEvent))).scalars().all()
     assert all(marker not in (event.resource or "") for event in events)
     assert not any("preview" in (event.action or "") for event in events)
+
+
+# ---------------------------------------------------------------- plan 89-1
+# Canonical paths and their deprecated aliases must be behaviorally identical:
+# same status/body shape, same 401/403/404, same profile-binding exemption.
+# Only the deprecation headers may differ (ADR-0084).
+
+DEPRECATION = "@1797033600"
+SUNSET = "Wed, 30 Jun 2027 00:00:00 GMT"
+
+
+def _without_profile(headers: dict) -> dict:
+    return {key: value for key, value in headers.items() if key.lower() != "x-profile-id"}
+
+
+def _assert_alias_headers(response, *, deprecated: bool) -> None:
+    if deprecated:
+        assert response.headers["Deprecation"] == DEPRECATION
+        assert response.headers["Sunset"] == SUNSET
+    else:
+        assert "Deprecation" not in response.headers
+        assert "Sunset" not in response.headers
+
+
+async def test_user_list_and_bootstrap_are_identical_on_canonical_and_alias(
+    client, db, auth_headers
+):
+    await _enable(db)
+    assert (await _create(client, auth_headers, name="Parity")).status_code == 201
+
+    for canonical, alias in (
+        ("/api/v1/personas", "/api/v1/ai/personas"),
+        ("/api/v1/personas/bootstrap", "/api/v1/ai/personas/bootstrap"),
+    ):
+        canonical_response = await client.get(canonical, headers=auth_headers)
+        alias_response = await client.get(alias, headers=auth_headers)
+        assert canonical_response.status_code == alias_response.status_code == 200
+        assert canonical_response.json() == alias_response.json()
+        _assert_alias_headers(canonical_response, deprecated=False)
+        _assert_alias_headers(alias_response, deprecated=True)
+
+
+async def test_admin_list_is_identical_on_canonical_and_alias(client, db, auth_headers):
+    await _enable(db)
+    canonical_response = await client.get("/api/v1/admin/personas", headers=auth_headers)
+    alias_response = await client.get("/api/v1/ai/admin/personas", headers=auth_headers)
+    assert canonical_response.status_code == alias_response.status_code == 200
+    assert canonical_response.json() == alias_response.json()
+    _assert_alias_headers(canonical_response, deprecated=False)
+    _assert_alias_headers(alias_response, deprecated=True)
+
+
+async def test_anonymous_is_401_on_canonical_and_alias(client):
+    for path in (
+        "/api/v1/personas",
+        "/api/v1/ai/personas",
+        "/api/v1/admin/personas",
+        "/api/v1/ai/admin/personas",
+    ):
+        response = await client.get(path)
+        assert response.status_code == 401, (path, response.status_code)
+
+
+async def test_non_admin_is_403_on_both_admin_paths(client, db, auth_headers):
+    await _enable(db)
+    other = await _register(client, "parity-nonadmin@example.com")
+    for path in ("/api/v1/admin/personas", "/api/v1/ai/admin/personas"):
+        response = await client.get(path, headers=other)
+        assert response.status_code == 403, path
+
+
+async def test_foreign_persona_is_hidden_404_on_canonical_and_alias(client, db, auth_headers):
+    await _enable(db)
+    other = await _register(client, "parity-other@example.com")
+    created = (await _create(client, other, name="Theirs")).json()
+    for path in (
+        f"/api/v1/personas/{created['id']}",
+        f"/api/v1/ai/personas/{created['id']}",
+    ):
+        response = await client.get(path, headers=auth_headers)
+        assert response.status_code == 404, path
+
+    # The admin surface hides user-scope rows on both paths too.
+    for path in (
+        f"/api/v1/admin/personas/{created['id']}",
+        f"/api/v1/ai/admin/personas/{created['id']}",
+    ):
+        response = await client.get(path, headers=auth_headers)
+        assert response.status_code == 404, path
+
+
+async def test_admin_alias_without_profile_header_matches_canonical(client, db, auth_headers):
+    await _enable(db)
+    headers = _without_profile(auth_headers)
+    canonical_response = await client.get("/api/v1/admin/personas", headers=headers)
+    alias_response = await client.get("/api/v1/ai/admin/personas", headers=headers)
+    assert canonical_response.status_code == 200, canonical_response.text
+    assert canonical_response.status_code == alias_response.status_code
+    assert canonical_response.json() == alias_response.json()
+
+
+async def test_canonical_and_alias_defaults_match(client, db, auth_headers):
+    await _enable(db)
+    created = (await _create(client, auth_headers, name="Default parity")).json()
+    persona_id = created["id"]
+
+    canonical_set = await client.put(
+        "/api/v1/personas/default", json={"persona_id": persona_id}, headers=auth_headers
+    )
+    alias_set = await client.put(
+        "/api/v1/ai/personas/default", json={"persona_id": persona_id}, headers=auth_headers
+    )
+    assert canonical_set.status_code == alias_set.status_code == 200
+    assert canonical_set.json() == alias_set.json()
+    _assert_alias_headers(alias_set, deprecated=True)
+
+    canonical_get = await client.get("/api/v1/personas/default", headers=auth_headers)
+    alias_get = await client.get("/api/v1/ai/personas/default", headers=auth_headers)
+    assert canonical_get.status_code == alias_get.status_code == 200
+    assert canonical_get.json() == alias_get.json()
+    _assert_alias_headers(alias_get, deprecated=True)
+
+    # The old noun aliases keep the same handler/dependencies.
+    legacy_get = await client.get("/api/v1/persona-defaults", headers=auth_headers)
+    legacy_alias_get = await client.get("/api/v1/ai/persona-defaults", headers=auth_headers)
+    assert legacy_get.status_code == legacy_alias_get.status_code == 200
+    assert legacy_get.json() == legacy_alias_get.json() == canonical_get.json()
+    _assert_alias_headers(legacy_get, deprecated=True)
+    _assert_alias_headers(legacy_alias_get, deprecated=True)
+
+    # Admin defaults and lock, canonical + alias.
+    system = (
+        await client.post(
+            "/api/v1/admin/personas",
+            json={"name": "System parity", "prompt_template": "Be brief."},
+            headers=auth_headers,
+        )
+    ).json()
+    canonical_admin_set = await client.put(
+        "/api/v1/admin/personas/default",
+        json={"persona_id": system["id"]},
+        headers=auth_headers,
+    )
+    alias_admin_set = await client.put(
+        "/api/v1/ai/admin/personas/default",
+        json={"persona_id": system["id"]},
+        headers=auth_headers,
+    )
+    assert canonical_admin_set.status_code == alias_admin_set.status_code == 200
+    assert canonical_admin_set.json() == alias_admin_set.json()
+    _assert_alias_headers(alias_admin_set, deprecated=True)
+
+    canonical_lock = await client.put(
+        "/api/v1/admin/personas/default/lock", json={"locked": True}, headers=auth_headers
+    )
+    alias_lock = await client.put(
+        "/api/v1/ai/admin/personas/default/lock", json={"locked": True}, headers=auth_headers
+    )
+    assert canonical_lock.status_code == alias_lock.status_code == 200
+    assert canonical_lock.json() == alias_lock.json()
+    _assert_alias_headers(alias_lock, deprecated=True)
+
+    legacy_admin = await client.get("/api/v1/admin/persona-defaults", headers=auth_headers)
+    legacy_admin_alias = await client.get("/api/v1/ai/admin/persona-defaults", headers=auth_headers)
+    assert legacy_admin.status_code == legacy_admin_alias.status_code == 200
+    assert legacy_admin.json() == legacy_admin_alias.json()
+    _assert_alias_headers(legacy_admin, deprecated=True)
+    _assert_alias_headers(legacy_admin_alias, deprecated=True)
