@@ -288,7 +288,7 @@
         "tools.personas": {
           "status": "aligned",
           "owner": "career",
-          "conformance": "backend/tests/test_api_surface.py",
+          "conformance": "tests/test_api_surface.py",
           "variants": [
             "user",
             "admin-tenant"

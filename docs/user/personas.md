@@ -57,8 +57,9 @@ different personal default.
 ## API paths
 
 The app serves personal personas at `/api/v1/personas` and the instance admin
-surface at `/api/v1/admin/personas` (persona defaults are the `/default` and
-`/default/lock` actions under those nouns). The old `/api/v1/ai/personas`,
+surface at `/api/v1/admin/personas`; persona defaults are
+`/api/v1/personas/default` and `/api/v1/admin/personas/default`, with the
+admin lock at `/api/v1/admin/personas/default/lock`. The old `/api/v1/ai/personas`,
 `/api/v1/ai/admin/personas` and `/api/v1/persona-defaults` paths still work as
 deprecated aliases during the compatibility window (until 2027-06-30) and
 return `Deprecation`/`Sunset` response headers.
