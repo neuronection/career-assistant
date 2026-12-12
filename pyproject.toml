@@ -18,4 +18,4 @@ dev = [
 # (a sync reverts to the pinned copy). Phase 0.8 (PyPI): drop this entry.
 # Plan 88b: the auth-kit admin seam is local-only until it is reviewed and
 # pushed. Switch back to `git = ..., rev = "<sha>"` before release.
-neuronection-auth-kit = { path = "../../../auth-kit/worktrees/plan-88b-auth-kit", editable = true }
+neuronection-auth-kit = { git = "https://github.com/neuronection/auth-kit", rev = "fe1c704d1d308e690a457eb827729da4665400ed" }
