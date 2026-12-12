@@ -55,8 +55,25 @@ def test_committed_contract_matches_live_schema():
 def test_persona_routes_are_in_the_contract():
     schema = _schema()
     paths = schema["paths"]
-    assert "/api/v1/ai/personas/bootstrap" in paths
-    assert "/api/v1/ai/personas/{persona_id}" in paths
-    assert "/api/v1/ai/admin/personas" in paths
-    assert "/api/v1/ai/admin/personas/{persona_id}/publish" in paths
+    # Canonical paths (ADR-0084 / plan 89-1).
+    assert "/api/v1/personas/bootstrap" in paths
+    assert "/api/v1/personas/default" in paths
+    assert "/api/v1/personas/{persona_id}" in paths
+    assert "/api/v1/admin/personas" in paths
+    assert "/api/v1/admin/personas/default" in paths
+    assert "/api/v1/admin/personas/{persona_id}/publish" in paths
+    # Deprecated aliases stay mounted for the compat window.
+    for alias in (
+        "/api/v1/ai/personas/bootstrap",
+        "/api/v1/ai/personas/default",
+        "/api/v1/persona-defaults",
+        "/api/v1/ai/admin/personas",
+        "/api/v1/admin/persona-defaults",
+        "/api/v1/ai/admin/persona-defaults",
+    ):
+        assert alias in paths, alias
+        for method, operation in paths[alias].items():
+            if method == "parameters":
+                continue
+            assert operation.get("deprecated") is True, (method, alias)
     assert "/api/v1/chat/sessions/{session_id}/persona" in paths

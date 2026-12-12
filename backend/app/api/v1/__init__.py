@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from app.api.v1 import (
     admin,
@@ -42,6 +42,7 @@ from app.api.v1.chat import chat as chat
 from app.api.v1.chat import interview as interview
 from app.api.v1.cv import cv_synth as cv_synth
 from app.api.v1.cv import cvs as cvs
+from app.api.v1.deprecations import deprecation_headers
 from app.api.v1.integrations import extensions as extensions
 from app.api.v1.integrations import feeds as feeds
 from app.api.v1.postings import applications as applications
@@ -103,7 +104,19 @@ api_router.include_router(scheduler.router)
 api_router.include_router(chat.router)
 api_router.include_router(interview.router)
 api_router.include_router(personas.router)
-api_router.include_router(personas_admin.router)
+api_router.include_router(
+    personas.router,
+    prefix="/ai",
+    deprecated=True,
+    dependencies=[Depends(deprecation_headers)],
+)
+api_router.include_router(personas_admin.router, prefix="/admin")
+api_router.include_router(
+    personas_admin.router,
+    prefix="/ai/admin",
+    deprecated=True,
+    dependencies=[Depends(deprecation_headers)],
+)
 api_router.include_router(background_jobs.router)
 api_router.include_router(ai.router)
 api_router.include_router(ai_admin.router)

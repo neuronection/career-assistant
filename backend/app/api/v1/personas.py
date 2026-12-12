@@ -1,4 +1,4 @@
-"""Personal persona API (plan 87a §9.1, prefix ``/ai``)."""
+"""Personal persona API (plan 87a §9.1, canonical ``/personas``)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.deprecations import deprecation_headers
 from app.core.database import get_db
 from app.models.user_model import User
 from app.schemas.personas import (
@@ -31,7 +32,7 @@ from app.schemas.personas import (
 from app.services import personas as persona_service
 from app.services.deps import get_current_user
 
-router = APIRouter(prefix="/ai", tags=["personas"])
+router = APIRouter(tags=["personas"])
 
 
 def _persona_out(persona, *, user: User, default_ids: set[uuid.UUID]) -> PersonaOut:
@@ -154,6 +155,30 @@ async def create_persona(
         user=user,
         default_ids=await persona_service.persona_out_defaults(db, user, [persona]),
     )
+
+
+async def _read_default(db: AsyncSession, user: User) -> DefaultPersonaOut:
+    return DefaultPersonaOut(**await persona_service.get_user_default(db, user))
+
+
+async def _write_default(db: AsyncSession, user: User, persona_id: uuid.UUID) -> DefaultPersonaOut:
+    return DefaultPersonaOut(**await persona_service.set_user_default(db, user, persona_id))
+
+
+@router.get("/personas/default", response_model=DefaultPersonaOut)
+async def get_persona_default(
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+) -> DefaultPersonaOut:
+    return await _read_default(db, user)
+
+
+@router.put("/personas/default", response_model=DefaultPersonaOut)
+async def set_persona_default(
+    data: PersonaDefaultIn,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> DefaultPersonaOut:
+    return await _write_default(db, user, data.persona_id)
 
 
 @router.get("/personas/{persona_id}", response_model=PersonaDetailOut)
@@ -332,20 +357,30 @@ async def preview_persona(
     )
 
 
-@router.get("/persona-defaults", response_model=DefaultPersonaOut)
-async def get_persona_default(
+@router.get(
+    "/persona-defaults",
+    response_model=DefaultPersonaOut,
+    deprecated=True,
+    dependencies=[Depends(deprecation_headers)],
+)
+async def get_persona_default_legacy(
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ) -> DefaultPersonaOut:
-    return DefaultPersonaOut(**await persona_service.get_user_default(db, user))
+    return await _read_default(db, user)
 
 
-@router.put("/persona-defaults", response_model=DefaultPersonaOut)
-async def set_persona_default(
+@router.put(
+    "/persona-defaults",
+    response_model=DefaultPersonaOut,
+    deprecated=True,
+    dependencies=[Depends(deprecation_headers)],
+)
+async def set_persona_default_legacy(
     data: PersonaDefaultIn,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DefaultPersonaOut:
-    return DefaultPersonaOut(**await persona_service.set_user_default(db, user, data.persona_id))
+    return await _write_default(db, user, data.persona_id)
 
 
 __all__ = ["router"]

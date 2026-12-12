@@ -1,4 +1,4 @@
-"""Instance (system) persona admin API (plan 87a §9.2, ``/ai/admin``)."""
+"""Instance (system) persona admin API (plan 87a §9.2, canonical ``/admin``)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.deprecations import deprecation_headers
 from app.core.database import get_db
 from app.models.user_model import User
 from app.schemas.personas import (
@@ -30,7 +31,6 @@ from app.services import personas as persona_service
 from app.services.deps import require_admin
 
 router = APIRouter(
-    prefix="/ai/admin",
     tags=["personas-admin"],
     dependencies=[Depends(require_admin)],
 )
@@ -131,6 +131,48 @@ async def create_persona(
 ) -> PersonaOut:
     persona = await persona_service.create_persona(db, admin, data, admin=True)
     return _persona_out(persona, user=admin)
+
+
+async def _read_system_default(db: AsyncSession) -> DefaultPersonaOut:
+    return DefaultPersonaOut(**await persona_service.get_system_default(db))
+
+
+async def _write_system_default(
+    db: AsyncSession, admin: User, persona_id: uuid.UUID
+) -> DefaultPersonaOut:
+    return DefaultPersonaOut(**await persona_service.set_system_default(db, admin, persona_id))
+
+
+@router.get("/personas/default", response_model=DefaultPersonaOut)
+async def get_defaults(
+    scope: str = Query(default="system"),
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> DefaultPersonaOut:
+    del scope
+    return await _read_system_default(db)
+
+
+@router.put("/personas/default", response_model=DefaultPersonaOut)
+async def set_defaults(
+    data: PersonaDefaultIn,
+    scope: str = Query(default="system"),
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> DefaultPersonaOut:
+    del scope
+    return await _write_system_default(db, admin, data.persona_id)
+
+
+@router.put("/personas/default/lock", response_model=DefaultPersonaOut)
+async def set_default_lock(
+    data: PersonaDefaultLockIn,
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> DefaultPersonaOut:
+    return DefaultPersonaOut(
+        **await persona_service.set_system_default_lock(db, admin, data.locked)
+    )
 
 
 @router.get("/personas/{persona_id}", response_model=PersonaDetailOut)
@@ -249,29 +291,44 @@ async def restore_version(
     return _version_out(row)
 
 
-@router.get("/persona-defaults", response_model=DefaultPersonaOut)
-async def get_defaults(
+@router.get(
+    "/persona-defaults",
+    response_model=DefaultPersonaOut,
+    deprecated=True,
+    dependencies=[Depends(deprecation_headers)],
+)
+async def get_defaults_legacy(
     scope: str = Query(default="system"),
     admin: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> DefaultPersonaOut:
     del scope
-    return DefaultPersonaOut(**await persona_service.get_system_default(db))
+    return await _read_system_default(db)
 
 
-@router.put("/persona-defaults", response_model=DefaultPersonaOut)
-async def set_defaults(
+@router.put(
+    "/persona-defaults",
+    response_model=DefaultPersonaOut,
+    deprecated=True,
+    dependencies=[Depends(deprecation_headers)],
+)
+async def set_defaults_legacy(
     data: PersonaDefaultIn,
     scope: str = Query(default="system"),
     admin: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> DefaultPersonaOut:
     del scope
-    return DefaultPersonaOut(**await persona_service.set_system_default(db, admin, data.persona_id))
+    return await _write_system_default(db, admin, data.persona_id)
 
 
-@router.put("/persona-defaults/lock", response_model=DefaultPersonaOut)
-async def set_default_lock(
+@router.put(
+    "/persona-defaults/lock",
+    response_model=DefaultPersonaOut,
+    deprecated=True,
+    dependencies=[Depends(deprecation_headers)],
+)
+async def set_default_lock_legacy(
     data: PersonaDefaultLockIn,
     admin: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
