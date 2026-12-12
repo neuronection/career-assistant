@@ -208,7 +208,7 @@ describe("settings-map contract", () => {
   it("declares the persona tabs over the tools.personas domain", () => {
     const domain = map.domains?.find((entry) => entry.id === "tools.personas");
     expect(domain).toBeDefined();
-    expect(domain!.home).toEqual({ tab: "personas", section: null });
+    expect(domain!.home).toEqual({ tab: "tools", section: "personas" });
     expect(domain!.adopters?.["career-assistant"]).toMatch(/aligned.*87a/);
 
     const personal = declared.find((tab) => tab.id === "personas");
