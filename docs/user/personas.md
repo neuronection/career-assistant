@@ -15,7 +15,7 @@ and past turns keep the persona they were recorded with.
 
 While a reply is streaming the switch is queued ("Switches to … when this
 reply finishes"), and a pending approval card blocks switching until it is
-resolved. `/persona` opens the same picker from the composer.
+resolved. The **persona** command opens the same picker from the composer.
 
 ## Your personas
 
