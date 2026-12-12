@@ -2676,6 +2676,16 @@
     },
     {
       "method": "POST",
+      "name": "preview_persona_api_v1_ai_admin_personas__persona_id__preview_post",
+      "path": "/api/v1/ai/admin/personas/{persona_id}/preview",
+      "resource": "tools.personas",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/personas-admin"
+    },
+    {
+      "method": "POST",
       "name": "publish_persona_api_v1_ai_admin_personas__persona_id__publish_post",
       "path": "/api/v1/ai/admin/personas/{persona_id}/publish",
       "resource": "tools.personas",

@@ -30,8 +30,9 @@ the full-page editor:
 - **Tools** — inherit the product defaults, or switch to a closed set. The
   matrix shows risk badges, tools you have not been granted, and the always-on
   `load_skill` row. It only narrows what you already have.
-- **Skills** — when the instance has more than one published skill pack, choose
-  its activation and default variables.
+- **Skills** — when the instance has published skill packs, choose the
+  activation, an optional pinned version (otherwise the latest published one)
+  and default variables.
 - **Localized versions** — name, description and language notes per locale;
   instructions stay in the source language in v1.
 - **Default** — make this persona the one new conversations start with.
@@ -46,7 +47,9 @@ into your own copy and names any tools that had to be dropped.
 entry is hidden for non-admins, and the direct URL redirects). It lists only
 system rows. Publishing requires reviewing the diff and writing a change note;
 new replies use the new version from the next message while past turns keep
-their version. Archive removes a persona from the picker for new conversations
-without breaking existing ones. Delete is an archive/tombstone. Default and
-lock control the instance-wide default; while locked, users cannot choose a
+their version. The editor's preview renders the unsaved draft through the
+server's restricted renderer, so it matches what will ship once published.
+Archive removes a persona from the picker for new conversations without
+breaking existing ones. Delete is an archive/tombstone. Default and lock
+control the instance-wide default; while locked, users cannot choose a
 different personal default.

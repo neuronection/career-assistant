@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { PersonaEditor } from "@/components/settings/personas/PersonaEditor";
+import { useAuthStore } from "@/stores/authStore";
 import { expectNoA11yViolations } from "@/tests/a11y";
 
 const personaApi = vi.hoisted(() => ({
@@ -26,6 +27,8 @@ const personaApi = vi.hoisted(() => ({
   fetchPersonaVersions: vi.fn(),
   diffPersonaVersion: vi.fn(),
   restorePersonaVersion: vi.fn(),
+  previewPersona: vi.fn(),
+  previewAdminPersona: vi.fn(),
   setPersonaDefault: vi.fn(),
   setAdminDefault: vi.fn(),
   setAdminDefaultLock: vi.fn(),
@@ -177,6 +180,25 @@ function renderEditor(path = "/settings/personas/p-mine") {
   );
 }
 
+function renderAdminEditor(path = "/settings/personas-admin/p-admin") {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/settings/general" element={<p>general</p>} />
+        <Route path="/settings/personas-admin" element={<p>list</p>} />
+        <Route
+          path="/settings/personas-admin/new"
+          element={<PersonaEditor scope="system" />}
+        />
+        <Route
+          path="/settings/personas-admin/:id"
+          element={<PersonaEditor scope="system" />}
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
 async function loadEditor() {
   renderEditor();
   await screen.findByDisplayValue("My coach");
@@ -186,9 +208,30 @@ async function loadEditor() {
 describe("persona editor", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useAuthStore.setState({ user: { is_admin: false } as never });
     personaApi.fetchSkillPacks.mockResolvedValue([
-      { key: "interview", version: 3, title: "Interview", task: "chat", instructions: "" },
-      { key: "cv", version: 2, title: "CV", task: "chat", instructions: "" },
+      {
+        id: "sp-interview-3",
+        key: "interview",
+        version: 3,
+        title: "Interview",
+        task: "chat",
+        status: "published",
+        scope: "system",
+        active: true,
+        instructions: "",
+      },
+      {
+        id: "sp-cv-2",
+        key: "cv",
+        version: 2,
+        title: "CV",
+        task: "chat",
+        status: "published",
+        scope: "system",
+        active: true,
+        instructions: "",
+      },
     ]);
     personaApi.fetchPersonaBootstrap.mockResolvedValue({
       enabled: true,
@@ -212,6 +255,21 @@ describe("persona editor", () => {
       scope: "user",
       locked: false,
     });
+    personaApi.previewAdminPersona.mockImplementation(async (_id, payload) => ({
+      rendered_persona_layer: `Server preview: ${payload.prompt_template ?? ""}`,
+      token_estimate: 7,
+      unknown_variables: [],
+      fallback: false,
+    }));
+    personaApi.listAdminPersonas.mockResolvedValue([]);
+    personaApi.fetchAdminDefault.mockResolvedValue({
+      persona_id: null,
+      scope: null,
+      locked: false,
+    });
+    personaApi.fetchAdminPersona.mockResolvedValue(
+      detail({ id: "p-admin", scope: "system", name: "Instance coach", is_mine: false }),
+    );
     personaApi.asPersonaApiError.mockImplementation((error: unknown) => {
       if (error instanceof Error) {
         return { status: 500, code: null, message: error.message };
@@ -329,6 +387,76 @@ describe("persona editor", () => {
       description: "Fresh start.",
       tool_rules: [],
     });
+  });
+
+  it("pins a specific skill version and sends its UUID", async () => {
+    const user = userEvent.setup();
+    await loadEditor();
+
+    const versionSelect = screen.getByLabelText("Version for Interview");
+    expect(versionSelect).toHaveValue("");
+    await user.selectOptions(versionSelect, "sp-interview-3");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(personaApi.updatePersona).toHaveBeenCalledTimes(1));
+    const [, body] = personaApi.updatePersona.mock.calls[0] as [string, Record<string, unknown>];
+    expect(body.skill_defaults).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          skill_key: "interview",
+          skill_version_id: "sp-interview-3",
+        }),
+      ]),
+    );
+  });
+
+  it("blocks a stale pinned skill version before calling the server", async () => {
+    const user = userEvent.setup();
+    personaApi.fetchPersona.mockResolvedValue(
+      detail({
+        skills: [
+          {
+            skill_key: "interview",
+            skill_version_id: "gone-version",
+            activation: "available",
+            variables: {},
+            priority: 0,
+            title: "Interview",
+            available: true,
+          },
+        ],
+      }),
+    );
+    await loadEditor();
+    await user.type(screen.getByLabelText("Name"), "!");
+    expect(screen.getByLabelText("Version for Interview")).toHaveValue("gone-version");
+    expect(screen.getAllByText("Pinned version unavailable").length).toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    const alerts = screen
+      .getAllByRole("alert")
+      .map((node) => node.textContent)
+      .join(" ");
+    expect(alerts).toMatch(/skill versions are unavailable/i);
+    expect(personaApi.updatePersona).not.toHaveBeenCalled();
+  });
+
+  it("renders the admin draft preview from the server endpoint", async () => {
+    useAuthStore.setState({ user: { is_admin: true } as never });
+    renderAdminEditor();
+    await screen.findByDisplayValue("Instance coach");
+
+    await waitFor(() => expect(personaApi.previewAdminPersona).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.getByTestId("persona-preview")).toHaveTextContent(
+        "Server preview: You are a blunt interview coach",
+      ),
+    );
+    const lastCall = personaApi.previewAdminPersona.mock.calls[
+      personaApi.previewAdminPersona.mock.calls.length - 1
+    ] as [string, { prompt_template?: string }] | undefined;
+    expect(lastCall?.[0]).toBe("p-admin");
+    expect(lastCall?.[1].prompt_template).toContain("blunt interview coach");
   });
 
   it("has no axe violations with the editor and matrix open", async () => {

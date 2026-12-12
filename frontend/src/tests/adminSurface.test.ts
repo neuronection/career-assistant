@@ -224,6 +224,7 @@ describe("admin-surface contract conformance (plan 88)", () => {
       "POST /api/v1/ai/admin/personas",
       "GET /api/v1/ai/admin/personas/{persona_id}",
       "PATCH /api/v1/ai/admin/personas/{persona_id}",
+      "POST /api/v1/ai/admin/personas/{persona_id}/preview",
       "POST /api/v1/ai/admin/personas/{persona_id}/publish",
       "POST /api/v1/ai/admin/personas/{persona_id}/archive",
       "GET /api/v1/ai/admin/personas/{persona_id}/versions",

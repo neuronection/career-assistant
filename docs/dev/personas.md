@@ -38,8 +38,15 @@ scopes. It uses the shared `AdminResourceEditor` save bar and
   infrastructure.
 - Locale variants restricted to `en, de, el, es, fr, zh-Hans`; the picker uses
   the library endonyms and the editor labels authored/machine and needs-review.
-- A local sample-value preview (`renderPreview`) and a read-only generation
-  bounds block when the current version carries one.
+- A skill-pack picker that groups the published versions per key. A default may
+  follow the latest published version (null pin) or pin one immutable version
+  UUID; the option and badge show the number and whether it is the current
+  version. A pin that is no longer listed is flagged and blocks saving with the
+  typed `skillsStale` error (the server independently answers `skill_unavailable`).
+- A sample-value preview: the user surface renders locally, while the admin
+  surface calls `POST /ai/admin/personas/{id}/preview` so an unsaved draft is
+  rendered by the same restricted renderer + allowlist as production. The
+  endpoint never persists and rejects unknown/malicious tokens.
 
 The editor is a full page (`/settings/personas/:id`, `.../new`), not a modal.
 Dirty state drives `beforeunload` and `Cmd`/`Ctrl`+`S`; a failed save leaves the

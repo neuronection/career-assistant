@@ -3919,6 +3919,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/admin/personas/{persona_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Persona
+         * @description Render a system-persona version, including an unpublished draft.
+         *
+         *     Read-only: nothing is persisted, the restricted renderer and code-owned
+         *     allowlist gate the template, and unknown/malicious tokens are a typed 422.
+         */
+        post: operations["preview_persona_api_v1_ai_admin_personas__persona_id__preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/admin/personas/{persona_id}/publish": {
         parameters: {
             query?: never;
@@ -4755,8 +4778,12 @@ export interface paths {
         };
         /**
          * List Skill Packs
-         * @description Published bank skill packs: task-steering
-         *     instruction packs, versioned and audited per call.
+         * @description Skill-pack versions a persona may pin.
+         *
+         *     Bank/system packs and the caller's own user-scope packs are listed with
+         *     the immutable version UUID; ``active`` marks the latest published version
+         *     per key (the version an unpinned default follows). Non-chat tasks keep
+         *     their normal gateway resolution — this read surface only reports them.
          */
         get: operations["list_skill_packs_api_v1_ai_skill_packs_get"];
         put?: never;
@@ -12136,6 +12163,26 @@ export interface components {
         AdminPasswordResetIn: {
             /** New Password */
             new_password: string;
+        };
+        /**
+         * AdminPreviewIn
+         * @description Preview any system-persona version, including an unpublished draft.
+         *
+         *     ``version`` selects a stored version; ``prompt_template`` overrides the
+         *     stored prompt without persisting it (the editor previews the unsaved
+         *     draft). Both follow the restricted renderer and the code-owned allowlist.
+         */
+        AdminPreviewIn: {
+            /** Language Notes */
+            language_notes?: string | null;
+            /** Prompt Template */
+            prompt_template?: string | null;
+            /** Sample */
+            sample?: {
+                [key: string]: string | number | boolean;
+            };
+            /** Version */
+            version?: number | null;
         };
         /** AdminUserUpdateIn */
         AdminUserUpdateIn: {
@@ -23777,6 +23824,33 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** SkillPackOut */
+        SkillPackOut: {
+            /**
+             * Active
+             * @default false
+             */
+            active: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Instructions */
+            instructions: string;
+            /** Key */
+            key: string;
+            /** Scope */
+            scope: string;
+            /** Status */
+            status: string;
+            /** Task */
+            task: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+        };
         /**
          * SkillPositionsOut
          * @description The postings demanding one skill — the postings list projection
@@ -32600,6 +32674,41 @@ export interface operations {
             };
         };
     };
+    preview_persona_api_v1_ai_admin_personas__persona_id__preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminPreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     publish_persona_api_v1_ai_admin_personas__persona_id__publish_post: {
         parameters: {
             query?: never;
@@ -34328,9 +34437,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["SkillPackOut"][];
                 };
             };
         };

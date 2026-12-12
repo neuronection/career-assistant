@@ -236,6 +236,68 @@
         "title": "AdminPasswordResetIn",
         "type": "object"
       },
+      "AdminPreviewIn": {
+        "additionalProperties": false,
+        "description": "Preview any system-persona version, including an unpublished draft.\n\n``version`` selects a stored version; ``prompt_template`` overrides the\nstored prompt without persisting it (the editor previews the unsaved\ndraft). Both follow the restricted renderer and the code-owned allowlist.",
+        "properties": {
+          "language_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language Notes"
+          },
+          "prompt_template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Template"
+          },
+          "sample": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "title": "Sample",
+            "type": "object"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "title": "AdminPreviewIn",
+        "type": "object"
+      },
       "AdminUserUpdateIn": {
         "properties": {
           "is_active": {
@@ -29864,6 +29926,60 @@
         "title": "SkillOut",
         "type": "object"
       },
+      "SkillPackOut": {
+        "properties": {
+          "active": {
+            "default": false,
+            "title": "Active",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "instructions": {
+            "title": "Instructions",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "task": {
+            "title": "Task",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "version",
+          "title",
+          "task",
+          "scope",
+          "status",
+          "instructions"
+        ],
+        "title": "SkillPackOut",
+        "type": "object"
+      },
       "SkillPositionsOut": {
         "description": "The postings demanding one skill \u2014 the postings list projection\nshape, so the existing cards render identically.",
         "properties": {
@@ -45410,6 +45526,60 @@
         ]
       }
     },
+    "/api/v1/ai/admin/personas/{persona_id}/preview": {
+      "post": {
+        "description": "Render a system-persona version, including an unpublished draft.\n\nRead-only: nothing is persisted, the restricted renderer and code-owned\nallowlist gate the template, and unknown/malicious tokens are a typed 422.",
+        "operationId": "preview_persona_api_v1_ai_admin_personas__persona_id__preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminPreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Persona",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
     "/api/v1/ai/admin/personas/{persona_id}/publish": {
       "post": {
         "operationId": "publish_persona_api_v1_ai_admin_personas__persona_id__publish_post",
@@ -47824,7 +47994,7 @@
     },
     "/api/v1/ai/skill-packs": {
       "get": {
-        "description": "Published bank skill packs: task-steering\ninstruction packs, versioned and audited per call.",
+        "description": "Skill-pack versions a persona may pin.\n\nBank/system packs and the caller's own user-scope packs are listed with\nthe immutable version UUID; ``active`` marks the latest published version\nper key (the version an unpinned default follows). Non-chat tasks keep\ntheir normal gateway resolution \u2014 this read surface only reports them.",
         "operationId": "list_skill_packs_api_v1_ai_skill_packs_get",
         "responses": {
           "200": {
@@ -47832,8 +48002,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/SkillPackOut"
                   },
                   "title": "Response List Skill Packs Api V1 Ai Skill Packs Get",
                   "type": "array"

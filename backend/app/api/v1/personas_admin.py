@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.models.user_model import User
 from app.schemas.personas import (
+    AdminPreviewIn,
     DefaultPersonaOut,
     LocaleVariantOut,
     PersonaCreate,
@@ -19,6 +20,7 @@ from app.schemas.personas import (
     PersonaOut,
     PersonaUpdate,
     PersonaVersionOut,
+    PreviewOut,
     PublishIn,
     SkillDefaultOut,
     ToolRuleOut,
@@ -139,6 +141,31 @@ async def get_persona(
 ) -> PersonaDetailOut:
     detail = await persona_service.get_detail(db, admin, persona_id, admin=True)
     return await _detail_out(db, admin, detail)
+
+
+@router.post("/personas/{persona_id}/preview", response_model=PreviewOut)
+async def preview_persona(
+    persona_id: uuid.UUID,
+    data: AdminPreviewIn,
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> PreviewOut:
+    """Render a system-persona version, including an unpublished draft.
+
+    Read-only: nothing is persisted, the restricted renderer and code-owned
+    allowlist gate the template, and unknown/malicious tokens are a typed 422.
+    """
+    return PreviewOut(
+        **await persona_service.preview_persona_admin(
+            db,
+            admin,
+            persona_id,
+            sample=data.sample,
+            version=data.version,
+            prompt_template=data.prompt_template,
+            language_notes=data.language_notes,
+        )
+    )
 
 
 @router.patch("/personas/{persona_id}", response_model=PersonaOut)

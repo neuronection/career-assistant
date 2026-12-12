@@ -42,6 +42,7 @@ import {
   fetchPersonas,
   fetchSkillPacks,
   listAdminPersonas,
+  previewAdminPersona,
   publishPersona,
   restorePersonaVersion,
   setAdminDefault,
@@ -333,6 +334,14 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
   const [versionDiff, setVersionDiff] = useState<PersonaVersionDiff | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [addLocale, setAddLocale] = useState<string>("");
+  const [adminPreview, setAdminPreview] = useState<{
+    text: string;
+    estimate: number;
+    error: string | null;
+  } | null>(null);
+  const [adminPreviewState, setAdminPreviewState] = useState<"idle" | "loading" | "error">(
+    "idle",
+  );
   const nameRef = useRef<HTMLInputElement>(null);
 
   const payload = useMemo(() => draftPayload(draft), [draft]);
@@ -437,6 +446,17 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
           });
         }
       }
+      const staleSkills = next.skills.filter(
+        (row) =>
+          row.activation !== "off" &&
+          row.skill_version_id !== null &&
+          !packs.some((pack) => pack.id === row.skill_version_id),
+      );
+      if (staleSkills.length > 0) {
+        found.skills = t("personas.editor.validation.skillsStale", {
+          skills: staleSkills.map((row) => row.skill_key).join(", "),
+        });
+      }
       for (const row of next.locales) {
         if (!(PRODUCT_LOCALES as readonly string[]).includes(row.locale)) {
           found.locales = t("personas.editor.validation.localeUnsupported");
@@ -459,7 +479,7 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
       }
       return found;
     },
-    [catalog, personaId, personas, t],
+    [catalog, packs, personaId, personas, t],
   );
 
   const save = useCallback(async (): Promise<boolean> => {
@@ -511,6 +531,8 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
         personaError.code === "unsupported_syntax"
       ) {
         setErrors((prev) => ({ ...prev, prompt: personaError.message }));
+      } else if (personaError.code === "skill_unavailable") {
+        setErrors((prev) => ({ ...prev, skills: personaError.message }));
       } else {
         setSaveError(personaError.message || t("personas.editor.saveError"));
       }
@@ -751,10 +773,75 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
     [personaId],
   );
 
+  const skillGroups = useMemo(() => {
+    const groups = new Map<
+      string,
+      { key: string; title: string; task: string; versions: PersonaSkillPack[] }
+    >();
+    for (const pack of packs) {
+      const group =
+        groups.get(pack.key) ??
+        ({ key: pack.key, title: pack.title, task: pack.task, versions: [] } as {
+          key: string;
+          title: string;
+          task: string;
+          versions: PersonaSkillPack[];
+        });
+      group.versions.push(pack);
+      if (pack.active) group.title = pack.title;
+      groups.set(pack.key, group);
+    }
+    const rows = [...groups.values()];
+    for (const group of rows) group.versions.sort((a, b) => b.version - a.version);
+    return rows.sort((a, b) => a.key.localeCompare(b.key));
+  }, [packs]);
+
   const preview = useMemo(
     () => renderPreview(draft.promptTemplate, draft.languageNotes),
     [draft.languageNotes, draft.promptTemplate],
   );
+
+  useEffect(() => {
+    if (!admin || !personaId) {
+      setAdminPreview(null);
+      setAdminPreviewState("idle");
+      return;
+    }
+    setAdminPreviewState("loading");
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void previewAdminPersona(personaId, {
+        prompt_template: draft.promptTemplate,
+        language_notes: draft.languageNotes,
+        sample: SAMPLE_VALUES,
+      })
+        .then((result) => {
+          if (cancelled) return;
+          setAdminPreview({
+            text: result.rendered_persona_layer,
+            estimate: result.token_estimate,
+            error: null,
+          });
+          setAdminPreviewState("idle");
+        })
+        .catch((error: unknown) => {
+          if (cancelled) return;
+          setAdminPreview({
+            text: "",
+            estimate: 0,
+            error: errorText(error),
+          });
+          setAdminPreviewState("error");
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [admin, draft.languageNotes, draft.promptTemplate, personaId]);
+
+  const shownPreview =
+    admin && personaId && adminPreview && !adminPreview.error ? adminPreview : preview;
 
   const title = personaId ? draft.name || t("personas.editor.untitled") : t("personas.editor.newTitle");
   const lockedDefault = Boolean((admin ? adminDefault : userDefault)?.locked);
@@ -1114,13 +1201,20 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
               {t("personas.editor.preview")}
             </p>
             <p className="mt-0.5 text-[11px] text-[var(--as-muted-fg)]">
-              {t("personas.editor.previewHint", { tokens: String(preview.estimate) })}
+              {admin && personaId && adminPreviewState === "loading"
+                ? t("personas.editor.previewLoading")
+                : t("personas.editor.previewHint", { tokens: String(shownPreview.estimate) })}
             </p>
+            {admin && personaId && adminPreview?.error ? (
+              <p role="alert" className="mt-1 text-xs text-[var(--as-danger)]">
+                {adminPreview.error}
+              </p>
+            ) : null}
             <pre
               data-testid="persona-preview"
               className="mt-2 whitespace-pre-wrap break-words font-mono text-xs text-[var(--as-fg)]"
             >
-              {preview.text || t("personas.editor.previewEmpty")}
+              {shownPreview.text || t("personas.editor.previewEmpty")}
             </pre>
           </div>
         </SettingsSectionCard>
@@ -1175,7 +1269,7 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
           ) : null}
         </SettingsSectionCard>
 
-        {packs.length > 1 ? (
+        {skillGroups.length > 0 ? (
           <SettingsSectionCard
             name="skills"
             title={t("personas.editor.skills.title")}
@@ -1183,41 +1277,52 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
             icon={Sparkles}
           >
             <div className="space-y-3">
-              {packs.map((pack) => {
+              {skillGroups.map((group) => {
                 const row =
-                  draft.skills.find((entry) => entry.skill_key === pack.key) ?? {
-                    skill_key: pack.key,
+                  draft.skills.find((entry) => entry.skill_key === group.key) ?? {
+                    skill_key: group.key,
                     skill_version_id: null,
                     activation: "off" as const,
                     variables: {},
                     priority: 0,
                   };
+                const pinned = row.skill_version_id
+                  ? group.versions.find((version) => version.id === row.skill_version_id)
+                  : undefined;
+                const stale = Boolean(row.skill_version_id && !pinned);
+                const latest = group.versions[0];
+                const updateRow = (patch: Partial<SkillDraft>) => {
+                  const next = [...draft.skills];
+                  const index = next.findIndex((entry) => entry.skill_key === group.key);
+                  const updated: SkillDraft = { ...row, ...patch };
+                  if (index >= 0) next[index] = updated;
+                  else next.push(updated);
+                  setField("skills", next);
+                };
                 return (
                   <div
-                    key={`${pack.key}-${pack.version}`}
+                    key={group.key}
                     className="rounded-[var(--as-radius)] border border-[var(--as-border)] p-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="text-sm font-medium text-[var(--as-fg)]">{pack.title}</p>
+                        <p className="text-sm font-medium text-[var(--as-fg)]">{group.title}</p>
                         <p className="text-xs text-[var(--as-muted-fg)]">
-                          {t("personas.editor.skills.version", { version: String(pack.version) })}
+                          {t("personas.editor.skills.version", {
+                            version: String(latest?.version ?? 1),
+                          })}
                         </p>
                       </div>
                       <select
-                        aria-label={t("personas.editor.skills.activationFor", { name: pack.title })}
+                        aria-label={t("personas.editor.skills.activationFor", {
+                          name: group.title,
+                        })}
                         value={row.activation}
-                        onChange={(event) => {
-                          const next = [...draft.skills];
-                          const index = next.findIndex((entry) => entry.skill_key === pack.key);
-                          const updated: SkillDraft = {
-                            ...row,
+                        onChange={(event) =>
+                          updateRow({
                             activation: event.target.value as SkillDraft["activation"],
-                          };
-                          if (index >= 0) next[index] = updated;
-                          else next.push(updated);
-                          setField("skills", next);
-                        }}
+                          })
+                        }
                         className="h-9 rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface)] px-2 text-sm text-[var(--as-fg)]"
                       >
                         {(["always", "available", "manual", "off"] as const).map((value) => (
@@ -1226,6 +1331,60 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
                           </option>
                         ))}
                       </select>
+                    </div>
+                    <label className="mt-2 block space-y-1 text-xs">
+                      <span className="text-[var(--as-muted-fg)]">
+                        {t("personas.editor.skills.versionLabel")}
+                      </span>
+                      <select
+                        aria-label={t("personas.editor.skills.versionFor", {
+                          name: group.title,
+                        })}
+                        value={row.skill_version_id ?? ""}
+                        onChange={(event) =>
+                          updateRow({ skill_version_id: event.target.value || null })
+                        }
+                        className="h-9 w-full rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface)] px-2 text-sm text-[var(--as-fg)]"
+                      >
+                        <option value="">
+                          {t("personas.editor.skills.versionLatest")}
+                        </option>
+                        {group.versions.map((version) => (
+                          <option key={version.id} value={version.id}>
+                            {version.active
+                              ? t("personas.editor.skills.versionCurrent", {
+                                  version: String(version.version),
+                                })
+                              : t("personas.editor.skills.versionOption", {
+                                  version: String(version.version),
+                                })}
+                          </option>
+                        ))}
+                        {stale && row.skill_version_id ? (
+                          <option value={row.skill_version_id}>
+                            {t("personas.editor.skills.versionMissing")}
+                          </option>
+                        ) : null}
+                      </select>
+                    </label>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      {pinned ? (
+                        <Badge variant={pinned.active ? "success" : "outline"}>
+                          {pinned.active
+                            ? t("personas.editor.skills.current")
+                            : t("personas.editor.skills.pinnedVersion", {
+                                version: String(pinned.version),
+                              })}
+                        </Badge>
+                      ) : null}
+                      {stale ? (
+                        <Badge variant="warning">{t("personas.editor.skills.stale")}</Badge>
+                      ) : null}
+                      {!row.skill_version_id ? (
+                        <span className="text-[11px] text-[var(--as-muted-fg)]">
+                          {t("personas.editor.skills.followLatest")}
+                        </span>
+                      ) : null}
                     </div>
                     <label className="mt-2 block space-y-1 text-xs">
                       <span className="text-[var(--as-muted-fg)]">
@@ -1243,27 +1402,22 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
                               .filter(([key]) => key && key.trim())
                               .map(([key, ...rest]) => [key!.trim(), rest.join("=").trim()]),
                           );
-                          const next = [...draft.skills];
-                          const index = next.findIndex((entry) => entry.skill_key === pack.key);
-                          const updated: SkillDraft = { ...row, variables };
-                          if (index >= 0) next[index] = updated;
-                          else next.push(updated);
-                          setField("skills", next);
+                          updateRow({ variables });
                         }}
                         rows={2}
                         placeholder={t("personas.editor.skills.variablesHint")}
                         className="w-full rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface)] p-2 font-mono text-xs text-[var(--as-fg)]"
                       />
                     </label>
-                    {row.skill_version_id ? (
-                      <p className="mt-1 text-[11px] text-[var(--as-muted-fg)]">
-                        {t("personas.editor.skills.pinned")}
-                      </p>
-                    ) : null}
                   </div>
                 );
               })}
             </div>
+            {errors.skills ? (
+              <p role="alert" className="mt-2 text-sm text-[var(--as-danger)]">
+                {errors.skills}
+              </p>
+            ) : null}
           </SettingsSectionCard>
         ) : null}
 

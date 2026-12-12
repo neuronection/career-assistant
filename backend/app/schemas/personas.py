@@ -193,6 +193,17 @@ class PreviewIn(_StrictModel):
     language_notes: str | None = None
 
 
+class AdminPreviewIn(PreviewIn):
+    """Preview any system-persona version, including an unpublished draft.
+
+    ``version`` selects a stored version; ``prompt_template`` overrides the
+    stored prompt without persisting it (the editor previews the unsaved
+    draft). Both follow the restricted renderer and the code-owned allowlist.
+    """
+
+    version: int | None = Field(default=None, ge=1)
+
+
 class PreviewOut(BaseModel):
     rendered_persona_layer: str
     token_estimate: int
