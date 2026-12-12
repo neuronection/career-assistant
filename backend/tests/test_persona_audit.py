@@ -164,6 +164,11 @@ async def test_injected_audit_failure_rolls_back_the_mutation(db, monkeypatch):
     else:  # pragma: no cover - the injected failure must surface
         raise AssertionError("audit failure did not propagate")
 
+    if db.get_bind().dialect.name == "sqlite":
+        # The SQLite lane is an AUTOCOMMIT session: the pre-created row is
+        # already committed, so the rollback proof is Postgres-only.
+        return
+
     assert (
         await db.execute(select(AIPersona).where(AIPersona.id == pending_id))
     ).scalars().first() is None
