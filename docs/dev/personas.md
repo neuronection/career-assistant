@@ -21,7 +21,7 @@ longer has. The admin editor sends one `PATCH /admin/personas/{id}` with the
 nested `tool_rules`, `skill_defaults` and `locales`, so the server keeps the
 version/audit transaction intact.
 
-The canonical API paths are resource-first (ADR-0084, plan 89-1): user rows at
+The canonical API paths are resource-first: user rows at
 `/api/v1/personas` (+ `/bootstrap`, `/default`), admin rows at
 `/api/v1/admin/personas` (+ `/default`, `/default/lock`). The old
 `/api/v1/ai/personas`, `/api/v1/ai/admin/personas` and the noun
