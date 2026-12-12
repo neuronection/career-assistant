@@ -1,6 +1,35 @@
 {
   "$comment": "Reviewed dependency-audit exceptions (plan 124.1). Every entry needs a reason, a review date and an expiry date; scripts/check-dependency-audit.py fails on missing, expired or stale entries. Process: docs/dev/testing.md#dependency-audit-exceptions.",
-  "pip": [],
+  "pip": [
+    {
+      "id": "PYSEC-2026-4403",
+      "package": "orjson",
+      "reason": "no fixed release published; orjson is used only for JSON response encoding and never parses untrusted templates; tracked upstream",
+      "reviewed": "2026-12-12",
+      "expires": "2027-03-12"
+    },
+    {
+      "id": "PYSEC-2026-4404",
+      "package": "orjson",
+      "reason": "no fixed release published; orjson is used only for JSON response encoding and never parses untrusted templates; tracked upstream",
+      "reviewed": "2026-12-12",
+      "expires": "2027-03-12"
+    },
+    {
+      "id": "PYSEC-2026-4405",
+      "package": "orjson",
+      "reason": "no fixed release published; orjson is used only for JSON response encoding and never parses untrusted templates; tracked upstream",
+      "reviewed": "2026-12-12",
+      "expires": "2027-03-12"
+    },
+    {
+      "id": "PYSEC-2026-4406",
+      "package": "orjson",
+      "reason": "no fixed release published; orjson is used only for JSON response encoding and never parses untrusted templates; tracked upstream",
+      "reviewed": "2026-12-12",
+      "expires": "2027-03-12"
+    }
+  ],
   "pipUnresolved": [
     {
       "package": "careerassistant",
