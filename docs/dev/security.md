@@ -141,11 +141,11 @@ shared `neuronection-auth-kit` package is the implementation:
   (role/admin change, credential reset, force logout, bulk mutation and
   audit export) rely on the authenticated session plus the product's
   confirmation flows. Do not describe a UI confirmation as step-up; this
-  remains the dated ADR-0082 delta until a real verifier is adopted.
-  - **ADR-0082 delta — career:** `safety.step_up: {mode: "delta",
-    owner: "career", expiry: "2027-02-01"}`. The family ADR owns the
-    canonical wording; this is the product-side dated record required by
-    plan 88b (task 2).
+  remains the dated family admin-surface delta until a real verifier is adopted.
+  - **Admin-surface delta — career:** `safety.step_up: {mode: "delta",
+    owner: "career", expiry: "2027-02-01"}`. The family decision record owns the
+    canonical wording; this is the product-side dated record required by the
+    family admin trust foundation.
 - **Admin mutations write a required audit row in the same transaction.**
   AI provider/model/task config, tool grants, web-search providers, MCP
   server/token config, the GitHub web-tool token and AI budgets use

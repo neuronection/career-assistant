@@ -151,8 +151,8 @@ Add or change an endpoint ⇒ update the contract in the same commit.
 
 ## Admin surface contract
 
-`contracts/admin-surface.json` is the family admin-surface law (ADR-0082,
-plan 88), vendored byte-identically from the dev canonical. It declares the
+`contracts/admin-surface.json` is the family admin-surface law, vendored
+byte-identically from the family dev canonical. It declares the
 career admin resources (`app.users`, `ai.tasks`, `app.audit`,
 `tools.connectors`, `app.taxonomy`, `app.companies`, `app.storage`), their
 scopes, actions, the `is_admin` permission source, audit vocabulary, safety
