@@ -139,8 +139,14 @@ describe("admin-surface contract conformance (plan 88)", () => {
         ).toBeDefined();
         expect(review?.reason, `${where}: manual_review.reason`).toBeTruthy();
         expect(review?.owner, `${where}: manual_review.owner`).toBe("career");
-        expect(review?.target_phase, `${where}: manual_review.target_phase`).toBe("4");
-        expect(review?.expiry, `${where}: manual_review.expiry`).toBe("2027-02-01");
+        if (review?.target_phase === "89-3") {
+          // Plan-89 common tool surfaces have no admin-surface resource; the
+          // owned debt is bounded to the plan-89 compatibility window.
+          expect(review?.expiry, `${where}: manual_review.expiry`).toBe("2027-06-30");
+        } else {
+          expect(review?.target_phase, `${where}: manual_review.target_phase`).toBe("4");
+          expect(review?.expiry, `${where}: manual_review.expiry`).toBe("2027-02-01");
+        }
         expect(
           Number.isInteger(review?.baseline_count) && (review?.baseline_count ?? 0) > 0,
           `${where}: manual_review.baseline_count must be a positive integer`,
@@ -176,6 +182,46 @@ describe("admin-surface contract conformance (plan 88)", () => {
         routes.some((route) => route.resource === id),
         `${id} has no mapped manifest route`,
       ).toBe(true);
+    }
+  });
+
+  it("maps the plan-89 tool canonical paths and their aliases", () => {
+    const tuples = routes.map((route) => `${route.method} ${route.path}`);
+    for (const tuple of [
+      "GET /api/v1/admin/tools/connectors/status",
+      "GET /api/v1/ai/mcp/status",
+      "GET /api/v1/admin/tools/web-search",
+      "GET /api/v1/ai/web",
+      "GET /api/v1/tools/catalog",
+      "GET /api/v1/ai/tools",
+      "GET /api/v1/tools/skills",
+      "GET /api/v1/ai/skill-packs",
+    ]) {
+      expect(tuples, `${tuple} not in the route manifest`).toContain(tuple);
+    }
+
+    const connectorAliases = routes.filter(
+      (route) => route.path.startsWith("/api/v1/ai/mcp/") && route.alias_of,
+    );
+    expect(connectorAliases.length).toBeGreaterThan(0);
+    for (const route of connectorAliases) {
+      expect(route.common_resource, `${route.path}: common resource`).toBe(
+        "tools.connectors",
+      );
+      expect(route.deprecated, `${route.path}: deprecated`).toBe(true);
+      expect(route.deprecation_id, `${route.path}: registered`).toBe("route-career-mcp");
+      expect(route.role, `${route.path}: admin`).toBe(product.admin_role);
+      expect(route.scope, `${route.path}: system scope`).toBe("system");
+    }
+
+    // The external MCP bridge stays product-specific (owned manual_review).
+    const bridge = routes.filter((route) =>
+      route.path.startsWith("/api/v1/ai/mcp/servers"),
+    );
+    expect(bridge.length).toBeGreaterThan(0);
+    for (const route of bridge) {
+      expect(route.manual_review, `${route.path}: manual_review`).toBeDefined();
+      expect(route.alias_of, `${route.path}: must not be a connector alias`).toBeUndefined();
     }
   });
 

@@ -49,7 +49,7 @@ export interface McpAuditRow {
 }
 
 export async function fetchMcpStatus(): Promise<McpStatus> {
-  const { data } = await api.get<McpStatus>("/ai/mcp/status");
+  const { data } = await api.get<McpStatus>("/admin/tools/connectors/status");
   return data;
 }
 
@@ -58,14 +58,14 @@ export async function setMcpWriteEnabled(writeEnabled: boolean): Promise<{
   tools: McpToolView[];
   write_tools: string[];
 }> {
-  const { data } = await api.put("/ai/mcp/settings", {
+  const { data } = await api.put("/admin/tools/connectors/settings", {
     write_enabled: writeEnabled,
   });
   return data;
 }
 
 export async function fetchMcpTokens(): Promise<McpTokenView[]> {
-  const { data } = await api.get<McpTokenView[]>("/ai/mcp/tokens");
+  const { data } = await api.get<McpTokenView[]>("/admin/tools/connectors/tokens");
   return data;
 }
 
@@ -73,21 +73,26 @@ export async function mintMcpToken(payload: {
   label: string;
   scopes: McpToolScope[];
 }): Promise<McpTokenMinted> {
-  const { data } = await api.post<McpTokenMinted>("/ai/mcp/tokens", payload);
+  const { data } = await api.post<McpTokenMinted>(
+    "/admin/tools/connectors/tokens",
+    payload,
+  );
   return data;
 }
 
 export async function rotateMcpToken(id: string): Promise<McpTokenMinted> {
-  const { data } = await api.post<McpTokenMinted>(`/ai/mcp/tokens/${id}/rotate`);
+  const { data } = await api.post<McpTokenMinted>(
+    `/admin/tools/connectors/tokens/${id}/rotate`,
+  );
   return data;
 }
 
 export async function revokeMcpToken(id: string): Promise<void> {
-  await api.delete(`/ai/mcp/tokens/${id}`);
+  await api.delete(`/admin/tools/connectors/tokens/${id}`);
 }
 
 export async function fetchMcpAudit(limit = 25): Promise<McpAuditRow[]> {
-  const { data } = await api.get<McpAuditRow[]>("/ai/mcp/audit", {
+  const { data } = await api.get<McpAuditRow[]>("/admin/tools/connectors/audit", {
     params: { limit },
   });
   return data;

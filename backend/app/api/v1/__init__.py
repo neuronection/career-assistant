@@ -121,7 +121,29 @@ api_router.include_router(background_jobs.router)
 api_router.include_router(ai.router)
 api_router.include_router(ai_admin.router)
 api_router.include_router(ai_pricing.router)
-api_router.include_router(mcp_admin.router)
+# Plan 89-3 common tool resources (ADR-0084): canonical path first, then the
+# deprecated duplicate-router alias with the family deprecation headers.
+api_router.include_router(ai_admin.catalog_router, prefix="/tools/catalog")
+api_router.include_router(
+    ai_admin.catalog_router,
+    prefix="/ai/tools",
+    deprecated=True,
+    dependencies=[Depends(deprecation_headers)],
+)
+api_router.include_router(ai_admin.web_router, prefix="/admin/tools/web-search")
+api_router.include_router(
+    ai_admin.web_router,
+    prefix="/ai/web",
+    deprecated=True,
+    dependencies=[Depends(deprecation_headers)],
+)
+api_router.include_router(mcp_admin.router, prefix="/admin/tools/connectors")
+api_router.include_router(
+    mcp_admin.router,
+    prefix="/ai/mcp",
+    deprecated=True,
+    dependencies=[Depends(deprecation_headers)],
+)
 api_router.include_router(posting_hygiene_admin.router)
 api_router.include_router(admin.router)
 api_router.include_router(providers_admin.router)

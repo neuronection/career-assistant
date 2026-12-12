@@ -202,7 +202,8 @@ drift). The registry key is the charter namespacing
 
 - **read-only** — auto-runs.
 - **state-changing** — inert until the user's per-grant enablement
-  (`user_tool_grants`, `PUT/DELETE /ai/tools/{key}/grant`, the "Needs
+  (`user_tool_grants`, `PUT/DELETE /tools/catalog/{key}/grant`; the old
+  `/ai/tools/{key}/grant` path stays a deprecated alias, the "Needs
   your enablement" section of the chat tools dialog); without the
   grant the call fails with a typed, model-visible error.
 - **destructive** — **cannot execute through `run_tool` at all**. The

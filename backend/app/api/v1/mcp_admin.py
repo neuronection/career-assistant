@@ -1,6 +1,10 @@
 """MCP server management API (plan 119.2): connection surface, token
 lifecycle, live tool list, admin write switch and the call audit view.
 
+Mounted at the canonical family path ``/api/v1/admin/tools/connectors``
+(plan 89-3, ADR-0084) and at the deprecated ``/api/v1/ai/mcp`` alias. The
+router is prefix-less so the same object can be included twice.
+
 All routes are admin-only (the instance MCP server is system-scope). The
 plaintext secret appears exactly once, in the mint/rotation response.
 """
@@ -21,7 +25,7 @@ from app.models.user_model import User
 from app.services.admin import mcp_tokens
 from app.services.deps import require_admin
 
-router = APIRouter(prefix="/ai/mcp", tags=["mcp"])
+router = APIRouter(tags=["mcp"])
 
 
 class McpTokenIn(BaseModel):

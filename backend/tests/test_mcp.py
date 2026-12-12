@@ -144,6 +144,20 @@ async def test_mcp_admin_surface_requires_an_admin(client):
     user = auth_kit().users.get_by_email("mcp-member@example.com")
     if user is not None and user.is_admin:
         auth_kit().users.set_admin(user.id, False)
+    for prefix in ("/api/v1/ai/mcp", "/api/v1/admin/tools/connectors"):
+        for path in ("status", "tokens", "tools", "audit"):
+            response = await client.get(f"{prefix}/{path}", headers=member_headers)
+            assert response.status_code == 403, (prefix, path, response.text)
+
+
+async def test_connector_canonical_and_alias_are_identical(client, client_admin_headers):
     for path in ("status", "tokens", "tools", "audit"):
-        response = await client.get(f"/api/v1/ai/mcp/{path}", headers=member_headers)
-        assert response.status_code == 403, (path, response.text)
+        canonical = await client.get(
+            f"/api/v1/admin/tools/connectors/{path}", headers=client_admin_headers
+        )
+        alias = await client.get(f"/api/v1/ai/mcp/{path}", headers=client_admin_headers)
+        assert canonical.status_code == alias.status_code == 200, (path, alias.text)
+        assert canonical.json() == alias.json(), path
+        assert "Deprecation" not in canonical.headers, path
+        assert alias.headers["Deprecation"] == "@1797033600", path
+        assert alias.headers["Sunset"] == "Wed, 30 Jun 2027 00:00:00 GMT", path

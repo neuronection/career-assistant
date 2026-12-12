@@ -45778,6 +45778,631 @@
         ]
       }
     },
+    "/api/v1/admin/tools/connectors/audit": {
+      "get": {
+        "description": "Recent MCP server calls from the audit ledger.",
+        "operationId": "mcp_audit_api_v1_admin_tools_connectors_audit_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Mcp Audit Api V1 Admin Tools Connectors Audit Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mcp Audit",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/api/v1/admin/tools/connectors/settings": {
+      "put": {
+        "description": "Flip the write-scope switch; write tools appear only while it is on.",
+        "operationId": "update_mcp_settings_api_v1_admin_tools_connectors_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Update Mcp Settings Api V1 Admin Tools Connectors Settings Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Mcp Settings",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/api/v1/admin/tools/connectors/status": {
+      "get": {
+        "description": "Endpoint URL, write switch and the projected surface counts.",
+        "operationId": "mcp_status_api_v1_admin_tools_connectors_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Mcp Status Api V1 Admin Tools Connectors Status Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Mcp Status",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/api/v1/admin/tools/connectors/tokens": {
+      "get": {
+        "description": "Token metadata, newest first \u2014 never the hash or plaintext.",
+        "operationId": "list_mcp_tokens_api_v1_admin_tools_connectors_tokens_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response List Mcp Tokens Api V1 Admin Tools Connectors Tokens Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Mcp Tokens",
+        "tags": [
+          "mcp"
+        ]
+      },
+      "post": {
+        "description": "Mint a token bound to the calling admin; the plaintext is here once.",
+        "operationId": "mint_mcp_token_api_v1_admin_tools_connectors_tokens_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpTokenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Mint Mcp Token Api V1 Admin Tools Connectors Tokens Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mint Mcp Token",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/api/v1/admin/tools/connectors/tokens/{token_id}": {
+      "delete": {
+        "description": "Revoke a token (its next request answers 401).",
+        "operationId": "revoke_mcp_token_api_v1_admin_tools_connectors_tokens__token_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Token Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Mcp Token",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/api/v1/admin/tools/connectors/tokens/{token_id}/rotate": {
+      "post": {
+        "description": "Revoke the token and return its successor's one-time plaintext.",
+        "operationId": "rotate_mcp_token_api_v1_admin_tools_connectors_tokens__token_id__rotate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Token Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Rotate Mcp Token Api V1 Admin Tools Connectors Tokens  Token Id  Rotate Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rotate Mcp Token",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/api/v1/admin/tools/connectors/tools": {
+      "get": {
+        "description": "The live tool list with scopes (write tools only while enabled).",
+        "operationId": "mcp_tools_api_v1_admin_tools_connectors_tools_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Mcp Tools Api V1 Admin Tools Connectors Tools Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Mcp Tools",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/api/v1/admin/tools/web-search": {
+      "get": {
+        "description": "GitHub token presence only (secret-safe).\n\nWeb-search config moved to the family providers[] shape (plan 28 /\nADR-0035) \u2014 see /web/search-providers.",
+        "operationId": "web_settings_api_v1_admin_tools_web_search_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Web Settings",
+        "tags": [
+          "web-search"
+        ]
+      },
+      "put": {
+        "description": "GitHub token lands Fernet-encrypted; an empty ``github_token`` clears\nthe stored token. Web-search providers use /web/search-providers.",
+        "operationId": "update_web_settings_api_v1_admin_tools_web_search_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Web Settings",
+        "tags": [
+          "web-search"
+        ]
+      }
+    },
+    "/api/v1/admin/tools/web-search/search-providers": {
+      "get": {
+        "description": "Ordered web-search providers \u2014 the first enabled one that answers wins.",
+        "operationId": "list_search_providers_api_v1_admin_tools_web_search_search_providers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchProvidersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Search Providers",
+        "tags": [
+          "web-search"
+        ]
+      },
+      "post": {
+        "operationId": "create_search_provider_api_v1_admin_tools_web_search_search_providers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchProviderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Search Provider",
+        "tags": [
+          "web-search"
+        ]
+      }
+    },
+    "/api/v1/admin/tools/web-search/search-providers/catalog": {
+      "get": {
+        "description": "The vendored family provider catalog (ADR-0035) \u2014 data-once.",
+        "operationId": "search_provider_catalog_api_v1_admin_tools_web_search_search_providers_catalog_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Search Provider Catalog Api V1 Admin Tools Web Search Search Providers Catalog Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Search Provider Catalog",
+        "tags": [
+          "web-search"
+        ]
+      }
+    },
+    "/api/v1/admin/tools/web-search/search-providers/{provider_id}": {
+      "delete": {
+        "operationId": "remove_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Search Provider",
+        "tags": [
+          "web-search"
+        ]
+      },
+      "put": {
+        "operationId": "update_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchProviderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Search Provider",
+        "tags": [
+          "web-search"
+        ]
+      }
+    },
+    "/api/v1/admin/tools/web-search/search-providers/{provider_id}/move": {
+      "post": {
+        "operationId": "reorder_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__move_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchProviderMoveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchProvidersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reorder Search Provider",
+        "tags": [
+          "web-search"
+        ]
+      }
+    },
+    "/api/v1/admin/tools/web-search/search-providers/{provider_id}/test": {
+      "post": {
+        "description": "Probe one provider through career's guarded transport.",
+        "operationId": "test_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchProviderProbeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Search Provider",
+        "tags": [
+          "web-search"
+        ]
+      }
+    },
     "/api/v1/admin/users": {
       "get": {
         "operationId": "list_users_api_v1_admin_users_get",
@@ -46998,6 +47623,7 @@
     },
     "/api/v1/ai/mcp/audit": {
       "get": {
+        "deprecated": true,
         "description": "Recent MCP server calls from the audit ledger.",
         "operationId": "mcp_audit_api_v1_ai_mcp_audit_get",
         "parameters": [
@@ -47291,6 +47917,7 @@
     },
     "/api/v1/ai/mcp/settings": {
       "put": {
+        "deprecated": true,
         "description": "Flip the write-scope switch; write tools appear only while it is on.",
         "operationId": "update_mcp_settings_api_v1_ai_mcp_settings_put",
         "requestBody": {
@@ -47335,6 +47962,7 @@
     },
     "/api/v1/ai/mcp/status": {
       "get": {
+        "deprecated": true,
         "description": "Endpoint URL, write switch and the projected surface counts.",
         "operationId": "mcp_status_api_v1_ai_mcp_status_get",
         "responses": {
@@ -47359,6 +47987,7 @@
     },
     "/api/v1/ai/mcp/tokens": {
       "get": {
+        "deprecated": true,
         "description": "Token metadata, newest first \u2014 never the hash or plaintext.",
         "operationId": "list_mcp_tokens_api_v1_ai_mcp_tokens_get",
         "responses": {
@@ -47384,6 +48013,7 @@
         ]
       },
       "post": {
+        "deprecated": true,
         "description": "Mint a token bound to the calling admin; the plaintext is here once.",
         "operationId": "mint_mcp_token_api_v1_ai_mcp_tokens_post",
         "requestBody": {
@@ -47428,6 +48058,7 @@
     },
     "/api/v1/ai/mcp/tokens/{token_id}": {
       "delete": {
+        "deprecated": true,
         "description": "Revoke a token (its next request answers 401).",
         "operationId": "revoke_mcp_token_api_v1_ai_mcp_tokens__token_id__delete",
         "parameters": [
@@ -47465,6 +48096,7 @@
     },
     "/api/v1/ai/mcp/tokens/{token_id}/rotate": {
       "post": {
+        "deprecated": true,
         "description": "Revoke the token and return its successor's one-time plaintext.",
         "operationId": "rotate_mcp_token_api_v1_ai_mcp_tokens__token_id__rotate_post",
         "parameters": [
@@ -47511,6 +48143,7 @@
     },
     "/api/v1/ai/mcp/tools": {
       "get": {
+        "deprecated": true,
         "description": "The live tool list with scopes (write tools only while enabled).",
         "operationId": "mcp_tools_api_v1_ai_mcp_tools_get",
         "responses": {
@@ -48999,6 +49632,7 @@
     },
     "/api/v1/ai/skill-packs": {
       "get": {
+        "deprecated": true,
         "description": "Skill-pack versions a persona may pin.\n\nBank/system packs and the caller's own user-scope packs are listed with\nthe immutable version UUID; ``active`` marks the latest published version\nper key (the version an unpinned default follows). Non-chat tasks keep\ntheir normal gateway resolution \u2014 this read surface only reports them.",
         "operationId": "list_skill_packs_api_v1_ai_skill_packs_get",
         "responses": {
@@ -49106,6 +49740,7 @@
     },
     "/api/v1/ai/tools": {
       "get": {
+        "deprecated": true,
         "description": "Registered AI tools (callable only, unless capabilities are opted in).\n\n``include_capabilities=true`` adds the non-callable HITL capability\nrows (ADR-0015) for the chat tools dialog; admin/MCP surfaces keep\nthe callable-only default. ``bindable_only=true`` narrows to the\nsubset the main chat's LLM actually binds (the chat-audience\nallowlist) \u2014 the chat's \"tools the assistant can use\" dialog shows\nTHAT, not the whole copilot/admin registry. Every row carries its\nADR-0011 risk class (D20) plus the caller's grant state for\nstate-changing tools (the catalog toggle).",
         "operationId": "tools_api_v1_ai_tools_get",
         "parameters": [
@@ -49159,12 +49794,13 @@
         },
         "summary": "Tools",
         "tags": [
-          "ai-settings"
+          "tools-catalog"
         ]
       }
     },
     "/api/v1/ai/tools/{key}/grant": {
       "delete": {
+        "deprecated": true,
         "description": "The tools-catalog toggle OFF.",
         "operationId": "revoke_tool_grant_api_v1_ai_tools__key__grant_delete",
         "parameters": [
@@ -49204,10 +49840,11 @@
         },
         "summary": "Revoke Tool Grant",
         "tags": [
-          "ai-settings"
+          "tools-catalog"
         ]
       },
       "put": {
+        "deprecated": true,
         "description": "The tools-catalog toggle ON: per-user enablement of one\nstate-changing tool (D20 per-grant law). Destructive tools are\nrejected here by construction \u2014 they confirm every call and are\nnever grant-bypassable; read-only tools need no grant.",
         "operationId": "grant_tool_api_v1_ai_tools__key__grant_put",
         "parameters": [
@@ -49247,7 +49884,7 @@
         },
         "summary": "Grant Tool",
         "tags": [
-          "ai-settings"
+          "tools-catalog"
         ]
       }
     },
@@ -49386,6 +50023,7 @@
     },
     "/api/v1/ai/web": {
       "get": {
+        "deprecated": true,
         "description": "GitHub token presence only (secret-safe).\n\nWeb-search config moved to the family providers[] shape (plan 28 /\nADR-0035) \u2014 see /web/search-providers.",
         "operationId": "web_settings_api_v1_ai_web_get",
         "responses": {
@@ -49402,10 +50040,11 @@
         },
         "summary": "Web Settings",
         "tags": [
-          "ai-settings"
+          "web-search"
         ]
       },
       "put": {
+        "deprecated": true,
         "description": "GitHub token lands Fernet-encrypted; an empty ``github_token`` clears\nthe stored token. Web-search providers use /web/search-providers.",
         "operationId": "update_web_settings_api_v1_ai_web_put",
         "requestBody": {
@@ -49442,12 +50081,13 @@
         },
         "summary": "Update Web Settings",
         "tags": [
-          "ai-settings"
+          "web-search"
         ]
       }
     },
     "/api/v1/ai/web/search-providers": {
       "get": {
+        "deprecated": true,
         "description": "Ordered web-search providers \u2014 the first enabled one that answers wins.",
         "operationId": "list_search_providers_api_v1_ai_web_search_providers_get",
         "responses": {
@@ -49464,10 +50104,11 @@
         },
         "summary": "List Search Providers",
         "tags": [
-          "ai-settings"
+          "web-search"
         ]
       },
       "post": {
+        "deprecated": true,
         "operationId": "create_search_provider_api_v1_ai_web_search_providers_post",
         "requestBody": {
           "content": {
@@ -49503,12 +50144,13 @@
         },
         "summary": "Create Search Provider",
         "tags": [
-          "ai-settings"
+          "web-search"
         ]
       }
     },
     "/api/v1/ai/web/search-providers/catalog": {
       "get": {
+        "deprecated": true,
         "description": "The vendored family provider catalog (ADR-0035) \u2014 data-once.",
         "operationId": "search_provider_catalog_api_v1_ai_web_search_providers_catalog_get",
         "responses": {
@@ -49527,12 +50169,13 @@
         },
         "summary": "Search Provider Catalog",
         "tags": [
-          "ai-settings"
+          "web-search"
         ]
       }
     },
     "/api/v1/ai/web/search-providers/{provider_id}": {
       "delete": {
+        "deprecated": true,
         "operationId": "remove_search_provider_api_v1_ai_web_search_providers__provider_id__delete",
         "parameters": [
           {
@@ -49562,10 +50205,11 @@
         },
         "summary": "Remove Search Provider",
         "tags": [
-          "ai-settings"
+          "web-search"
         ]
       },
       "put": {
+        "deprecated": true,
         "operationId": "update_search_provider_api_v1_ai_web_search_providers__provider_id__put",
         "parameters": [
           {
@@ -49612,12 +50256,13 @@
         },
         "summary": "Update Search Provider",
         "tags": [
-          "ai-settings"
+          "web-search"
         ]
       }
     },
     "/api/v1/ai/web/search-providers/{provider_id}/move": {
       "post": {
+        "deprecated": true,
         "operationId": "reorder_search_provider_api_v1_ai_web_search_providers__provider_id__move_post",
         "parameters": [
           {
@@ -49664,12 +50309,13 @@
         },
         "summary": "Reorder Search Provider",
         "tags": [
-          "ai-settings"
+          "web-search"
         ]
       }
     },
     "/api/v1/ai/web/search-providers/{provider_id}/test": {
       "post": {
+        "deprecated": true,
         "description": "Probe one provider through career's guarded transport.",
         "operationId": "test_search_provider_api_v1_ai_web_search_providers__provider_id__test_post",
         "parameters": [
@@ -49707,7 +50353,7 @@
         },
         "summary": "Test Search Provider",
         "tags": [
-          "ai-settings"
+          "web-search"
         ]
       }
     },
@@ -69976,6 +70622,179 @@
         "summary": "Update Skill",
         "tags": [
           "taxonomy"
+        ]
+      }
+    },
+    "/api/v1/tools/catalog": {
+      "get": {
+        "description": "Registered AI tools (callable only, unless capabilities are opted in).\n\n``include_capabilities=true`` adds the non-callable HITL capability\nrows (ADR-0015) for the chat tools dialog; admin/MCP surfaces keep\nthe callable-only default. ``bindable_only=true`` narrows to the\nsubset the main chat's LLM actually binds (the chat-audience\nallowlist) \u2014 the chat's \"tools the assistant can use\" dialog shows\nTHAT, not the whole copilot/admin registry. Every row carries its\nADR-0011 risk class (D20) plus the caller's grant state for\nstate-changing tools (the catalog toggle).",
+        "operationId": "tools_api_v1_tools_catalog_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_capabilities",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Capabilities",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bindable_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Bindable Only",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Tools Api V1 Tools Catalog Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tools",
+        "tags": [
+          "tools-catalog"
+        ]
+      }
+    },
+    "/api/v1/tools/catalog/{key}/grant": {
+      "delete": {
+        "description": "The tools-catalog toggle OFF.",
+        "operationId": "revoke_tool_grant_api_v1_tools_catalog__key__grant_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Revoke Tool Grant Api V1 Tools Catalog  Key  Grant Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Tool Grant",
+        "tags": [
+          "tools-catalog"
+        ]
+      },
+      "put": {
+        "description": "The tools-catalog toggle ON: per-user enablement of one\nstate-changing tool (D20 per-grant law). Destructive tools are\nrejected here by construction \u2014 they confirm every call and are\nnever grant-bypassable; read-only tools need no grant.",
+        "operationId": "grant_tool_api_v1_tools_catalog__key__grant_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Grant Tool Api V1 Tools Catalog  Key  Grant Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Grant Tool",
+        "tags": [
+          "tools-catalog"
+        ]
+      }
+    },
+    "/api/v1/tools/skills": {
+      "get": {
+        "description": "Skill-pack versions a persona may pin.\n\nBank/system packs and the caller's own user-scope packs are listed with\nthe immutable version UUID; ``active`` marks the latest published version\nper key (the version an unpinned default follows). Non-chat tasks keep\ntheir normal gateway resolution \u2014 this read surface only reports them.",
+        "operationId": "list_skill_packs_api_v1_tools_skills_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SkillPackOut"
+                  },
+                  "title": "Response List Skill Packs Api V1 Tools Skills Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Skill Packs",
+        "tags": [
+          "ai"
         ]
       }
     },

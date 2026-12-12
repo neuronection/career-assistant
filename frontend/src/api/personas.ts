@@ -298,6 +298,6 @@ export async function setAdminDefaultLock(locked: boolean): Promise<PersonaDefau
 }
 
 export async function fetchSkillPacks(): Promise<PersonaSkillPack[]> {
-  const { data } = await api.get<PersonaSkillPack[]>("/ai/skill-packs");
+  const { data } = await api.get<PersonaSkillPack[]>("/tools/skills");
   return data;
 }
