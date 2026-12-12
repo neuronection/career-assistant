@@ -185,7 +185,7 @@ export async function fetchAiTools(options?: {
   includeCapabilities?: boolean;
   bindableOnly?: boolean;
 }): Promise<AiToolInfo[]> {
-  const { data } = await api.get<AiToolInfo[]>("/ai/tools", {
+  const { data } = await api.get<AiToolInfo[]>("/tools/catalog", {
     params: {
       ...(options?.includeCapabilities
         ? { include_capabilities: true }
@@ -200,12 +200,12 @@ export async function fetchAiTools(options?: {
  * tool (D20 per-grant law — destructive tools confirm every call and are
  * never grantable; the backend rejects those keys). */
 export async function grantAiTool(key: string): Promise<void> {
-  await api.put(`/ai/tools/${encodeURIComponent(key)}/grant`);
+  await api.put(`/tools/catalog/${encodeURIComponent(key)}/grant`);
 }
 
 /** The tools-catalog toggle OFF. */
 export async function revokeAiToolGrant(key: string): Promise<void> {
-  await api.delete(`/ai/tools/${encodeURIComponent(key)}/grant`);
+  await api.delete(`/tools/catalog/${encodeURIComponent(key)}/grant`);
 }
 
 export async function fetchConfigSummary(): Promise<ConfigSummary> {
@@ -318,12 +318,12 @@ export interface WebSettings {
 }
 
 export async function fetchWebSettings(): Promise<WebSettings> {
-  const { data } = await api.get<WebSettings>("/ai/web");
+  const { data } = await api.get<WebSettings>("/admin/tools/web-search");
   return data;
 }
 
 export async function updateWebSettings(payload: { github_token?: string }): Promise<WebSettings> {
-  const { data } = await api.put<WebSettings>("/ai/web", payload);
+  const { data } = await api.put<WebSettings>("/admin/tools/web-search", payload);
   return data;
 }
 
@@ -397,17 +397,24 @@ export interface SearchProviderSaveBody {
 }
 
 export async function listSearchProviders(): Promise<SearchProvider[]> {
-  const { data } = await api.get<{ providers: SearchProvider[] }>("/ai/web/search-providers");
+  const { data } = await api.get<{ providers: SearchProvider[] }>(
+    "/admin/tools/web-search/search-providers",
+  );
   return data.providers;
 }
 
 export async function getSearchProviderCatalog(): Promise<SearchProviderCatalog> {
-  const { data } = await api.get<SearchProviderCatalog>("/ai/web/search-providers/catalog");
+  const { data } = await api.get<SearchProviderCatalog>(
+    "/admin/tools/web-search/search-providers/catalog",
+  );
   return data;
 }
 
 export async function createSearchProvider(body: SearchProviderSaveBody): Promise<SearchProvider> {
-  const { data } = await api.post<SearchProvider>("/ai/web/search-providers", body);
+  const { data } = await api.post<SearchProvider>(
+    "/admin/tools/web-search/search-providers",
+    body,
+  );
   return data;
 }
 
@@ -415,7 +422,10 @@ export async function updateSearchProvider(
   providerId: string,
   body: SearchProviderSaveBody,
 ): Promise<SearchProvider> {
-  const { data } = await api.put<SearchProvider>(`/ai/web/search-providers/${providerId}`, body);
+  const { data } = await api.put<SearchProvider>(
+    `/admin/tools/web-search/search-providers/${providerId}`,
+    body,
+  );
   return data;
 }
 
@@ -424,17 +434,19 @@ export async function moveSearchProvider(
   direction: "up" | "down",
 ): Promise<SearchProvider[]> {
   const { data } = await api.post<{ providers: SearchProvider[] }>(
-    `/ai/web/search-providers/${providerId}/move`,
+    `/admin/tools/web-search/search-providers/${providerId}/move`,
     { direction },
   );
   return data.providers;
 }
 
 export async function deleteSearchProvider(providerId: string): Promise<void> {
-  await api.delete(`/ai/web/search-providers/${providerId}`);
+  await api.delete(`/admin/tools/web-search/search-providers/${providerId}`);
 }
 
 export async function testSearchProvider(providerId: string): Promise<SearchProviderProbe> {
-  const { data } = await api.post<SearchProviderProbe>(`/ai/web/search-providers/${providerId}/test`);
+  const { data } = await api.post<SearchProviderProbe>(
+    `/admin/tools/web-search/search-providers/${providerId}/test`,
+  );
   return data;
 }

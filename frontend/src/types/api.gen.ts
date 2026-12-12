@@ -3986,6 +3986,274 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/tools/connectors/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mcp Audit
+         * @description Recent MCP server calls from the audit ledger.
+         */
+        get: operations["mcp_audit_api_v1_admin_tools_connectors_audit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tools/connectors/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Mcp Settings
+         * @description Flip the write-scope switch; write tools appear only while it is on.
+         */
+        put: operations["update_mcp_settings_api_v1_admin_tools_connectors_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tools/connectors/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mcp Status
+         * @description Endpoint URL, write switch and the projected surface counts.
+         */
+        get: operations["mcp_status_api_v1_admin_tools_connectors_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tools/connectors/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Mcp Tokens
+         * @description Token metadata, newest first — never the hash or plaintext.
+         */
+        get: operations["list_mcp_tokens_api_v1_admin_tools_connectors_tokens_get"];
+        put?: never;
+        /**
+         * Mint Mcp Token
+         * @description Mint a token bound to the calling admin; the plaintext is here once.
+         */
+        post: operations["mint_mcp_token_api_v1_admin_tools_connectors_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tools/connectors/tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Mcp Token
+         * @description Revoke a token (its next request answers 401).
+         */
+        delete: operations["revoke_mcp_token_api_v1_admin_tools_connectors_tokens__token_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tools/connectors/tokens/{token_id}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate Mcp Token
+         * @description Revoke the token and return its successor's one-time plaintext.
+         */
+        post: operations["rotate_mcp_token_api_v1_admin_tools_connectors_tokens__token_id__rotate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tools/connectors/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mcp Tools
+         * @description The live tool list with scopes (write tools only while enabled).
+         */
+        get: operations["mcp_tools_api_v1_admin_tools_connectors_tools_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tools/web-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Web Settings
+         * @description GitHub token presence only (secret-safe).
+         *
+         *     Web-search config moved to the family providers[] shape (plan 28 /
+         *     ADR-0035) — see /web/search-providers.
+         */
+        get: operations["web_settings_api_v1_admin_tools_web_search_get"];
+        /**
+         * Update Web Settings
+         * @description GitHub token lands Fernet-encrypted; an empty ``github_token`` clears
+         *     the stored token. Web-search providers use /web/search-providers.
+         */
+        put: operations["update_web_settings_api_v1_admin_tools_web_search_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tools/web-search/search-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Search Providers
+         * @description Ordered web-search providers — the first enabled one that answers wins.
+         */
+        get: operations["list_search_providers_api_v1_admin_tools_web_search_search_providers_get"];
+        put?: never;
+        /** Create Search Provider */
+        post: operations["create_search_provider_api_v1_admin_tools_web_search_search_providers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tools/web-search/search-providers/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Provider Catalog
+         * @description The vendored family provider catalog (ADR-0035) — data-once.
+         */
+        get: operations["search_provider_catalog_api_v1_admin_tools_web_search_search_providers_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tools/web-search/search-providers/{provider_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Search Provider */
+        put: operations["update_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__put"];
+        post?: never;
+        /** Remove Search Provider */
+        delete: operations["remove_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tools/web-search/search-providers/{provider_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reorder Search Provider */
+        post: operations["reorder_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tools/web-search/search-providers/{provider_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Search Provider
+         * @description Probe one provider through career's guarded transport.
+         */
+        post: operations["test_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users": {
         parameters: {
             query?: never;
@@ -4447,6 +4715,7 @@ export interface paths {
         };
         /**
          * Mcp Audit
+         * @deprecated
          * @description Recent MCP server calls from the audit ledger.
          */
         get: operations["mcp_audit_api_v1_ai_mcp_audit_get"];
@@ -4553,6 +4822,7 @@ export interface paths {
         get?: never;
         /**
          * Update Mcp Settings
+         * @deprecated
          * @description Flip the write-scope switch; write tools appear only while it is on.
          */
         put: operations["update_mcp_settings_api_v1_ai_mcp_settings_put"];
@@ -4572,6 +4842,7 @@ export interface paths {
         };
         /**
          * Mcp Status
+         * @deprecated
          * @description Endpoint URL, write switch and the projected surface counts.
          */
         get: operations["mcp_status_api_v1_ai_mcp_status_get"];
@@ -4592,12 +4863,14 @@ export interface paths {
         };
         /**
          * List Mcp Tokens
+         * @deprecated
          * @description Token metadata, newest first — never the hash or plaintext.
          */
         get: operations["list_mcp_tokens_api_v1_ai_mcp_tokens_get"];
         put?: never;
         /**
          * Mint Mcp Token
+         * @deprecated
          * @description Mint a token bound to the calling admin; the plaintext is here once.
          */
         post: operations["mint_mcp_token_api_v1_ai_mcp_tokens_post"];
@@ -4619,6 +4892,7 @@ export interface paths {
         post?: never;
         /**
          * Revoke Mcp Token
+         * @deprecated
          * @description Revoke a token (its next request answers 401).
          */
         delete: operations["revoke_mcp_token_api_v1_ai_mcp_tokens__token_id__delete"];
@@ -4638,6 +4912,7 @@ export interface paths {
         put?: never;
         /**
          * Rotate Mcp Token
+         * @deprecated
          * @description Revoke the token and return its successor's one-time plaintext.
          */
         post: operations["rotate_mcp_token_api_v1_ai_mcp_tokens__token_id__rotate_post"];
@@ -4656,6 +4931,7 @@ export interface paths {
         };
         /**
          * Mcp Tools
+         * @deprecated
          * @description The live tool list with scopes (write tools only while enabled).
          */
         get: operations["mcp_tools_api_v1_ai_mcp_tools_get"];
@@ -5152,6 +5428,7 @@ export interface paths {
         };
         /**
          * List Skill Packs
+         * @deprecated
          * @description Skill-pack versions a persona may pin.
          *
          *     Bank/system packs and the caller's own user-scope packs are listed with
@@ -5217,6 +5494,7 @@ export interface paths {
         };
         /**
          * Tools
+         * @deprecated
          * @description Registered AI tools (callable only, unless capabilities are opted in).
          *
          *     ``include_capabilities=true`` adds the non-callable HITL capability
@@ -5247,6 +5525,7 @@ export interface paths {
         get?: never;
         /**
          * Grant Tool
+         * @deprecated
          * @description The tools-catalog toggle ON: per-user enablement of one
          *     state-changing tool (D20 per-grant law). Destructive tools are
          *     rejected here by construction — they confirm every call and are
@@ -5256,6 +5535,7 @@ export interface paths {
         post?: never;
         /**
          * Revoke Tool Grant
+         * @deprecated
          * @description The tools-catalog toggle OFF.
          */
         delete: operations["revoke_tool_grant_api_v1_ai_tools__key__grant_delete"];
@@ -5330,6 +5610,7 @@ export interface paths {
         };
         /**
          * Web Settings
+         * @deprecated
          * @description GitHub token presence only (secret-safe).
          *
          *     Web-search config moved to the family providers[] shape (plan 28 /
@@ -5338,6 +5619,7 @@ export interface paths {
         get: operations["web_settings_api_v1_ai_web_get"];
         /**
          * Update Web Settings
+         * @deprecated
          * @description GitHub token lands Fernet-encrypted; an empty ``github_token`` clears
          *     the stored token. Web-search providers use /web/search-providers.
          */
@@ -5358,11 +5640,15 @@ export interface paths {
         };
         /**
          * List Search Providers
+         * @deprecated
          * @description Ordered web-search providers — the first enabled one that answers wins.
          */
         get: operations["list_search_providers_api_v1_ai_web_search_providers_get"];
         put?: never;
-        /** Create Search Provider */
+        /**
+         * Create Search Provider
+         * @deprecated
+         */
         post: operations["create_search_provider_api_v1_ai_web_search_providers_post"];
         delete?: never;
         options?: never;
@@ -5379,6 +5665,7 @@ export interface paths {
         };
         /**
          * Search Provider Catalog
+         * @deprecated
          * @description The vendored family provider catalog (ADR-0035) — data-once.
          */
         get: operations["search_provider_catalog_api_v1_ai_web_search_providers_catalog_get"];
@@ -5398,10 +5685,16 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update Search Provider */
+        /**
+         * Update Search Provider
+         * @deprecated
+         */
         put: operations["update_search_provider_api_v1_ai_web_search_providers__provider_id__put"];
         post?: never;
-        /** Remove Search Provider */
+        /**
+         * Remove Search Provider
+         * @deprecated
+         */
         delete: operations["remove_search_provider_api_v1_ai_web_search_providers__provider_id__delete"];
         options?: never;
         head?: never;
@@ -5417,7 +5710,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reorder Search Provider */
+        /**
+         * Reorder Search Provider
+         * @deprecated
+         */
         post: operations["reorder_search_provider_api_v1_ai_web_search_providers__provider_id__move_post"];
         delete?: never;
         options?: never;
@@ -5436,6 +5732,7 @@ export interface paths {
         put?: never;
         /**
          * Test Search Provider
+         * @deprecated
          * @description Probe one provider through career's guarded transport.
          */
         post: operations["test_search_provider_api_v1_ai_web_search_providers__provider_id__test_post"];
@@ -12471,6 +12768,87 @@ export interface paths {
          * @description Delete an unreferenced skill (admin); 409 when referenced.
          */
         delete: operations["delete_skill_api_v1_taxonomy_skills__skill_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tools/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tools
+         * @description Registered AI tools (callable only, unless capabilities are opted in).
+         *
+         *     ``include_capabilities=true`` adds the non-callable HITL capability
+         *     rows (ADR-0015) for the chat tools dialog; admin/MCP surfaces keep
+         *     the callable-only default. ``bindable_only=true`` narrows to the
+         *     subset the main chat's LLM actually binds (the chat-audience
+         *     allowlist) — the chat's "tools the assistant can use" dialog shows
+         *     THAT, not the whole copilot/admin registry. Every row carries its
+         *     ADR-0011 risk class (D20) plus the caller's grant state for
+         *     state-changing tools (the catalog toggle).
+         */
+        get: operations["tools_api_v1_tools_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tools/catalog/{key}/grant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Grant Tool
+         * @description The tools-catalog toggle ON: per-user enablement of one
+         *     state-changing tool (D20 per-grant law). Destructive tools are
+         *     rejected here by construction — they confirm every call and are
+         *     never grant-bypassable; read-only tools need no grant.
+         */
+        put: operations["grant_tool_api_v1_tools_catalog__key__grant_put"];
+        post?: never;
+        /**
+         * Revoke Tool Grant
+         * @description The tools-catalog toggle OFF.
+         */
+        delete: operations["revoke_tool_grant_api_v1_tools_catalog__key__grant_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tools/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Skill Packs
+         * @description Skill-pack versions a persona may pin.
+         *
+         *     Bank/system packs and the caller's own user-scope packs are listed with
+         *     the immutable version UUID; ``active`` marks the latest published version
+         *     per key (the version an unpinned default follows). Non-chat tasks keep
+         *     their normal gateway resolution — this read surface only reports them.
+         */
+        get: operations["list_skill_packs_api_v1_tools_skills_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -33380,6 +33758,495 @@ export interface operations {
             };
         };
     };
+    mcp_audit_api_v1_admin_tools_connectors_audit_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_mcp_settings_api_v1_admin_tools_connectors_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mcp_status_api_v1_admin_tools_connectors_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    list_mcp_tokens_api_v1_admin_tools_connectors_tokens_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+        };
+    };
+    mint_mcp_token_api_v1_admin_tools_connectors_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpTokenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_mcp_token_api_v1_admin_tools_connectors_tokens__token_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rotate_mcp_token_api_v1_admin_tools_connectors_tokens__token_id__rotate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mcp_tools_api_v1_admin_tools_connectors_tools_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+        };
+    };
+    web_settings_api_v1_admin_tools_web_search_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebSettingsOut"];
+                };
+            };
+        };
+    };
+    update_web_settings_api_v1_admin_tools_web_search_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_search_providers_api_v1_admin_tools_web_search_search_providers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchProvidersOut"];
+                };
+            };
+        };
+    };
+    create_search_provider_api_v1_admin_tools_web_search_search_providers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchProviderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchProviderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_provider_catalog_api_v1_admin_tools_web_search_search_providers_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    update_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchProviderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchProviderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reorder_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__move_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchProviderMoveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchProvidersOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchProviderProbeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_users_api_v1_admin_users_get: {
         parameters: {
             query?: never;
@@ -49097,6 +49964,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tools_api_v1_tools_catalog_get: {
+        parameters: {
+            query?: {
+                include_capabilities?: boolean;
+                bindable_only?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    grant_tool_api_v1_tools_catalog__key__grant_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_tool_grant_api_v1_tools_catalog__key__grant_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_skill_packs_api_v1_tools_skills_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillPackOut"][];
                 };
             };
         };

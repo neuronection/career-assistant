@@ -77,3 +77,36 @@ def test_persona_routes_are_in_the_contract():
                 continue
             assert operation.get("deprecated") is True, (method, alias)
     assert "/api/v1/chat/sessions/{session_id}/persona" in paths
+
+
+def test_tool_routes_are_in_the_contract():
+    paths = _schema()["paths"]
+    # Canonical paths (ADR-0084 / plan 89-3).
+    for path in (
+        "/api/v1/admin/tools/connectors/status",
+        "/api/v1/admin/tools/connectors/tokens",
+        "/api/v1/admin/tools/web-search",
+        "/api/v1/admin/tools/web-search/search-providers",
+        "/api/v1/tools/catalog",
+        "/api/v1/tools/catalog/{key}/grant",
+        "/api/v1/tools/skills",
+    ):
+        assert path in paths, path
+    # Deprecated aliases stay mounted for the compat window.
+    for alias in (
+        "/api/v1/ai/mcp/status",
+        "/api/v1/ai/mcp/tokens",
+        "/api/v1/ai/web",
+        "/api/v1/ai/web/search-providers",
+        "/api/v1/ai/tools",
+        "/api/v1/ai/tools/{key}/grant",
+        "/api/v1/ai/skill-packs",
+    ):
+        assert alias in paths, alias
+        for method, operation in paths[alias].items():
+            if method == "parameters":
+                continue
+            assert operation.get("deprecated") is True, (method, alias)
+    # The external MCP bridge did not move and is not part of the alias router.
+    assert "/api/v1/ai/mcp/servers" in paths
+    assert not any(path.startswith("/api/v1/ai/courses") for path in paths)

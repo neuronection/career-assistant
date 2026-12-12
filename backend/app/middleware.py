@@ -154,10 +154,13 @@ PROFILE_BIND_EXEMPT_PREFIXES = (
     "/api/v1/me",
     "/api/v1/profiles",
     "/api/v1/admin",
-    # Deprecated plan-89 persona admin alias: `/api/v1/ai/admin/...` must
-    # behave exactly like the canonical `/api/v1/admin/...` subtree on
-    # `X-Profile-Id` (ADR-0084 alias fingerprint equality).
+    # Deprecated plan-89 admin aliases: `/api/v1/ai/admin/...`,
+    # `/api/v1/ai/mcp/...` and `/api/v1/ai/web/...` must behave exactly like
+    # their canonical `/api/v1/admin/...` subtrees on `X-Profile-Id`
+    # (ADR-0084 alias fingerprint equality).
     "/api/v1/ai/admin",
+    "/api/v1/ai/mcp",
+    "/api/v1/ai/web",
     "/api/v1/health",
     "/api/v1/instance",
     "/api/v1/shell",

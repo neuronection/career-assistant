@@ -3,9 +3,11 @@
 
 Plan 89 (ADR-0084): the family gate is router-derived, not manifest-trusting.
 This product-owned extractor imports ``create_app()``, walks the live route
-table and writes ``contracts/api-routes.extracted.json``. It tags only the
-shared resource this slice owns (``tools.personas``); every other route keeps
-no ``common_resource`` and stays product-specific.
+table and writes ``contracts/api-routes.extracted.json``. It tags the shared
+resources this product implements (``tools.personas`` from 89-1 and
+``tools.connectors`` / ``tools.web-search`` / ``tools.catalog`` /
+``tools.skills`` from 89-3); every other route keeps no ``common_resource``
+and stays product-specific.
 
 The generated artifact is deterministic (sorted by path, method, name) and
 committed next to the curated ``contracts/admin-routes.source.json``. The dev
@@ -42,11 +44,33 @@ PERSONA_PREFIXES = (
     "/api/v1/ai/admin/persona-defaults",
 )
 
+#: Plan 89-3 common tool surfaces: canonical path and deprecated alias.
+COMMON_PREFIXES = (
+    ("tools.connectors", ("/api/v1/admin/tools/connectors", "/api/v1/ai/mcp")),
+    ("tools.web-search", ("/api/v1/admin/tools/web-search", "/api/v1/ai/web")),
+    ("tools.catalog", ("/api/v1/tools/catalog", "/api/v1/ai/tools")),
+    ("tools.skills", ("/api/v1/tools/skills", "/api/v1/ai/skill-packs")),
+)
+
+#: Product-specific paths that happen to share a deprecated alias prefix. The
+#: external MCP *bridge* (`/ai/mcp/servers`) is not the connector admin surface
+#: and did not move, so the `/ai/mcp` alias prefix must not swallow it.
+PRODUCT_SPECIFIC_EXCLUSIONS = ("/api/v1/ai/mcp/servers",)
+
+
+def _matches(path: str, prefix: str) -> bool:
+    return path == prefix or path.startswith(prefix + "/")
+
 
 def common_resource(path: str) -> str | None:
+    if any(_matches(path, prefix) for prefix in PRODUCT_SPECIFIC_EXCLUSIONS):
+        return None
     for prefix in PERSONA_PREFIXES:
-        if path == prefix or path.startswith(prefix + "/"):
+        if _matches(path, prefix):
             return "tools.personas"
+    for resource, prefixes in COMMON_PREFIXES:
+        if any(_matches(path, prefix) for prefix in prefixes):
+            return resource
     return None
 
 

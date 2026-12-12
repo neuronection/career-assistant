@@ -31,21 +31,32 @@
             "alias_kind": "prefix",
             "alias_of": "/personas",
             "conformance": "backend/tests/test_api_surface.py",
-            "deprecation_id": "route-career-personas-user"
+            "deprecation_id": "route-career-personas-user",
+            "product": "career-assistant"
           },
           {
             "path": "/persona-defaults",
             "alias_kind": "route",
             "alias_of": "/personas/default",
             "conformance": "backend/tests/test_api_surface.py",
-            "deprecation_id": "route-career-personas-default-user"
+            "deprecation_id": "route-career-personas-default-user",
+            "product": "career-assistant"
           },
           {
             "path": "/ai/persona-defaults",
             "alias_kind": "route",
             "alias_of": "/personas/default",
             "conformance": "backend/tests/test_api_surface.py",
-            "deprecation_id": "route-career-personas-default-user-alias"
+            "deprecation_id": "route-career-personas-default-user-alias",
+            "product": "career-assistant"
+          },
+          {
+            "path": "/persona-defaults",
+            "alias_kind": "route",
+            "alias_of": "/personas/default",
+            "conformance": "backend/tests/test_api_surface.py",
+            "deprecation_id": "route-study-persona-defaults",
+            "product": "study-assistant"
           }
         ]
       },
@@ -66,21 +77,32 @@
               "alias_kind": "prefix",
               "alias_of": "/admin/personas",
               "conformance": "backend/tests/test_api_surface.py",
-              "deprecation_id": "route-career-personas-admin"
+              "deprecation_id": "route-career-personas-admin",
+              "product": "career-assistant"
             },
             {
               "path": "/admin/persona-defaults",
               "alias_kind": "route",
               "alias_of": "/admin/personas/default",
               "conformance": "backend/tests/test_api_surface.py",
-              "deprecation_id": "route-career-personas-default-admin"
+              "deprecation_id": "route-career-personas-default-admin",
+              "product": "career-assistant"
             },
             {
               "path": "/ai/admin/persona-defaults",
               "alias_kind": "route",
               "alias_of": "/admin/personas/default",
               "conformance": "backend/tests/test_api_surface.py",
-              "deprecation_id": "route-career-personas-default-admin-alias"
+              "deprecation_id": "route-career-personas-default-admin-alias",
+              "product": "career-assistant"
+            },
+            {
+              "path": "/admin/persona-defaults",
+              "alias_kind": "route",
+              "alias_of": "/admin/personas/default",
+              "conformance": "backend/tests/test_api_surface.py",
+              "deprecation_id": "route-study-admin-persona-defaults",
+              "product": "study-assistant"
             }
           ]
         },
@@ -100,7 +122,17 @@
       "id": "ai.providers",
       "settings_domain": "ai.providers",
       "user": {
-        "canonical": "/ai/providers"
+        "canonical": "/ai/providers",
+        "aliases": [
+          {
+            "path": "/providers",
+            "alias_kind": "prefix",
+            "alias_of": "/ai/providers",
+            "conformance": "backend/tests/test_api_surface.py",
+            "deprecation_id": "route-study-providers",
+            "product": "study-assistant"
+          }
+        ]
       },
       "note": "Model access only; admin authz is enforced inside the handler on the same path (ADR-0069)."
     },
@@ -108,7 +140,17 @@
       "id": "ai.models",
       "settings_domain": "ai.models",
       "user": {
-        "canonical": "/ai/models"
+        "canonical": "/ai/models",
+        "aliases": [
+          {
+            "path": "/models",
+            "alias_kind": "prefix",
+            "alias_of": "/ai/models",
+            "conformance": "backend/tests/test_api_surface.py",
+            "deprecation_id": "route-study-models",
+            "product": "study-assistant"
+          }
+        ]
       },
       "note": "Model access only; admin authz is enforced inside the handler on the same path (ADR-0069)."
     },
@@ -117,7 +159,17 @@
       "settings_domain": "ai.tasks",
       "admin_surface": "ai.tasks",
       "user": {
-        "canonical": "/ai/tasks"
+        "canonical": "/ai/tasks",
+        "aliases": [
+          {
+            "path": "/tasks",
+            "alias_kind": "prefix",
+            "alias_of": "/ai/tasks",
+            "conformance": "backend/tests/test_api_surface.py",
+            "deprecation_id": "route-study-tasks",
+            "product": "study-assistant"
+          }
+        ]
       },
       "note": "Model assignment only; admin authz is enforced inside the handler on the same path (ADR-0069)."
     },
@@ -125,7 +177,25 @@
       "id": "tools.catalog",
       "settings_domain": "tools.catalog",
       "user": {
-        "canonical": "/tools/catalog"
+        "canonical": "/tools/catalog",
+        "aliases": [
+          {
+            "path": "/ai/tools",
+            "alias_kind": "route",
+            "alias_of": "/tools/catalog",
+            "conformance": "backend/tests/test_api_surface.py",
+            "deprecation_id": "route-study-ai-tools",
+            "product": "study-assistant"
+          },
+          {
+            "path": "/ai/tools",
+            "alias_kind": "prefix",
+            "alias_of": "/tools/catalog",
+            "conformance": "backend/tests/test_api_surface.py",
+            "deprecation_id": "route-career-ai-tools",
+            "product": "career-assistant"
+          }
+        ]
       },
       "admin": {
         "/admin/tools/catalog": {
@@ -138,11 +208,31 @@
       "settings_domain": "tools.connectors",
       "admin_surface": "tools.connectors",
       "user": {
-        "canonical": "/tools/connectors"
+        "canonical": "/tools/connectors",
+        "aliases": [
+          {
+            "path": "/mcp",
+            "alias_kind": "prefix",
+            "alias_of": "/tools/connectors",
+            "conformance": "backend/tests/test_api_surface.py",
+            "deprecation_id": "route-study-mcp",
+            "product": "study-assistant"
+          }
+        ]
       },
       "admin": {
         "/admin/tools/connectors": {
-          "target_scope": "tenant"
+          "target_scope": "tenant",
+          "aliases": [
+            {
+              "path": "/ai/mcp",
+              "alias_kind": "prefix",
+              "alias_of": "/admin/tools/connectors",
+              "conformance": "backend/tests/test_api_surface.py",
+              "deprecation_id": "route-career-mcp",
+              "product": "career-assistant"
+            }
+          ]
         }
       }
     },
@@ -150,11 +240,31 @@
       "id": "tools.web-search",
       "settings_domain": "tools.web-search",
       "user": {
-        "canonical": "/tools/web-search"
+        "canonical": "/tools/web-search",
+        "aliases": [
+          {
+            "path": "/search-providers",
+            "alias_kind": "prefix",
+            "alias_of": "/tools/web-search",
+            "conformance": "backend/tests/test_api_surface.py",
+            "deprecation_id": "route-study-search-providers",
+            "product": "study-assistant"
+          }
+        ]
       },
       "admin": {
         "/admin/tools/web-search": {
-          "target_scope": "tenant"
+          "target_scope": "tenant",
+          "aliases": [
+            {
+              "path": "/ai/web",
+              "alias_kind": "prefix",
+              "alias_of": "/admin/tools/web-search",
+              "conformance": "backend/tests/test_api_surface.py",
+              "deprecation_id": "route-career-web",
+              "product": "career-assistant"
+            }
+          ]
         }
       }
     },
@@ -168,6 +278,24 @@
           "diff",
           "export",
           "test-run"
+        ],
+        "aliases": [
+          {
+            "path": "/skills",
+            "alias_kind": "prefix",
+            "alias_of": "/tools/skills",
+            "conformance": "backend/tests/test_api_surface.py",
+            "deprecation_id": "route-study-skills",
+            "product": "study-assistant"
+          },
+          {
+            "path": "/ai/skill-packs",
+            "alias_kind": "route",
+            "alias_of": "/tools/skills",
+            "conformance": "backend/tests/test_api_surface.py",
+            "deprecation_id": "route-career-skill-packs",
+            "product": "career-assistant"
+          }
         ]
       },
       "admin": {

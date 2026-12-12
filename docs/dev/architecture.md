@@ -295,7 +295,8 @@ There is no side door around it.
 - **MCP surfaces** live in the AI layer:
   `app/ai/mcp_server.py` exposes the registry's **read-scope tools
   only** over Streamable HTTP at `/mcp` (FastMCP; token persisted in
-  the data dir, live admin rotation `POST /ai/mcp/token`; per-host
+  the data dir, live admin rotation `POST /admin/tools/connectors/tokens`
+  — the old `/ai/mcp/tokens` path stays a deprecated alias; per-host
   rate limiting via `CAREER_RATELIMIT_MCP`). The client bridge
   (`app/extensions/mcp_bridge.py` + `ai_mcp_servers`) keeps
   registration/discovery/allowlist; protocol plumbing stays in

@@ -1098,6 +1098,108 @@
       "path": "/api/v1/admin/taxonomy/stats"
     },
     {
+      "common_resource": "tools.connectors",
+      "method": "GET",
+      "name": "mcp_audit_api_v1_admin_tools_connectors_audit_get",
+      "path": "/api/v1/admin/tools/connectors/audit"
+    },
+    {
+      "common_resource": "tools.connectors",
+      "method": "PUT",
+      "name": "update_mcp_settings_api_v1_admin_tools_connectors_settings_put",
+      "path": "/api/v1/admin/tools/connectors/settings"
+    },
+    {
+      "common_resource": "tools.connectors",
+      "method": "GET",
+      "name": "mcp_status_api_v1_admin_tools_connectors_status_get",
+      "path": "/api/v1/admin/tools/connectors/status"
+    },
+    {
+      "common_resource": "tools.connectors",
+      "method": "GET",
+      "name": "list_mcp_tokens_api_v1_admin_tools_connectors_tokens_get",
+      "path": "/api/v1/admin/tools/connectors/tokens"
+    },
+    {
+      "common_resource": "tools.connectors",
+      "method": "POST",
+      "name": "mint_mcp_token_api_v1_admin_tools_connectors_tokens_post",
+      "path": "/api/v1/admin/tools/connectors/tokens"
+    },
+    {
+      "common_resource": "tools.connectors",
+      "method": "DELETE",
+      "name": "revoke_mcp_token_api_v1_admin_tools_connectors_tokens__token_id__delete",
+      "path": "/api/v1/admin/tools/connectors/tokens/{token_id}"
+    },
+    {
+      "common_resource": "tools.connectors",
+      "method": "POST",
+      "name": "rotate_mcp_token_api_v1_admin_tools_connectors_tokens__token_id__rotate_post",
+      "path": "/api/v1/admin/tools/connectors/tokens/{token_id}/rotate"
+    },
+    {
+      "common_resource": "tools.connectors",
+      "method": "GET",
+      "name": "mcp_tools_api_v1_admin_tools_connectors_tools_get",
+      "path": "/api/v1/admin/tools/connectors/tools"
+    },
+    {
+      "common_resource": "tools.web-search",
+      "method": "GET",
+      "name": "web_settings_api_v1_admin_tools_web_search_get",
+      "path": "/api/v1/admin/tools/web-search"
+    },
+    {
+      "common_resource": "tools.web-search",
+      "method": "PUT",
+      "name": "update_web_settings_api_v1_admin_tools_web_search_put",
+      "path": "/api/v1/admin/tools/web-search"
+    },
+    {
+      "common_resource": "tools.web-search",
+      "method": "GET",
+      "name": "list_search_providers_api_v1_admin_tools_web_search_search_providers_get",
+      "path": "/api/v1/admin/tools/web-search/search-providers"
+    },
+    {
+      "common_resource": "tools.web-search",
+      "method": "POST",
+      "name": "create_search_provider_api_v1_admin_tools_web_search_search_providers_post",
+      "path": "/api/v1/admin/tools/web-search/search-providers"
+    },
+    {
+      "common_resource": "tools.web-search",
+      "method": "GET",
+      "name": "search_provider_catalog_api_v1_admin_tools_web_search_search_providers_catalog_get",
+      "path": "/api/v1/admin/tools/web-search/search-providers/catalog"
+    },
+    {
+      "common_resource": "tools.web-search",
+      "method": "DELETE",
+      "name": "remove_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__delete",
+      "path": "/api/v1/admin/tools/web-search/search-providers/{provider_id}"
+    },
+    {
+      "common_resource": "tools.web-search",
+      "method": "PUT",
+      "name": "update_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__put",
+      "path": "/api/v1/admin/tools/web-search/search-providers/{provider_id}"
+    },
+    {
+      "common_resource": "tools.web-search",
+      "method": "POST",
+      "name": "reorder_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__move_post",
+      "path": "/api/v1/admin/tools/web-search/search-providers/{provider_id}/move"
+    },
+    {
+      "common_resource": "tools.web-search",
+      "method": "POST",
+      "name": "test_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__test_post",
+      "path": "/api/v1/admin/tools/web-search/search-providers/{provider_id}/test"
+    },
+    {
       "method": "GET",
       "name": "list_users_api_v1_admin_users_get",
       "path": "/api/v1/admin/users"
@@ -1249,6 +1351,7 @@
       "path": "/api/v1/ai/config/summary"
     },
     {
+      "common_resource": "tools.connectors",
       "method": "GET",
       "name": "mcp_audit_api_v1_ai_mcp_audit_get",
       "path": "/api/v1/ai/mcp/audit"
@@ -1279,36 +1382,43 @@
       "path": "/api/v1/ai/mcp/servers/{server_id}/tools/{tool_name}"
     },
     {
+      "common_resource": "tools.connectors",
       "method": "PUT",
       "name": "update_mcp_settings_api_v1_ai_mcp_settings_put",
       "path": "/api/v1/ai/mcp/settings"
     },
     {
+      "common_resource": "tools.connectors",
       "method": "GET",
       "name": "mcp_status_api_v1_ai_mcp_status_get",
       "path": "/api/v1/ai/mcp/status"
     },
     {
+      "common_resource": "tools.connectors",
       "method": "GET",
       "name": "list_mcp_tokens_api_v1_ai_mcp_tokens_get",
       "path": "/api/v1/ai/mcp/tokens"
     },
     {
+      "common_resource": "tools.connectors",
       "method": "POST",
       "name": "mint_mcp_token_api_v1_ai_mcp_tokens_post",
       "path": "/api/v1/ai/mcp/tokens"
     },
     {
+      "common_resource": "tools.connectors",
       "method": "DELETE",
       "name": "revoke_mcp_token_api_v1_ai_mcp_tokens__token_id__delete",
       "path": "/api/v1/ai/mcp/tokens/{token_id}"
     },
     {
+      "common_resource": "tools.connectors",
       "method": "POST",
       "name": "rotate_mcp_token_api_v1_ai_mcp_tokens__token_id__rotate_post",
       "path": "/api/v1/ai/mcp/tokens/{token_id}/rotate"
     },
     {
+      "common_resource": "tools.connectors",
       "method": "GET",
       "name": "mcp_tools_api_v1_ai_mcp_tools_get",
       "path": "/api/v1/ai/mcp/tools"
@@ -1502,6 +1612,7 @@
       "path": "/api/v1/ai/providers/{provider_id}/set-default"
     },
     {
+      "common_resource": "tools.skills",
       "method": "GET",
       "name": "list_skill_packs_api_v1_ai_skill_packs_get",
       "path": "/api/v1/ai/skill-packs"
@@ -1517,16 +1628,19 @@
       "path": "/api/v1/ai/test"
     },
     {
+      "common_resource": "tools.catalog",
       "method": "GET",
       "name": "tools_api_v1_ai_tools_get",
       "path": "/api/v1/ai/tools"
     },
     {
+      "common_resource": "tools.catalog",
       "method": "DELETE",
       "name": "revoke_tool_grant_api_v1_ai_tools__key__grant_delete",
       "path": "/api/v1/ai/tools/{key}/grant"
     },
     {
+      "common_resource": "tools.catalog",
       "method": "PUT",
       "name": "grant_tool_api_v1_ai_tools__key__grant_put",
       "path": "/api/v1/ai/tools/{key}/grant"
@@ -1547,46 +1661,55 @@
       "path": "/api/v1/ai/usage/rollups"
     },
     {
+      "common_resource": "tools.web-search",
       "method": "GET",
       "name": "web_settings_api_v1_ai_web_get",
       "path": "/api/v1/ai/web"
     },
     {
+      "common_resource": "tools.web-search",
       "method": "PUT",
       "name": "update_web_settings_api_v1_ai_web_put",
       "path": "/api/v1/ai/web"
     },
     {
+      "common_resource": "tools.web-search",
       "method": "GET",
       "name": "list_search_providers_api_v1_ai_web_search_providers_get",
       "path": "/api/v1/ai/web/search-providers"
     },
     {
+      "common_resource": "tools.web-search",
       "method": "POST",
       "name": "create_search_provider_api_v1_ai_web_search_providers_post",
       "path": "/api/v1/ai/web/search-providers"
     },
     {
+      "common_resource": "tools.web-search",
       "method": "GET",
       "name": "search_provider_catalog_api_v1_ai_web_search_providers_catalog_get",
       "path": "/api/v1/ai/web/search-providers/catalog"
     },
     {
+      "common_resource": "tools.web-search",
       "method": "DELETE",
       "name": "remove_search_provider_api_v1_ai_web_search_providers__provider_id__delete",
       "path": "/api/v1/ai/web/search-providers/{provider_id}"
     },
     {
+      "common_resource": "tools.web-search",
       "method": "PUT",
       "name": "update_search_provider_api_v1_ai_web_search_providers__provider_id__put",
       "path": "/api/v1/ai/web/search-providers/{provider_id}"
     },
     {
+      "common_resource": "tools.web-search",
       "method": "POST",
       "name": "reorder_search_provider_api_v1_ai_web_search_providers__provider_id__move_post",
       "path": "/api/v1/ai/web/search-providers/{provider_id}/move"
     },
     {
+      "common_resource": "tools.web-search",
       "method": "POST",
       "name": "test_search_provider_api_v1_ai_web_search_providers__provider_id__test_post",
       "path": "/api/v1/ai/web/search-providers/{provider_id}/test"
@@ -3693,6 +3816,30 @@
       "method": "PUT",
       "name": "update_skill_api_v1_taxonomy_skills__skill_id__put",
       "path": "/api/v1/taxonomy/skills/{skill_id}"
+    },
+    {
+      "common_resource": "tools.catalog",
+      "method": "GET",
+      "name": "tools_api_v1_tools_catalog_get",
+      "path": "/api/v1/tools/catalog"
+    },
+    {
+      "common_resource": "tools.catalog",
+      "method": "DELETE",
+      "name": "revoke_tool_grant_api_v1_tools_catalog__key__grant_delete",
+      "path": "/api/v1/tools/catalog/{key}/grant"
+    },
+    {
+      "common_resource": "tools.catalog",
+      "method": "PUT",
+      "name": "grant_tool_api_v1_tools_catalog__key__grant_put",
+      "path": "/api/v1/tools/catalog/{key}/grant"
+    },
+    {
+      "common_resource": "tools.skills",
+      "method": "GET",
+      "name": "list_skill_packs_api_v1_tools_skills_get",
+      "path": "/api/v1/tools/skills"
     },
     {
       "method": "GET",

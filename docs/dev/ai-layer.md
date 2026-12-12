@@ -886,8 +886,9 @@ flowchart LR
 
 - **Server:** `app/ai/mcp_server.py` exposes the registry's **read-scope tools
   only** over Streamable HTTP at `/mcp` (FastMCP). The token is persisted in
-  the data dir, with live admin rotation (`POST /ai/mcp/token`) and per-host
-  rate limiting (`CAREER_RATELIMIT_MCP`).
+  the data dir, with live admin rotation (`POST /admin/tools/connectors/tokens`;
+  the old `/ai/mcp/tokens` path stays a deprecated alias) and per-host rate
+  limiting (`CAREER_RATELIMIT_MCP`).
 - **Client bridge:** `app/extensions/mcp_bridge.py` + `ai_mcp_servers`
   handle registration/discovery/allowlist; protocol plumbing stays in
   `app/ai/mcp_client.py`. Bridge invocations are audited and budgeted as

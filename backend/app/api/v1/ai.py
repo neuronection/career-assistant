@@ -15,6 +15,8 @@ from app.models.skill_pack_model import AISkillPack
 from app.schemas.skill_packs import SkillPackOut
 from app.services.deps import get_current_user
 
+from .deprecations import deprecation_headers
+
 router = APIRouter(tags=["ai"])
 
 _LANGUAGE_RE = re.compile(r"^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$")
@@ -26,7 +28,13 @@ class TranscribeOut(BaseModel):
     model: str
 
 
-@router.get("/ai/skill-packs", response_model=list[SkillPackOut])
+@router.get("/tools/skills", response_model=list[SkillPackOut])
+@router.get(
+    "/ai/skill-packs",
+    response_model=list[SkillPackOut],
+    deprecated=True,
+    dependencies=[Depends(deprecation_headers)],
+)
 async def list_skill_packs(
     user=Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ) -> list[SkillPackOut]:

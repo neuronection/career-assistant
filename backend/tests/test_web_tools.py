@@ -441,3 +441,45 @@ async def test_search_keyword_runs_web_search(db, searx_url, monkeypatch):
         message="Search the web for latest news about job platforms",
     )
     assert metadata_tools_has(metadata, "web_search")
+
+
+# ---------------------------------------------------------------- plan 89-3
+# Web-search canonical path and deprecated duplicate-router alias.
+
+
+async def test_web_search_canonical_and_alias_are_identical(client, client_admin_headers):
+    for canonical, alias in (
+        ("/api/v1/admin/tools/web-search", "/api/v1/ai/web"),
+        (
+            "/api/v1/admin/tools/web-search/search-providers",
+            "/api/v1/ai/web/search-providers",
+        ),
+        (
+            "/api/v1/admin/tools/web-search/search-providers/catalog",
+            "/api/v1/ai/web/search-providers/catalog",
+        ),
+    ):
+        canonical_response = await client.get(canonical, headers=client_admin_headers)
+        alias_response = await client.get(alias, headers=client_admin_headers)
+        assert canonical_response.status_code == alias_response.status_code == 200
+        assert canonical_response.json() == alias_response.json()
+        assert "Deprecation" not in canonical_response.headers
+        assert alias_response.headers["Deprecation"] == "@1797033600"
+        assert alias_response.headers["Sunset"] == "Wed, 30 Jun 2027 00:00:00 GMT"
+
+
+async def test_web_search_admin_paths_require_an_admin(client):
+    from tests.conftest import auth_kit, mint_session_headers
+
+    member_headers = mint_session_headers(email="web-search-member@example.com")
+    user = auth_kit().users.get_by_email("web-search-member@example.com")
+    if user is not None and user.is_admin:
+        auth_kit().users.set_admin(user.id, False)
+    for path in (
+        "/api/v1/admin/tools/web-search",
+        "/api/v1/ai/web",
+        "/api/v1/admin/tools/web-search/search-providers",
+        "/api/v1/ai/web/search-providers",
+    ):
+        response = await client.get(path, headers=member_headers)
+        assert response.status_code == 403, (path, response.text)

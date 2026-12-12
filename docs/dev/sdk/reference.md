@@ -107,7 +107,8 @@ the connector catalog under `GET /admin/postings/connectors`, mini-app
 render views under `GET /extensions/surfaces[/{id}[/export]]` (enabled
 installs only — a disabled mini-app's route 404s), and the surface
 catalog also feeds the chat tools dialog
-(`PUT/DELETE /ai/tools/{key}/grant`).
+(`PUT/DELETE /tools/catalog/{key}/grant`; the old `/ai/tools/{key}/grant`
+path stays a deprecated alias).
 
 ## Audit vocabulary
 

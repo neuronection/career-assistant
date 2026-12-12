@@ -2759,6 +2759,255 @@
       "ui_route": "/settings/taxonomy"
     },
     {
+      "common_resource": "tools.connectors",
+      "method": "GET",
+      "name": "mcp_audit_api_v1_admin_tools_connectors_audit_get",
+      "path": "/api/v1/admin/tools/connectors/audit",
+      "resource": "tools.connectors",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
+    },
+    {
+      "common_resource": "tools.connectors",
+      "method": "PUT",
+      "name": "update_mcp_settings_api_v1_admin_tools_connectors_settings_put",
+      "path": "/api/v1/admin/tools/connectors/settings",
+      "resource": "tools.connectors",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
+    },
+    {
+      "common_resource": "tools.connectors",
+      "method": "GET",
+      "name": "mcp_status_api_v1_admin_tools_connectors_status_get",
+      "path": "/api/v1/admin/tools/connectors/status",
+      "resource": "tools.connectors",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
+    },
+    {
+      "common_resource": "tools.connectors",
+      "method": "GET",
+      "name": "list_mcp_tokens_api_v1_admin_tools_connectors_tokens_get",
+      "path": "/api/v1/admin/tools/connectors/tokens",
+      "resource": "tools.connectors",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
+    },
+    {
+      "common_resource": "tools.connectors",
+      "method": "POST",
+      "name": "mint_mcp_token_api_v1_admin_tools_connectors_tokens_post",
+      "path": "/api/v1/admin/tools/connectors/tokens",
+      "resource": "tools.connectors",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
+    },
+    {
+      "common_resource": "tools.connectors",
+      "method": "DELETE",
+      "name": "revoke_mcp_token_api_v1_admin_tools_connectors_tokens__token_id__delete",
+      "path": "/api/v1/admin/tools/connectors/tokens/{token_id}",
+      "resource": "tools.connectors",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
+    },
+    {
+      "common_resource": "tools.connectors",
+      "method": "POST",
+      "name": "rotate_mcp_token_api_v1_admin_tools_connectors_tokens__token_id__rotate_post",
+      "path": "/api/v1/admin/tools/connectors/tokens/{token_id}/rotate",
+      "resource": "tools.connectors",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
+    },
+    {
+      "common_resource": "tools.connectors",
+      "method": "GET",
+      "name": "mcp_tools_api_v1_admin_tools_connectors_tools_get",
+      "path": "/api/v1/admin/tools/connectors/tools",
+      "resource": "tools.connectors",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
+    },
+    {
+      "manual_review": {
+        "baseline_count": 18,
+        "expiry": "2027-06-30",
+        "owner": "career",
+        "reason": "Web-search is an admin-only API surface with no admin-surface resource: tools.web-search is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
+      },
+      "method": "GET",
+      "name": "web_settings_api_v1_admin_tools_web_search_get",
+      "path": "/api/v1/admin/tools/web-search",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
+    },
+    {
+      "manual_review": {
+        "baseline_count": 18,
+        "expiry": "2027-06-30",
+        "owner": "career",
+        "reason": "Web-search is an admin-only API surface with no admin-surface resource: tools.web-search is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
+      },
+      "method": "PUT",
+      "name": "update_web_settings_api_v1_admin_tools_web_search_put",
+      "path": "/api/v1/admin/tools/web-search",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
+    },
+    {
+      "manual_review": {
+        "baseline_count": 18,
+        "expiry": "2027-06-30",
+        "owner": "career",
+        "reason": "Web-search is an admin-only API surface with no admin-surface resource: tools.web-search is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
+      },
+      "method": "GET",
+      "name": "list_search_providers_api_v1_admin_tools_web_search_search_providers_get",
+      "path": "/api/v1/admin/tools/web-search/search-providers",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
+    },
+    {
+      "manual_review": {
+        "baseline_count": 18,
+        "expiry": "2027-06-30",
+        "owner": "career",
+        "reason": "Web-search is an admin-only API surface with no admin-surface resource: tools.web-search is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
+      },
+      "method": "POST",
+      "name": "create_search_provider_api_v1_admin_tools_web_search_search_providers_post",
+      "path": "/api/v1/admin/tools/web-search/search-providers",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
+    },
+    {
+      "manual_review": {
+        "baseline_count": 18,
+        "expiry": "2027-06-30",
+        "owner": "career",
+        "reason": "Web-search is an admin-only API surface with no admin-surface resource: tools.web-search is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
+      },
+      "method": "GET",
+      "name": "search_provider_catalog_api_v1_admin_tools_web_search_search_providers_catalog_get",
+      "path": "/api/v1/admin/tools/web-search/search-providers/catalog",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
+    },
+    {
+      "manual_review": {
+        "baseline_count": 18,
+        "expiry": "2027-06-30",
+        "owner": "career",
+        "reason": "Web-search is an admin-only API surface with no admin-surface resource: tools.web-search is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
+      },
+      "method": "DELETE",
+      "name": "remove_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__delete",
+      "path": "/api/v1/admin/tools/web-search/search-providers/{provider_id}",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
+    },
+    {
+      "manual_review": {
+        "baseline_count": 18,
+        "expiry": "2027-06-30",
+        "owner": "career",
+        "reason": "Web-search is an admin-only API surface with no admin-surface resource: tools.web-search is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
+      },
+      "method": "PUT",
+      "name": "update_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__put",
+      "path": "/api/v1/admin/tools/web-search/search-providers/{provider_id}",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
+    },
+    {
+      "manual_review": {
+        "baseline_count": 18,
+        "expiry": "2027-06-30",
+        "owner": "career",
+        "reason": "Web-search is an admin-only API surface with no admin-surface resource: tools.web-search is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
+      },
+      "method": "POST",
+      "name": "reorder_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__move_post",
+      "path": "/api/v1/admin/tools/web-search/search-providers/{provider_id}/move",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
+    },
+    {
+      "manual_review": {
+        "baseline_count": 18,
+        "expiry": "2027-06-30",
+        "owner": "career",
+        "reason": "Web-search is an admin-only API surface with no admin-surface resource: tools.web-search is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
+      },
+      "method": "POST",
+      "name": "test_search_provider_api_v1_admin_tools_web_search_search_providers__provider_id__test_post",
+      "path": "/api/v1/admin/tools/web-search/search-providers/{provider_id}/test",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
+    },
+    {
       "method": "GET",
       "name": "list_users",
       "path": "/api/v1/admin/users",
@@ -3124,17 +3373,20 @@
       "ui_route": "/settings/ai"
     },
     {
-      "manual_review": {
-        "baseline_count": 13,
-        "expiry": "2027-02-01",
-        "owner": "career",
-        "reason": "MCP bridge admin surface not yet declared as a contract resource",
-        "target_phase": "4"
-      },
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/admin/tools/connectors",
+      "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-career-mcp",
       "method": "GET",
-      "name": "mcp_audit",
+      "name": "mcp_audit_api_v1_ai_mcp_audit_get",
       "path": "/api/v1/ai/mcp/audit",
-      "source": "app.main:app route table"
+      "resource": "tools.connectors",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
     },
     {
       "manual_review": {
@@ -3202,95 +3454,116 @@
       "source": "app.main:app route table"
     },
     {
-      "manual_review": {
-        "baseline_count": 13,
-        "expiry": "2027-02-01",
-        "owner": "career",
-        "reason": "MCP bridge admin surface not yet declared as a contract resource",
-        "target_phase": "4"
-      },
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/admin/tools/connectors",
+      "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-career-mcp",
       "method": "PUT",
-      "name": "update_mcp_settings",
+      "name": "update_mcp_settings_api_v1_ai_mcp_settings_put",
       "path": "/api/v1/ai/mcp/settings",
-      "source": "app.main:app route table"
+      "resource": "tools.connectors",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
     },
     {
-      "manual_review": {
-        "baseline_count": 13,
-        "expiry": "2027-02-01",
-        "owner": "career",
-        "reason": "MCP bridge admin surface not yet declared as a contract resource",
-        "target_phase": "4"
-      },
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/admin/tools/connectors",
+      "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-career-mcp",
       "method": "GET",
-      "name": "mcp_status",
+      "name": "mcp_status_api_v1_ai_mcp_status_get",
       "path": "/api/v1/ai/mcp/status",
-      "source": "app.main:app route table"
+      "resource": "tools.connectors",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
     },
     {
-      "manual_review": {
-        "baseline_count": 13,
-        "expiry": "2027-02-01",
-        "owner": "career",
-        "reason": "MCP bridge admin surface not yet declared as a contract resource",
-        "target_phase": "4"
-      },
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/admin/tools/connectors",
+      "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-career-mcp",
       "method": "GET",
-      "name": "list_mcp_tokens",
+      "name": "list_mcp_tokens_api_v1_ai_mcp_tokens_get",
       "path": "/api/v1/ai/mcp/tokens",
-      "source": "app.main:app route table"
+      "resource": "tools.connectors",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
     },
     {
-      "manual_review": {
-        "baseline_count": 13,
-        "expiry": "2027-02-01",
-        "owner": "career",
-        "reason": "MCP bridge admin surface not yet declared as a contract resource",
-        "target_phase": "4"
-      },
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/admin/tools/connectors",
+      "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-career-mcp",
       "method": "POST",
-      "name": "mint_mcp_token",
+      "name": "mint_mcp_token_api_v1_ai_mcp_tokens_post",
       "path": "/api/v1/ai/mcp/tokens",
-      "source": "app.main:app route table"
+      "resource": "tools.connectors",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
     },
     {
-      "manual_review": {
-        "baseline_count": 13,
-        "expiry": "2027-02-01",
-        "owner": "career",
-        "reason": "MCP bridge admin surface not yet declared as a contract resource",
-        "target_phase": "4"
-      },
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/admin/tools/connectors",
+      "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-career-mcp",
       "method": "DELETE",
-      "name": "revoke_mcp_token",
+      "name": "revoke_mcp_token_api_v1_ai_mcp_tokens__token_id__delete",
       "path": "/api/v1/ai/mcp/tokens/{token_id}",
-      "source": "app.main:app route table"
+      "resource": "tools.connectors",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
     },
     {
-      "manual_review": {
-        "baseline_count": 13,
-        "expiry": "2027-02-01",
-        "owner": "career",
-        "reason": "MCP bridge admin surface not yet declared as a contract resource",
-        "target_phase": "4"
-      },
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/admin/tools/connectors",
+      "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-career-mcp",
       "method": "POST",
-      "name": "rotate_mcp_token",
+      "name": "rotate_mcp_token_api_v1_ai_mcp_tokens__token_id__rotate_post",
       "path": "/api/v1/ai/mcp/tokens/{token_id}/rotate",
-      "source": "app.main:app route table"
+      "resource": "tools.connectors",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
     },
     {
-      "manual_review": {
-        "baseline_count": 13,
-        "expiry": "2027-02-01",
-        "owner": "career",
-        "reason": "MCP bridge admin surface not yet declared as a contract resource",
-        "target_phase": "4"
-      },
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/admin/tools/connectors",
+      "common_resource": "tools.connectors",
+      "deprecated": true,
+      "deprecation_id": "route-career-mcp",
       "method": "GET",
-      "name": "mcp_tools",
+      "name": "mcp_tools_api_v1_ai_mcp_tools_get",
       "path": "/api/v1/ai/mcp/tools",
-      "source": "app.main:app route table"
+      "resource": "tools.connectors",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
     },
     {
       "method": "GET",
@@ -3640,6 +3913,25 @@
       "ui_route": "/settings/ai-admin"
     },
     {
+      "alias_kind": "route",
+      "alias_of": "/api/v1/tools/skills",
+      "deprecated": true,
+      "deprecation_id": "route-career-skill-packs",
+      "manual_review": {
+        "baseline_count": 2,
+        "expiry": "2027-06-30",
+        "owner": "career",
+        "reason": "Skill packs are a user surface with no admin-surface resource: tools.skills is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
+      },
+      "method": "GET",
+      "name": "list_skill_packs_api_v1_ai_skill_packs_get",
+      "path": "/api/v1/ai/skill-packs",
+      "scope": "user",
+      "source": "app.main:app route table",
+      "variant": "user"
+    },
+    {
       "method": "GET",
       "name": "tasks",
       "path": "/api/v1/ai/tasks",
@@ -3648,6 +3940,63 @@
       "scope": "user",
       "source": "app.main:app route table",
       "ui_route": "/settings/ai"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/catalog",
+      "deprecated": true,
+      "deprecation_id": "route-career-ai-tools",
+      "manual_review": {
+        "baseline_count": 6,
+        "expiry": "2027-06-30",
+        "owner": "career",
+        "reason": "Tools catalog is a user surface with no admin-surface resource: tools.catalog is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
+      },
+      "method": "GET",
+      "name": "tools_api_v1_ai_tools_get",
+      "path": "/api/v1/ai/tools",
+      "scope": "user",
+      "source": "app.main:app route table",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/catalog",
+      "deprecated": true,
+      "deprecation_id": "route-career-ai-tools",
+      "manual_review": {
+        "baseline_count": 6,
+        "expiry": "2027-06-30",
+        "owner": "career",
+        "reason": "Tools catalog is a user surface with no admin-surface resource: tools.catalog is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
+      },
+      "method": "DELETE",
+      "name": "revoke_tool_grant_api_v1_ai_tools__key__grant_delete",
+      "path": "/api/v1/ai/tools/{key}/grant",
+      "scope": "user",
+      "source": "app.main:app route table",
+      "variant": "user"
+    },
+    {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/tools/catalog",
+      "deprecated": true,
+      "deprecation_id": "route-career-ai-tools",
+      "manual_review": {
+        "baseline_count": 6,
+        "expiry": "2027-06-30",
+        "owner": "career",
+        "reason": "Tools catalog is a user surface with no admin-surface resource: tools.catalog is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
+      },
+      "method": "PUT",
+      "name": "grant_tool_api_v1_ai_tools__key__grant_put",
+      "path": "/api/v1/ai/tools/{key}/grant",
+      "scope": "user",
+      "source": "app.main:app route table",
+      "variant": "user"
     },
     {
       "manual_review": {
@@ -3676,121 +4025,193 @@
       "source": "app.main:app route table"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/admin/tools/web-search",
+      "deprecated": true,
+      "deprecation_id": "route-career-web",
       "manual_review": {
-        "baseline_count": 9,
-        "expiry": "2027-02-01",
+        "baseline_count": 18,
+        "expiry": "2027-06-30",
         "owner": "career",
-        "reason": "Web-search provider admin surface not yet declared as a contract resource",
-        "target_phase": "4"
+        "reason": "Web-search is an admin-only API surface with no admin-surface resource: tools.web-search is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
       },
       "method": "GET",
-      "name": "web_settings",
+      "name": "web_settings_api_v1_ai_web_get",
       "path": "/api/v1/ai/web",
-      "source": "app.main:app route table"
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/admin/tools/web-search",
+      "deprecated": true,
+      "deprecation_id": "route-career-web",
       "manual_review": {
-        "baseline_count": 9,
-        "expiry": "2027-02-01",
+        "baseline_count": 18,
+        "expiry": "2027-06-30",
         "owner": "career",
-        "reason": "Web-search provider admin surface not yet declared as a contract resource",
-        "target_phase": "4"
+        "reason": "Web-search is an admin-only API surface with no admin-surface resource: tools.web-search is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
       },
       "method": "PUT",
-      "name": "update_web_settings",
+      "name": "update_web_settings_api_v1_ai_web_put",
       "path": "/api/v1/ai/web",
-      "source": "app.main:app route table"
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/admin/tools/web-search",
+      "deprecated": true,
+      "deprecation_id": "route-career-web",
       "manual_review": {
-        "baseline_count": 9,
-        "expiry": "2027-02-01",
+        "baseline_count": 18,
+        "expiry": "2027-06-30",
         "owner": "career",
-        "reason": "Web-search provider admin surface not yet declared as a contract resource",
-        "target_phase": "4"
+        "reason": "Web-search is an admin-only API surface with no admin-surface resource: tools.web-search is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
       },
       "method": "GET",
-      "name": "list_search_providers",
+      "name": "list_search_providers_api_v1_ai_web_search_providers_get",
       "path": "/api/v1/ai/web/search-providers",
-      "source": "app.main:app route table"
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/admin/tools/web-search",
+      "deprecated": true,
+      "deprecation_id": "route-career-web",
       "manual_review": {
-        "baseline_count": 9,
-        "expiry": "2027-02-01",
+        "baseline_count": 18,
+        "expiry": "2027-06-30",
         "owner": "career",
-        "reason": "Web-search provider admin surface not yet declared as a contract resource",
-        "target_phase": "4"
+        "reason": "Web-search is an admin-only API surface with no admin-surface resource: tools.web-search is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
       },
       "method": "POST",
-      "name": "create_search_provider",
+      "name": "create_search_provider_api_v1_ai_web_search_providers_post",
       "path": "/api/v1/ai/web/search-providers",
-      "source": "app.main:app route table"
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/admin/tools/web-search",
+      "deprecated": true,
+      "deprecation_id": "route-career-web",
       "manual_review": {
-        "baseline_count": 9,
-        "expiry": "2027-02-01",
+        "baseline_count": 18,
+        "expiry": "2027-06-30",
         "owner": "career",
-        "reason": "Web-search provider admin surface not yet declared as a contract resource",
-        "target_phase": "4"
+        "reason": "Web-search is an admin-only API surface with no admin-surface resource: tools.web-search is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
       },
       "method": "GET",
-      "name": "search_provider_catalog",
+      "name": "search_provider_catalog_api_v1_ai_web_search_providers_catalog_get",
       "path": "/api/v1/ai/web/search-providers/catalog",
-      "source": "app.main:app route table"
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/admin/tools/web-search",
+      "deprecated": true,
+      "deprecation_id": "route-career-web",
       "manual_review": {
-        "baseline_count": 9,
-        "expiry": "2027-02-01",
+        "baseline_count": 18,
+        "expiry": "2027-06-30",
         "owner": "career",
-        "reason": "Web-search provider admin surface not yet declared as a contract resource",
-        "target_phase": "4"
+        "reason": "Web-search is an admin-only API surface with no admin-surface resource: tools.web-search is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
       },
       "method": "DELETE",
-      "name": "remove_search_provider",
+      "name": "remove_search_provider_api_v1_ai_web_search_providers__provider_id__delete",
       "path": "/api/v1/ai/web/search-providers/{provider_id}",
-      "source": "app.main:app route table"
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/admin/tools/web-search",
+      "deprecated": true,
+      "deprecation_id": "route-career-web",
       "manual_review": {
-        "baseline_count": 9,
-        "expiry": "2027-02-01",
+        "baseline_count": 18,
+        "expiry": "2027-06-30",
         "owner": "career",
-        "reason": "Web-search provider admin surface not yet declared as a contract resource",
-        "target_phase": "4"
+        "reason": "Web-search is an admin-only API surface with no admin-surface resource: tools.web-search is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
       },
       "method": "PUT",
-      "name": "update_search_provider",
+      "name": "update_search_provider_api_v1_ai_web_search_providers__provider_id__put",
       "path": "/api/v1/ai/web/search-providers/{provider_id}",
-      "source": "app.main:app route table"
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/admin/tools/web-search",
+      "deprecated": true,
+      "deprecation_id": "route-career-web",
       "manual_review": {
-        "baseline_count": 9,
-        "expiry": "2027-02-01",
+        "baseline_count": 18,
+        "expiry": "2027-06-30",
         "owner": "career",
-        "reason": "Web-search provider admin surface not yet declared as a contract resource",
-        "target_phase": "4"
+        "reason": "Web-search is an admin-only API surface with no admin-surface resource: tools.web-search is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
       },
       "method": "POST",
-      "name": "reorder_search_provider",
+      "name": "reorder_search_provider_api_v1_ai_web_search_providers__provider_id__move_post",
       "path": "/api/v1/ai/web/search-providers/{provider_id}/move",
-      "source": "app.main:app route table"
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
     },
     {
+      "alias_kind": "prefix",
+      "alias_of": "/api/v1/admin/tools/web-search",
+      "deprecated": true,
+      "deprecation_id": "route-career-web",
       "manual_review": {
-        "baseline_count": 9,
-        "expiry": "2027-02-01",
+        "baseline_count": 18,
+        "expiry": "2027-06-30",
         "owner": "career",
-        "reason": "Web-search provider admin surface not yet declared as a contract resource",
-        "target_phase": "4"
+        "reason": "Web-search is an admin-only API surface with no admin-surface resource: tools.web-search is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
       },
       "method": "POST",
-      "name": "test_search_provider",
+      "name": "test_search_provider_api_v1_ai_web_search_providers__provider_id__test_post",
       "path": "/api/v1/ai/web/search-providers/{provider_id}/test",
-      "source": "app.main:app route table"
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/tools",
+      "variant": "admin"
     },
     {
       "manual_review": {
@@ -4106,6 +4527,66 @@
       "name": "update_skill",
       "path": "/api/v1/taxonomy/skills/{skill_id}",
       "source": "app.main:app route table"
+    },
+    {
+      "manual_review": {
+        "baseline_count": 6,
+        "expiry": "2027-06-30",
+        "owner": "career",
+        "reason": "Tools catalog is a user surface with no admin-surface resource: tools.catalog is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
+      },
+      "method": "GET",
+      "name": "tools_api_v1_tools_catalog_get",
+      "path": "/api/v1/tools/catalog",
+      "scope": "user",
+      "source": "app.main:app route table",
+      "variant": "user"
+    },
+    {
+      "manual_review": {
+        "baseline_count": 6,
+        "expiry": "2027-06-30",
+        "owner": "career",
+        "reason": "Tools catalog is a user surface with no admin-surface resource: tools.catalog is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
+      },
+      "method": "DELETE",
+      "name": "revoke_tool_grant_api_v1_tools_catalog__key__grant_delete",
+      "path": "/api/v1/tools/catalog/{key}/grant",
+      "scope": "user",
+      "source": "app.main:app route table",
+      "variant": "user"
+    },
+    {
+      "manual_review": {
+        "baseline_count": 6,
+        "expiry": "2027-06-30",
+        "owner": "career",
+        "reason": "Tools catalog is a user surface with no admin-surface resource: tools.catalog is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
+      },
+      "method": "PUT",
+      "name": "grant_tool_api_v1_tools_catalog__key__grant_put",
+      "path": "/api/v1/tools/catalog/{key}/grant",
+      "scope": "user",
+      "source": "app.main:app route table",
+      "variant": "user"
+    },
+    {
+      "manual_review": {
+        "baseline_count": 2,
+        "expiry": "2027-06-30",
+        "owner": "career",
+        "reason": "Skill packs are a user surface with no admin-surface resource: tools.skills is a settings-map domain only (plan 89-3, ADR-0084).",
+        "target_phase": "89-3"
+      },
+      "method": "GET",
+      "name": "list_skill_packs_api_v1_tools_skills_get",
+      "path": "/api/v1/tools/skills",
+      "scope": "user",
+      "source": "app.main:app route table",
+      "variant": "user"
     }
   ],
   "schema": 1

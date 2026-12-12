@@ -44,6 +44,13 @@ from app.services.deps import get_current_user, require_admin
 
 router = APIRouter(prefix="/ai", tags=["ai-settings"])
 
+# Plan 89-3 common-resource router (ADR-0084). Prefix-less so the same object
+# is included at the canonical and deprecated alias paths. These are user
+# routes (the tools catalog) or admin routes (web search) with their own
+# per-route dependencies; do not include the whole `/ai` router at either.
+catalog_router = APIRouter(tags=["tools-catalog"])
+web_router = APIRouter(tags=["web-search"])
+
 
 def _provider_out(provider, user: User) -> dict:
     """Serialise a provider with a masked key."""
@@ -468,7 +475,7 @@ async def set_assignment(
     return AssignmentOut.model_validate(assignment)
 
 
-@router.get("/tools")
+@catalog_router.get("")
 async def tools(
     include_capabilities: bool = False,
     bindable_only: bool = False,
@@ -506,7 +513,7 @@ async def tools(
     ]
 
 
-@router.put("/tools/{key}/grant")
+@catalog_router.put("/{key}/grant")
 async def grant_tool(
     key: str,
     user: User = Depends(get_current_user),
@@ -522,7 +529,7 @@ async def grant_tool(
     return {"key": key, "granted": True}
 
 
-@router.delete("/tools/{key}/grant")
+@catalog_router.delete("/{key}/grant")
 async def revoke_tool_grant(
     key: str,
     user: User = Depends(get_current_user),
@@ -556,7 +563,7 @@ async def _put_web_setting(db: AsyncSession, key: str, value: dict) -> None:
     await db.flush()
 
 
-@router.get("/web", response_model=WebSettingsOut)
+@web_router.get("", response_model=WebSettingsOut)
 async def web_settings(
     user: User = Depends(require_admin), db: AsyncSession = Depends(get_db)
 ) -> WebSettingsOut:
@@ -569,7 +576,7 @@ async def web_settings(
     )
 
 
-@router.put("/web", response_model=WebSettingsOut)
+@web_router.put("", response_model=WebSettingsOut)
 async def update_web_settings(
     data: WebSettingsUpdate,
     user: User = Depends(require_admin),
@@ -646,7 +653,7 @@ def _provider_view(view: dict) -> SearchProviderOut:
 _CATALOG_PATH = Path(__file__).resolve().parents[4] / "contracts" / "search-providers.json"
 
 
-@router.get("/web/search-providers/catalog")
+@web_router.get("/search-providers/catalog")
 async def search_provider_catalog(
     user: User = Depends(require_admin),
 ) -> dict:
@@ -654,7 +661,7 @@ async def search_provider_catalog(
     return json.loads(_CATALOG_PATH.read_text(encoding="utf-8"))
 
 
-@router.get("/web/search-providers", response_model=SearchProvidersOut)
+@web_router.get("/search-providers", response_model=SearchProvidersOut)
 async def list_search_providers(
     user: User = Depends(require_admin), db: AsyncSession = Depends(get_db)
 ) -> SearchProvidersOut:
@@ -664,7 +671,7 @@ async def list_search_providers(
     return SearchProvidersOut(providers=[_provider_view(view) for view in await list_providers(db)])
 
 
-@router.post("/web/search-providers", response_model=SearchProviderOut, status_code=201)
+@web_router.post("/search-providers", response_model=SearchProviderOut, status_code=201)
 async def create_search_provider(
     data: SearchProviderIn,
     user: User = Depends(require_admin),
@@ -679,7 +686,7 @@ async def create_search_provider(
     return _provider_view(view)
 
 
-@router.put("/web/search-providers/{provider_id}", response_model=SearchProviderOut)
+@web_router.put("/search-providers/{provider_id}", response_model=SearchProviderOut)
 async def update_search_provider(
     provider_id: str,
     data: SearchProviderIn,
@@ -696,7 +703,7 @@ async def update_search_provider(
     return _provider_view(view)
 
 
-@router.post("/web/search-providers/{provider_id}/move", response_model=SearchProvidersOut)
+@web_router.post("/search-providers/{provider_id}/move", response_model=SearchProvidersOut)
 async def reorder_search_provider(
     provider_id: str,
     data: SearchProviderMoveIn,
@@ -714,7 +721,7 @@ async def reorder_search_provider(
     return SearchProvidersOut(providers=[_provider_view(view) for view in views])
 
 
-@router.delete("/web/search-providers/{provider_id}", status_code=204)
+@web_router.delete("/search-providers/{provider_id}", status_code=204)
 async def remove_search_provider(
     provider_id: str,
     user: User = Depends(require_admin),
@@ -726,7 +733,7 @@ async def remove_search_provider(
         raise HTTPException(status_code=404, detail="provider not found")
 
 
-@router.post("/web/search-providers/{provider_id}/test", response_model=SearchProviderProbeOut)
+@web_router.post("/search-providers/{provider_id}/test", response_model=SearchProviderProbeOut)
 async def test_search_provider(
     provider_id: str,
     user: User = Depends(require_admin),
