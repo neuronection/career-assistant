@@ -97,7 +97,7 @@ async def update_mcp_settings(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Flip the write-scope switch; write tools appear only while it is on."""
-    enabled = await mcp_tokens.set_write_enabled(db, data.write_enabled)
+    enabled = await mcp_tokens.set_write_enabled(db, data.write_enabled, actor=user.id)
     tools = _projected_tools(enabled)
     return {
         "write_enabled": enabled,
@@ -126,7 +126,9 @@ async def mint_mcp_token(
     scopes = mcp_tokens.normalize_scopes(data.scopes)
     if McpTokenScope.WRITE.value in scopes and not await mcp_tokens.write_enabled(db):
         raise ValidationError("Enable MCP write access before minting a write token")
-    row, plaintext = await mcp_tokens.mint(db, user.id, label=data.label, scopes=scopes)
+    row, plaintext = await mcp_tokens.mint(
+        db, user.id, label=data.label, scopes=scopes, actor=user.id
+    )
     return await _mint_payload(db, row, plaintext)
 
 
@@ -137,7 +139,7 @@ async def rotate_mcp_token(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Revoke the token and return its successor's one-time plaintext."""
-    row, plaintext = await mcp_tokens.rotate(db, token_id)
+    row, plaintext = await mcp_tokens.rotate(db, token_id, actor=user.id)
     return await _mint_payload(db, row, plaintext)
 
 
@@ -148,7 +150,7 @@ async def revoke_mcp_token(
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """Revoke a token (its next request answers 401)."""
-    await mcp_tokens.revoke(db, token_id)
+    await mcp_tokens.revoke(db, token_id, actor=user.id)
     await db.commit()
 
 

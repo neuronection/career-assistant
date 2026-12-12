@@ -9,9 +9,13 @@ dev = [
 [tool.uv.sources]
 # Family auth kit — git-SHA pin (bridge while the PyPI org is pending):
 # github, not PyPI (the bare name is squat-able there and the package
-# does not exist yet). The `rev` is the v0.7.0 merge commit (session
-# device facts: `ip`, `user_agent`, `last_seen_at`, `SessionStore.touch`,
-# `POST /api/v1/me/sessions/revoke-others`, last-admin delete guard).
+# does not exist yet). The `rev` is the local plan-88b admin-trust merge of
+# bfd51f4 (transactional user-admin audit, active-admin guard, step-up
+# seam, SQLite write lock) with origin/main 2e78eb5 (session device facts
+# and revoke-others) — bfd51f4 alone regresses those surfaces. The
+# auth-kit branch must carry/push this merge before CI can fetch it.
 # Dev loop for kit work: `uv pip install -e ../auth-kit` after `uv sync`
 # (a sync reverts to the pinned copy). Phase 0.8 (PyPI): drop this entry.
-neuronection-auth-kit = { git = "https://github.com/neuronection/auth-kit", rev = "2e78eb56f8291c9205f875e8b27fd4d48d850a84" }
+# Plan 88b: the auth-kit admin seam is local-only until it is reviewed and
+# pushed. Switch back to `git = ..., rev = "<sha>"` before release.
+neuronection-auth-kit = { git = "https://github.com/neuronection/auth-kit", rev = "fe1c704d1d308e690a457eb827729da4665400ed" }

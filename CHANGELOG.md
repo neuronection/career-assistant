@@ -4,6 +4,12 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Admin user mutations are transactional and audited.** The auth kit is pinned to the plan-88b admin-trust merge (transactional user-admin audit, active-admin guard, step-up seam, SQLite write lock) with career's session-device-facts main line. Role/activation changes, admin password resets and force-logout now write the user-store change, `token_version` bump and the required audit row in one transaction; an audit failure rolls the mutation back, and concurrent mutual demotions leave at least one active admin. Career installs `step_up_mode="delta"` (dated ADR-0082 delta; no verifier yet).
+- **Admin AI and tool changes now write an audit row.** Provider/model/task configuration, the tools catalog grants, web-search providers, MCP server/token changes, the GitHub web-tool token and AI budgets land in the append-only audit trail in the same transaction as the mutation; if the audit write fails the change is rolled back. Bulk job requeue writes a durable pre-write row plus a success row for reconciliation. Every audit read surface writes one debounced `audit.read` row, exports carry `X-Audit-Total`, CSV formulas are neutralized after leading whitespace/control characters, and exported error text is credential-redacted.
+- **The admin surface is declared and route-checked against the family contract.** `contracts/admin-surface.json` vendors the ADR-0082/plan-88 canonical byte-identically, `contracts/admin-routes.source.json` is the product-owned extraction from the real FastAPI route table, and `contracts/admin-routes.json` is generated from it (deterministic, `--check`-guarded). The new `frontend/src/tests/adminSurface.test.ts` proves every declared route maps to a resource or an owned `manual_review`, every career admin UI route is covered, and no undeclared `/admin` route ships. Routes not yet expressible under a declared resource (MCP, web-search, budgets, pricing, retrieval, extensions, mappings, i18n and the wider taxonomy/company surfaces) are recorded as owned `manual_review` debt for phase 4, not omitted.
+
 ## [v0.22.0-rc.6] - 2026-12-09
 
 ### Fixed

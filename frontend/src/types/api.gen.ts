@@ -860,6 +860,12 @@ export interface paths {
          *     in the body (the §4.5 "explicit confirmation"), is refused while
          *     other user rows exist, and revokes every session. Server entrypoints
          *     never run `open` (§4.4).
+         *
+         *     Step-up for this sensitive action **is the password re-verification
+         *     above** (`_verify_password`, sharing login's lockout and rate
+         *     guard); the `open → authenticated` owner-credential exception is the
+         *     documented §4.5 case where the password is being set. No separate
+         *     `StepUpAction` is required for the instance transition.
          */
         patch: operations["update_instance_api_v1_admin_instance_patch"];
         trace?: never;
@@ -12375,8 +12381,9 @@ export interface components {
             /**
              * Scope
              * @default user
+             * @enum {string}
              */
-            scope: string;
+            scope: "user" | "system";
             /** Tier */
             tier?: string | null;
         };
@@ -21068,8 +21075,9 @@ export interface components {
             /**
              * Scope
              * @default user
+             * @enum {string}
              */
-            scope: string;
+            scope: "user" | "system";
         };
         /** ProviderCreateIn */
         ProviderCreateIn: {
@@ -21162,8 +21170,9 @@ export interface components {
             /**
              * Scope
              * @default user
+             * @enum {string}
              */
-            scope: string;
+            scope: "user" | "system";
         };
         /** ProviderSubscriptionIn */
         ProviderSubscriptionIn: {
@@ -22572,8 +22581,9 @@ export interface components {
             /**
              * Scope
              * @default user
+             * @enum {string}
              */
-            scope: string;
+            scope: "user" | "system";
             /**
              * Task
              * @default chat

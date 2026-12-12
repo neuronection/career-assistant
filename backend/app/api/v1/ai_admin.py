@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,6 +39,7 @@ from app.schemas.ai_admin import (
     WebSettingsOut,
     WebSettingsUpdate,
 )
+from app.services.audit import admin as admin_audit
 from app.services.deps import get_current_user, require_admin
 
 router = APIRouter(prefix="/ai", tags=["ai-settings"])
@@ -323,6 +324,14 @@ async def setup_preset_provider(
     except DomainError as exc:
         await db.rollback()
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
+    await admin_audit.emit(
+        db,
+        actor=user.id,
+        action="admin.ai.provider.setup",
+        resource_ref=admin_audit.resource(
+            f"provider:{outcome.provider_id}", scope=data.scope, preset=preset_key
+        ),
+    )
     await db.commit()
     rows = await db.execute(select(AIProvider).where(AIProvider.id == outcome.provider_id))
     provider = rows.scalars().first()
@@ -377,6 +386,13 @@ async def set_provider_default(
             else status.HTTP_422_UNPROCESSABLE_ENTITY
         )
         raise HTTPException(status_code, str(exc)) from exc
+    await admin_audit.emit(
+        db,
+        actor=user.id,
+        action="admin.ai.default.set",
+        resource_ref=admin_audit.resource(task=data.task, scope=data.scope, model=data.model_name),
+    )
+    await db.commit()
     user_id = user.id if data.scope == "user" else None
     rows = await db.execute(
         select(AITaskAssignment).where(
@@ -418,7 +434,7 @@ async def list_all_models(
 
 @router.get("/assignments", response_model=list[AssignmentOut])
 async def list_assignments(
-    scope: str = "user",
+    scope: str = Query(default="user", pattern="^(user|system)$"),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> list[AssignmentOut]:
@@ -502,7 +518,7 @@ async def grant_tool(
     never grant-bypassable; read-only tools need no grant."""
     from app.ai.tools.grants import grant
 
-    await grant(db, user.id, key)
+    await grant(db, user.id, key, actor=user.id)
     return {"key": key, "granted": True}
 
 
@@ -515,7 +531,7 @@ async def revoke_tool_grant(
     """The tools-catalog toggle OFF."""
     from app.ai.tools.grants import revoke
 
-    removed = await revoke(db, user.id, key)
+    removed = await revoke(db, user.id, key, actor=user.id)
     return {"key": key, "granted": False, "removed": removed}
 
 
@@ -537,7 +553,7 @@ async def _put_web_setting(db: AsyncSession, key: str, value: dict) -> None:
         db.add(AppSetting(key=key, value=value))
     else:
         row.value = value
-    await db.commit()
+    await db.flush()
 
 
 @router.get("/web", response_model=WebSettingsOut)
@@ -569,6 +585,13 @@ async def update_web_settings(
             "web.github_token",
             {"token": encrypt_secret(data.github_token) or ""},
         )
+        await admin_audit.emit(
+            db,
+            actor=user.id,
+            action="admin.ai.web.update",
+            resource_ref=admin_audit.resource("setting:web.github_token"),
+        )
+        await db.commit()
     return WebSettingsOut(
         github_token_set=bool((await _web_setting(db, "web.github_token")).get("token")),
     )
@@ -650,7 +673,7 @@ async def create_search_provider(
     from app.extensions.search_providers import SearchProviderError, upsert_provider
 
     try:
-        view = await upsert_provider(db, data.model_dump())
+        view = await upsert_provider(db, data.model_dump(), actor=user.id)
     except SearchProviderError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     return _provider_view(view)
@@ -666,7 +689,7 @@ async def update_search_provider(
     from app.extensions.search_providers import SearchProviderError, upsert_provider
 
     try:
-        view = await upsert_provider(db, data.model_dump(), provider_id=provider_id)
+        view = await upsert_provider(db, data.model_dump(), provider_id=provider_id, actor=user.id)
     except SearchProviderError as error:
         status = 404 if "not found" in str(error) else 422
         raise HTTPException(status_code=status, detail=str(error)) from error
@@ -683,7 +706,7 @@ async def reorder_search_provider(
     from app.extensions.search_providers import SearchProviderError, move_provider
 
     try:
-        views = await move_provider(db, provider_id, data.direction)
+        views = await move_provider(db, provider_id, data.direction, actor=user.id)
     except SearchProviderError as error:
         raise HTTPException(
             status_code=404 if "not found" in str(error) else 422, detail=str(error)
@@ -699,7 +722,7 @@ async def remove_search_provider(
 ) -> None:
     from app.extensions.search_providers import delete_provider
 
-    if not await delete_provider(db, provider_id):
+    if not await delete_provider(db, provider_id, actor=user.id):
         raise HTTPException(status_code=404, detail="provider not found")
 
 
@@ -783,6 +806,7 @@ async def register_mcp_server(
         command=str(payload.get("command") or ""),
         token=str(payload.get("token") or ""),
         created_by=user.id,
+        actor=user.id,
     )
     return {"id": str(row.id), "name": row.name, "enabled": row.enabled}
 
@@ -796,7 +820,7 @@ async def refresh_mcp_server(
     """Re-discover the server's tools (new tools start disabled)."""
     from app.extensions.mcp_bridge import MCPBridgeService
 
-    row = await MCPBridgeService(db).refresh(server_id)
+    row = await MCPBridgeService(db).refresh(server_id, actor=user.id)
     return {
         "id": str(row.id),
         "discovered_tools": row.discovered_tools or [],
@@ -817,7 +841,7 @@ async def set_mcp_tool_enabled(
     from app.extensions.mcp_bridge import MCPBridgeService
 
     row = await MCPBridgeService(db).set_tool_enabled(
-        server_id, tool_name, bool(payload.get("enabled"))
+        server_id, tool_name, bool(payload.get("enabled")), actor=user.id
     )
     return {"id": str(row.id), "enabled_tools": row.enabled_tools or []}
 
@@ -895,6 +919,15 @@ async def create_budget(
         max_tokens=data.max_tokens,
     )
     db.add(budget)
+    await db.flush()
+    await admin_audit.emit(
+        db,
+        actor=user.id,
+        action="admin.ai.budget.create",
+        resource_ref=admin_audit.resource(
+            f"budget:{budget.id}", window=data.window, task=data.task_type
+        ),
+    )
     await db.commit()
     await db.refresh(budget)
     return BudgetOut.model_validate(budget)
@@ -913,6 +946,12 @@ async def delete_budget(
     budget = rows.scalars().first()
     if budget is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Budget not found")
+    await admin_audit.emit(
+        db,
+        actor=user.id,
+        action="admin.ai.budget.delete",
+        resource_ref=admin_audit.resource(f"budget:{budget.id}"),
+    )
     await db.delete(budget)
     await db.commit()
 

@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from sqlalchemy import ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base, TZDateTime, UUIDPrimaryKeyMixin
+from app.models.base import Base, StructuredJSON, TZDateTime, UUIDPrimaryKeyMixin
 
 
 def _utcnow() -> datetime:
@@ -75,6 +75,8 @@ class AuditEvent(UUIDPrimaryKeyMixin, Base):
     )
     tenant_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
     outcome: Mapped[str] = mapped_column(String(50), nullable=False)
+    # Additive, nullable display metadata (role/is_active); never secrets.
+    details: Mapped[dict | None] = mapped_column(StructuredJSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         TZDateTime(), nullable=False, default=_utcnow, index=True
     )

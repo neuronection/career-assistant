@@ -1,6 +1,6 @@
 """Cross-stream audit & monitoring reads (plans 151-152)."""
 
-from app.services.audit import emitter
+from app.services.audit import admin, emitter
 from app.services.audit.queries import (
     breakdown,
     changes,
@@ -16,6 +16,7 @@ from app.services.audit.queries import (
 )
 
 __all__ = [
+    "admin",
     "breakdown",
     "changes",
     "emitter",

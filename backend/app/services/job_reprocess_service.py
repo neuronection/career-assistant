@@ -24,6 +24,8 @@ release cannot commit) never blocks a later requeue forever.
 
 from __future__ import annotations
 
+import contextlib
+import logging
 import uuid
 from collections import Counter
 from collections.abc import Sequence
@@ -38,6 +40,9 @@ from app.core.errors import DomainError
 from app.models.background_job_model import BackgroundJob
 from app.models.settings_model import AppSetting
 from app.services.analytics.time_buckets import range_bounds
+from app.services.audit import admin as admin_audit
+
+logger = logging.getLogger(__name__)
 
 CAP = 200
 SCAN_LIMIT = 1000
@@ -140,11 +145,33 @@ class JobReprocessService:
         date_from: datetime | None = None,
         date_to: datetime | None = None,
         job_ids: Sequence[uuid.UUID] | None = None,
+        actor: uuid.UUID | None = None,
     ) -> dict[str, Any]:
         """Requeue failed jobs as fresh rows; per-job outcomes with the
         dedupe/cap/sweep verdicts. Stamp-old + insert-new share ONE
-        transaction; the singleton guard is released in ``finally``."""
+        transaction; the singleton guard is released in ``finally``.
+
+        The bulk action commits in several steps (lock, requeue, release),
+        so the audit trail uses a required durable ``pending`` row before
+        the mutation and a success row after it. A crash or post-write
+        failure leaves the pending row for reconciliation.
+        """
         await self._acquire_lock()
+        audit_ref = admin_audit.resource(
+            job_type=job_type,
+            user=user_id,
+            window=window,
+            ids=len(job_ids) if job_ids else None,
+        )
+        if actor is not None:
+            await admin_audit.emit(
+                self.db,
+                actor=actor,
+                action="admin.job.requeue",
+                resource_ref=audit_ref,
+                outcome="pending",
+            )
+            await self.db.commit()
         try:
             rows = await self._scan(job_type, user_id, window, date_from, date_to, job_ids)
             twins = await self._active_payload_twins({row.job_type for row in rows})
@@ -182,6 +209,23 @@ class JobReprocessService:
                 requeued += 1
                 items.append({"job_id": row.id, "outcome": "requeued", "new_job_id": clone.id})
             await self.db.commit()
+            if actor is not None:
+                try:
+                    await admin_audit.emit(
+                        self.db,
+                        actor=actor,
+                        action="admin.job.requeue",
+                        resource_ref=audit_ref,
+                        outcome="ok",
+                    )
+                    await self.db.commit()
+                except Exception:
+                    logger.exception(
+                        "requeue success audit failed; the pending row remains for reconciliation",
+                        extra={"metric": "admin_mutation_audit_failures_total"},
+                    )
+                    with contextlib.suppress(Exception):
+                        await self.db.rollback()
             return {
                 "requeued": requeued,
                 "skipped_dup": skipped_dup,

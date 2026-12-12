@@ -128,6 +128,52 @@ shared `neuronection-auth-kit` package is the implementation:
   on: users register (while enabled) or are created through the admin
   surface, and every user gets an auto-provisioned Default profile (§6).
 
+## Admin trust and audit
+
+- **Authorization is still `is_admin`.** There is no second role model and no
+  shared super-admin token; admin routes use `require_admin`
+  (`app/services/deps.py`) and the auth-kit's `require_admin` for the mounted
+  `/api/v1/admin/users` surface.
+- **Step-up is a recorded delta, not a mechanism.** The auth-kit now
+  exposes a step-up seam (`install(step_up_mode=…)`, `StepUpAction`,
+  `StepUpVerifier`), but career declares `step_up_mode="delta"`: no
+  re-auth or TOTP verifier is installed, and the sensitive actions
+  (role/admin change, credential reset, force logout, bulk mutation and
+  audit export) rely on the authenticated session plus the product's
+  confirmation flows. Do not describe a UI confirmation as step-up; this
+  remains the dated family admin-surface delta until a real verifier is adopted.
+  - **Admin-surface delta — career:** `safety.step_up: {mode: "delta",
+    owner: "career", expiry: "2027-02-01"}`. The family decision record owns the
+    canonical wording; this is the product-side dated record required by the
+    family admin trust foundation.
+- **Admin mutations write a required audit row in the same transaction.**
+  AI provider/model/task config, tool grants, web-search providers, MCP
+  server/token config, the GitHub web-tool token and AI budgets use
+  `app/services/audit/admin.py`; an audit insert failure aborts the mutation
+  (see `backend/tests/test_admin_audit.py`). Bulk job requeue commits in
+  several steps, so it writes a durable `pending` row before the mutation and
+  an `ok` row after it — a crash leaves the pending row for reconciliation.
+  User role/activation, admin password reset and force-logout use the
+  auth-kit's transactional seam: `CareerUserStore.apply_user_mutation`
+  writes the store change, any `token_version` bump and the
+  `CareerAuditSink.record_in_session` row in one transaction, with an
+  in-transaction active-admin guard (`SELECT … FOR UPDATE` on PostgreSQL;
+  `BEGIN IMMEDIATE` plus the in-process admin lock on SQLite). An audit
+  failure rolls the user mutation back.
+- **Audit reads are best-effort and alarmed.** Every audit GET surface
+  (`overview`, `timeseries`, `breakdown`, `events`, `ai/generations`,
+  `production`, `jobs`, `jobs/facets`, `jobs/failures`, `source-runs`,
+  `changes`) writes one debounced `audit.read` row per actor + surface +
+  window; exporting writes one debounced `audit.export` row. The write uses
+  a short-lived session (never committing or rolling back the caller's
+  mutation transaction) and serializes concurrent callers with a Postgres
+  advisory lock / SQLite in-process lock. An audit-lane failure increments
+  the `audit_read_failures_total` in-process metric and calls the registered
+  alert hook; it never blocks the read surface. Exports are capped at 10 000
+  rows, error text is credential-redacted, CSV formulas are neutralized
+  after leading whitespace/control characters, and the response carries
+  `X-Audit-Total` plus `X-Audit-Truncated` when the cap applies.
+
 ## Rate limiting
 
 The kit's family limiter (`nx_auth.ratelimit`) with career's

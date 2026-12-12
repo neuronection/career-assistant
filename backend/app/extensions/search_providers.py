@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.encryption import decrypt_secret, encrypt_secret
 from app.models.settings_model import AppSetting
+from app.services.audit import admin as admin_audit
 
 SETTING_KEY = "web.search_providers"
 LEGACY_SETTING_KEY = "web.searxng_url"
@@ -87,7 +88,7 @@ async def _put_setting(db: AsyncSession, key: str, value: dict) -> None:
         db.add(AppSetting(key=key, value=value))
     else:
         row.value = value
-    await db.commit()
+    await db.flush()
 
 
 def _normalize(raw: dict) -> dict:
@@ -159,6 +160,7 @@ async def list_providers(db: AsyncSession) -> list[dict]:
         ]
         await _put_setting(db, SETTING_KEY, {"providers": providers})
         await _put_setting(db, LEGACY_SETTING_KEY, {})
+        await db.commit()
 
     views = []
     for entry in providers:
@@ -175,10 +177,17 @@ async def _write_providers(db: AsyncSession, providers: list[dict]) -> None:
     await _put_setting(db, SETTING_KEY, {"providers": providers})
 
 
-async def upsert_provider(db: AsyncSession, body: dict, *, provider_id: str | None = None) -> dict:
+async def upsert_provider(
+    db: AsyncSession,
+    body: dict,
+    *,
+    provider_id: str | None = None,
+    actor: uuid.UUID | None = None,
+) -> dict:
     raw_list = (await _setting(db, SETTING_KEY)).get("providers")
     providers = _provider_rows(raw_list)
 
+    created = provider_id is None
     api_key = body.get("api_key")
     if provider_id is None:
         provider_id = uuid.uuid4().hex[:8]
@@ -209,22 +218,48 @@ async def upsert_provider(db: AsyncSession, body: dict, *, provider_id: str | No
     normalized = _normalize(merged)
     providers[providers.index(target)] = normalized
     await _write_providers(db, providers)
+    if actor is not None:
+        await admin_audit.emit(
+            db,
+            actor=actor,
+            action=(
+                "admin.ai.search_provider.create" if created else "admin.ai.search_provider.update"
+            ),
+            resource_ref=admin_audit.resource(f"provider:{provider_id}", type=normalized["type"]),
+        )
+    await db.commit()
     view = {**normalized, "key_set": bool(normalized.get("api_key_enc"))}
     view.pop("api_key_enc")
     return view
 
 
-async def delete_provider(db: AsyncSession, provider_id: str) -> bool:
+async def delete_provider(
+    db: AsyncSession, provider_id: str, *, actor: uuid.UUID | None = None
+) -> bool:
     raw_list = (await _setting(db, SETTING_KEY)).get("providers")
     providers = _provider_rows(raw_list)
     remaining = [entry for entry in providers if entry.get("id") != provider_id]
     if len(remaining) == len(providers):
         return False
     await _write_providers(db, remaining)
+    if actor is not None:
+        await admin_audit.emit(
+            db,
+            actor=actor,
+            action="admin.ai.search_provider.delete",
+            resource_ref=admin_audit.resource(f"provider:{provider_id}"),
+        )
+    await db.commit()
     return True
 
 
-async def move_provider(db: AsyncSession, provider_id: str, direction: str) -> list[dict]:
+async def move_provider(
+    db: AsyncSession,
+    provider_id: str,
+    direction: str,
+    *,
+    actor: uuid.UUID | None = None,
+) -> list[dict]:
     if direction not in ("up", "down"):
         raise SearchProviderError("bad_request", "direction must be 'up' or 'down'")
     providers = await list_providers(db)
@@ -235,6 +270,14 @@ async def move_provider(db: AsyncSession, provider_id: str, direction: str) -> l
     if 0 <= swap < len(providers):
         providers[index], providers[swap] = providers[swap], providers[index]
         await _write_providers(db, providers)
+        if actor is not None:
+            await admin_audit.emit(
+                db,
+                actor=actor,
+                action="admin.ai.search_provider.move",
+                resource_ref=admin_audit.resource(f"provider:{provider_id}", direction=direction),
+            )
+        await db.commit()
     return await list_providers(db)
 
 

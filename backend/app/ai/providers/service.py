@@ -19,6 +19,7 @@ from app.core.errors import (
 from app.models.ai_provider_model import AIModel, AIProvider, AITaskAssignment
 from app.models.enums import AIProviderType, AITaskTier
 from app.models.user_model import User
+from app.services.audit import admin as admin_audit
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +36,11 @@ def _test_failure(error: Exception, provider: AIProvider, detail: str) -> dict:
         attempted_preset=provider.preset_key,
     )
     return {"ok": False, "error": detail, "code": classified.code.value}
+
+
+def normalize_scope(scope: str | None) -> str:
+    """Closed admin scope: only ``system`` is global; everything else is owner."""
+    return "system" if scope == "system" else "user"
 
 
 def _validate_provider_type(provider_type: str) -> str:
@@ -217,7 +223,7 @@ class AIProviderService:
         provider = rows.scalars().first()
         if provider is None:
             raise ValidationError("Provider not found")
-        if provider.scope == "user" and provider.user_id != user.id:
+        if provider.scope != "system" and provider.user_id != user.id:
             raise PermissionDeniedError("Not your provider")
         return provider
 
@@ -234,6 +240,7 @@ class AIProviderService:
         country: str | None = None,
     ) -> AIProvider:
         """Create a provider; system scope requires admin."""
+        scope = normalize_scope(scope)
         if scope == "system" and not user.is_admin:
             raise PermissionDeniedError("Only admins can add global providers")
         provider = AIProvider(
@@ -247,6 +254,13 @@ class AIProviderService:
             country=country,
         )
         self.db.add(provider)
+        await self.db.flush()
+        await admin_audit.emit(
+            self.db,
+            actor=user.id,
+            action="admin.ai.provider.create",
+            resource_ref=admin_audit.resource(f"provider:{provider.id}", scope=scope),
+        )
         await self.db.commit()
         await self.db.refresh(provider)
         return provider
@@ -283,6 +297,12 @@ class AIProviderService:
         if api_key is not None and api_key != MASK_MARKER:
             provider.api_key_encrypted = encrypt_secret(api_key)
         self.db.add(provider)
+        await admin_audit.emit(
+            self.db,
+            actor=user.id,
+            action="admin.ai.provider.update",
+            resource_ref=admin_audit.resource(f"provider:{provider.id}", scope=provider.scope),
+        )
         await self.db.commit()
         await self.db.refresh(provider)
         return provider
@@ -292,6 +312,12 @@ class AIProviderService:
         provider = await self.get_provider(provider_id, user)
         if provider.scope == "system" and not user.is_admin:
             raise PermissionDeniedError("Only admins can delete global providers")
+        await admin_audit.emit(
+            self.db,
+            actor=user.id,
+            action="admin.ai.provider.delete",
+            resource_ref=admin_audit.resource(f"provider:{provider.id}", scope=provider.scope),
+        )
         await self.db.delete(provider)
         await self.db.commit()
 
@@ -338,6 +364,15 @@ class AIProviderService:
             else None,
         )
         self.db.add(model)
+        await self.db.flush()
+        await admin_audit.emit(
+            self.db,
+            actor=user.id,
+            action="admin.ai.model.create",
+            resource_ref=admin_audit.resource(
+                f"model:{model.id}", provider=provider.id, scope=provider.scope
+            ),
+        )
         await self.db.commit()
         await self.db.refresh(model)
         return model
@@ -391,6 +426,14 @@ class AIProviderService:
             # explicitly) — nothing to carry without the capability.
             model.decision_transport = decision_transport
         self.db.add(model)
+        await admin_audit.emit(
+            self.db,
+            actor=user.id,
+            action="admin.ai.model.update",
+            resource_ref=admin_audit.resource(
+                f"model:{model.id}", provider=provider.id, scope=provider.scope
+            ),
+        )
         await self.db.commit()
         await self.db.refresh(model)
         return model
@@ -404,6 +447,14 @@ class AIProviderService:
         provider = await self.get_provider(model.provider_id, user)
         if provider.scope == "system" and not user.is_admin:
             raise PermissionDeniedError("Only admins can delete global models")
+        await admin_audit.emit(
+            self.db,
+            actor=user.id,
+            action="admin.ai.model.delete",
+            resource_ref=admin_audit.resource(
+                f"model:{model.id}", provider=provider.id, scope=provider.scope
+            ),
+        )
         await self.db.delete(model)
         await self.db.commit()
 
@@ -424,6 +475,7 @@ class AIProviderService:
         (``text``/``vision``/``stt``/``tts``) and decision slots are
         assignable like any task type, under D4 slot-separation guards.
         """
+        scope = normalize_scope(scope)
         if scope == "system" and not user.is_admin:
             raise PermissionDeniedError("Only admins can change global task assignments")
         from app.ai.tasks import TASKS_BY_NAME
@@ -465,6 +517,17 @@ class AIProviderService:
         assignment.model_id = model_id
         assignment.tier = tier
         assignment.is_active = model_id is not None or tier is not None
+        await admin_audit.emit(
+            self.db,
+            actor=user.id,
+            action="admin.ai.task.update",
+            resource_ref=admin_audit.resource(
+                task=task_type,
+                scope=scope,
+                model=model_id,
+                tier=tier,
+            ),
+        )
         await self.db.commit()
         await self.db.refresh(assignment)
         return assignment

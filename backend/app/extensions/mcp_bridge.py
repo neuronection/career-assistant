@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import DomainError, NotFoundError
 from app.models.enums import AITaskType
 from app.models.mcp_bridge_model import AIMCPServer
+from app.services.audit import admin as admin_audit
 
 
 def namespaced_key(server_name: str, tool_name: str) -> str:
@@ -47,6 +48,7 @@ class MCPBridgeService:
         command: str = "",
         token: str = "",
         created_by: uuid.UUID | None = None,
+        actor: uuid.UUID | None = None,
     ) -> AIMCPServer:
         if transport not in ("http", "stdio"):
             raise DomainError("transport must be http or stdio")
@@ -66,24 +68,53 @@ class MCPBridgeService:
         )
         row.token = token
         self.db.add(row)
+        await self.db.flush()
+        if actor is not None:
+            await admin_audit.emit(
+                self.db,
+                actor=actor,
+                action="admin.mcp.server.register",
+                resource_ref=admin_audit.resource(f"server:{row.id}", transport=transport),
+            )
         await self.db.commit()
         await self.db.refresh(row)
         return row
 
-    async def remove(self, server_id: uuid.UUID) -> None:
+    async def remove(self, server_id: uuid.UUID, *, actor: uuid.UUID | None = None) -> None:
         row = await self.get_server(server_id)
+        if actor is not None:
+            await admin_audit.emit(
+                self.db,
+                actor=actor,
+                action="admin.mcp.server.remove",
+                resource_ref=admin_audit.resource(f"server:{row.id}"),
+            )
         await self.db.delete(row)
         await self.db.commit()
 
-    async def set_enabled(self, server_id: uuid.UUID, enabled: bool) -> AIMCPServer:
+    async def set_enabled(
+        self, server_id: uuid.UUID, enabled: bool, *, actor: uuid.UUID | None = None
+    ) -> AIMCPServer:
         row = await self.get_server(server_id)
         row.enabled = enabled
+        if actor is not None:
+            await admin_audit.emit(
+                self.db,
+                actor=actor,
+                action="admin.mcp.server.enable",
+                resource_ref=admin_audit.resource(f"server:{row.id}", enabled=enabled),
+            )
         await self.db.commit()
         await self.db.refresh(row)
         return row
 
     async def set_tool_enabled(
-        self, server_id: uuid.UUID, tool_name: str, enabled: bool
+        self,
+        server_id: uuid.UUID,
+        tool_name: str,
+        enabled: bool,
+        *,
+        actor: uuid.UUID | None = None,
     ) -> AIMCPServer:
         row = await self.get_server(server_id)
         discovered = {t.get("name") for t in row.discovered_tools or []}
@@ -95,13 +126,22 @@ class MCPBridgeService:
         else:
             allow.discard(tool_name)
         row.enabled_tools = sorted(allow)
+        if actor is not None:
+            await admin_audit.emit(
+                self.db,
+                actor=actor,
+                action="admin.mcp.tool.enable",
+                resource_ref=admin_audit.resource(
+                    f"server:{row.id}", tool=tool_name, enabled=enabled
+                ),
+            )
         await self.db.commit()
         await self.db.refresh(row)
         return row
 
     # ------------------------------------------------------------ discovery
 
-    async def refresh(self, server_id: uuid.UUID) -> AIMCPServer:
+    async def refresh(self, server_id: uuid.UUID, *, actor: uuid.UUID | None = None) -> AIMCPServer:
         """Re-discover the server's tools (explicit; never auto-widens)."""
         row = await self.get_server(server_id)
         client, transport = self._client_for(row)
@@ -120,6 +160,13 @@ class MCPBridgeService:
         row.discovered_tools = tools
         row.enabled_tools = [name for name in (row.enabled_tools or []) if name in discovered_names]
         row.last_synced_at = datetime.now(UTC)
+        if actor is not None:
+            await admin_audit.emit(
+                self.db,
+                actor=actor,
+                action="admin.mcp.server.refresh",
+                resource_ref=admin_audit.resource(f"server:{row.id}", discovered=len(tools)),
+            )
         await self.db.commit()
         await self.db.refresh(row)
         return row
