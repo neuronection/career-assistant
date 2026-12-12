@@ -46,6 +46,20 @@ const aiApi = vi.hoisted(() => ({
   classifyDictationError: vi.fn(),
 }));
 
+const personaApi = vi.hoisted(() => ({
+  fetchPersonaBootstrap: vi.fn(),
+  switchSessionPersona: vi.fn(),
+  setPersonaDefault: vi.fn(),
+  personaErrorCode: vi.fn(),
+}));
+
+vi.mock("@/api/personas", () => ({
+  fetchPersonaBootstrap: personaApi.fetchPersonaBootstrap,
+  switchSessionPersona: personaApi.switchSessionPersona,
+  setPersonaDefault: personaApi.setPersonaDefault,
+  personaErrorCode: personaApi.personaErrorCode,
+}));
+
 vi.mock("@/api/ai", () => ({
   fetchAiTools: aiApi.fetchAiTools,
   fetchConfigSummary: aiApi.fetchConfigSummary,
@@ -123,6 +137,36 @@ describe("ChatWidget (library surface)", () => {
     });
     aiApi.transcribeAudio.mockReset();
     aiApi.classifyDictationError.mockReset();
+    personaApi.fetchPersonaBootstrap.mockReset().mockResolvedValue({
+      enabled: true,
+      personas: [
+        {
+          id: "p-general",
+          key: "career-general",
+          scope: "system",
+          name: "General guide",
+          description: "A balanced guide for everyday career questions.",
+          icon: "sparkles",
+          accent: "neutral",
+          status: "published",
+          copyable: true,
+          is_default: true,
+          is_mine: false,
+          forked_from_id: null,
+          current_version_id: null,
+          dropped_tool_keys: [],
+          created_at: "2026-09-01T10:00:00Z",
+          updated_at: "2026-09-01T10:00:00Z",
+        },
+      ],
+      default: { persona_id: "p-general", scope: "builtin", locked: false },
+      pinned: null,
+      tool_catalog: [],
+      unavailable_tools: [],
+    });
+    personaApi.switchSessionPersona.mockReset();
+    personaApi.setPersonaDefault.mockReset();
+    personaApi.personaErrorCode.mockReset().mockReturnValue(null);
     api.fetchChatSessions.mockReset().mockResolvedValue([
       { id: "s1", title: "Nursing roles", context: null, created_at: "2026-09-01T10:00:00Z" },
     ]);
@@ -147,6 +191,21 @@ describe("ChatWidget (library surface)", () => {
     await user.click(screen.getByRole("button", { name: "New chat" }));
     expect(useChatStore.getState().activeSessionId).toBeNull();
     expect(api.createChatSession).not.toHaveBeenCalled();
+  });
+
+  it("keeps the product name as the title and adds the persona trigger", async () => {
+    const user = userEvent.setup();
+    renderWidget();
+    await user.click(screen.getByRole("button", { name: "Open chat assistant" }));
+    const panel = await screen.findByRole("complementary", {
+      name: "Open chat assistant",
+    });
+    expect(within(panel).getByText("Career Assistant")).toBeInTheDocument();
+    expect(
+      await within(panel).findByRole("button", {
+        name: "Persona: General guide. Change persona",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("closes the bubble from the header close (no overlaid launcher close)", async () => {

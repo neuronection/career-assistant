@@ -80,6 +80,11 @@
         "height": 480,
         "deviceScaleFactor": 1
       },
+      "rail": {
+        "width": 320,
+        "height": 720,
+        "deviceScaleFactor": 1
+      },
       "desktop2x": {
         "width": 1280,
         "height": 960,
