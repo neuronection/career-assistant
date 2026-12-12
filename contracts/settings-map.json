@@ -256,8 +256,8 @@
       "title": "Personas",
       "definition": "Chat behavior presets: scoped persona rows/versions, the restricted prompt overlay, response-language default, generation bounds, tool rules and default skills. A persona can only narrow tools the caller already has; it never grants access. Provider/model setup stays ai.*, generated-content language policy stays tools.language, and there is no per-user admin assignment in v1.",
       "home": {
-        "tab": "personas",
-        "section": null
+        "tab": "tools",
+        "section": "personas"
       },
       "secrets": "none",
       "scope": "user + tenant + system (per product); profile-local desktop",
@@ -874,10 +874,15 @@
           "id": "personas-admin",
           "group": "tools",
           "admin": true,
-          "domains": [
-            "tools.personas"
-          ],
-          "note": "instance personas (plan 87b)"
+          "note": "instance personas (plan 87b)",
+          "sections": [
+            {
+              "id": "personas",
+              "domains": [
+                "tools.personas"
+              ]
+            }
+          ]
         },
         {
           "id": "data",
@@ -1041,8 +1046,13 @@
           "id": "personas",
           "group": "tools",
           "scope": "user",
-          "domains": [
-            "tools.personas"
+          "sections": [
+            {
+              "id": "personas",
+              "domains": [
+                "tools.personas"
+              ]
+            }
           ],
           "note": "personal personas (plan 87a); the admin instance surface is personas-admin"
         },
@@ -1051,8 +1061,13 @@
           "group": "tools",
           "admin": true,
           "scope": "system",
-          "domains": [
-            "tools.personas"
+          "sections": [
+            {
+              "id": "personas",
+              "domains": [
+                "tools.personas"
+              ]
+            }
           ],
           "note": "instance personas (plan 87a); declared as tools.personas"
         },
@@ -1102,8 +1117,8 @@
         "ai",
         "ai-admin",
         "tools",
-        "personas",
         "personas-admin",
+        "personas",
         "automations",
         "taxonomy",
         "companies",
