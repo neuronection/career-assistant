@@ -33,6 +33,8 @@ def test_builtin_registry_declarations():
     assert set(listed) == {
         "search_jobs",
         "search_postings",
+        # — persona skill reader (plan 87a T2)
+        "load_skill",
         # — career-path explorer family (plan 125)
         "create_career_path",
         "my_paths",

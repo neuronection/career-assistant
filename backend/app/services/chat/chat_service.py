@@ -406,8 +406,14 @@ class ChatService:
 
     async def regenerate_message(
         self, user_id: uuid.UUID, message_id: uuid.UUID
-    ) -> tuple[ChatSession, list[dict], uuid.UUID, str]:
-        """Prepare a fresh assistant sibling under this user message."""
+    ) -> tuple[ChatSession, list[dict], uuid.UUID, str, dict | None]:
+        """Prepare a fresh assistant sibling under this user message.
+
+        Returns the turn attribution of the assistant child being replaced
+        (plan 87a §6.3) so regenerate keeps the turn's persona version,
+        locale and frozen variable snapshot instead of the session's current
+        persona.
+        """
         session, message = await self._get_message(user_id, message_id)
         if message.role != "user":
             raise DomainError("Regenerate targets a user message")
@@ -423,7 +429,168 @@ class ChatService:
             for m in path
             if m.id != message.id and m.role in ("user", "assistant")
         ]
-        return session, history, message.id, message.content
+        persona_override = self._regenerate_persona_override(all_messages, message)
+        if persona_override is not None and persona_override.get("persona_id"):
+            from app.models.persona_model import AIPersona
+            from app.services.personas import PersonaApiError
+
+            try:
+                persona_id = uuid.UUID(str(persona_override["persona_id"]))
+            except (TypeError, ValueError) as exc:
+                raise PersonaApiError(
+                    409, "persona_unavailable", "The turn's persona is no longer available"
+                ) from exc
+            row = (
+                (
+                    await self.db.execute(
+                        select(AIPersona).where(
+                            AIPersona.id == persona_id,
+                            AIPersona.deleted_at.is_(None),
+                            (AIPersona.scope == "system") | (AIPersona.user_id == user_id),
+                        )
+                    )
+                )
+                .scalars()
+                .first()
+            )
+            if row is None:
+                raise PersonaApiError(
+                    409,
+                    "persona_unavailable",
+                    "The turn's persona is no longer available; choose another",
+                )
+        return session, history, message.id, message.content, persona_override
+
+    @staticmethod
+    def _regenerate_persona_override(
+        all_messages: list[ChatMessage], message: ChatMessage
+    ) -> dict | None:
+        """Read the persona attribution frozen on the turn being regenerated."""
+        children = [
+            row
+            for row in all_messages
+            if row.parent_id == message.id
+            and row.role == "assistant"
+            and not (row.metadata_json or {}).get("turn_failed")
+        ]
+        if not children:
+            return None
+        active = next((row for row in children if row.id == message.active_child_id), None)
+        target = active or max(children, key=_sort_key)
+        attribution = (target.metadata_json or {}).get("persona")
+        if not isinstance(attribution, dict):
+            return None
+        return {
+            "persona_id": attribution.get("id"),
+            "version_id": attribution.get("version_id"),
+            "locale": attribution.get("locale"),
+            "variable_snapshot": attribution.get("variable_snapshot"),
+        }
+
+    async def assert_persona_available(self, user_id: uuid.UUID, session_id: uuid.UUID) -> None:
+        """Block a send when the pinned persona is tombstoned (409)."""
+        from app.ai.personas.flags import personas_enabled
+        from app.models.persona_model import AIPersona
+        from app.services.personas import PersonaApiError
+
+        session = await self._owned_session(user_id, session_id)
+        if not await personas_enabled(self.db) or session.persona_id is None:
+            return
+        persona = (
+            (
+                await self.db.execute(
+                    select(AIPersona).where(
+                        AIPersona.id == session.persona_id,
+                        AIPersona.deleted_at.is_(None),
+                    )
+                )
+            )
+            .scalars()
+            .first()
+        )
+        if persona is None:
+            raise PersonaApiError(
+                409,
+                "persona_unavailable",
+                "The selected persona is no longer available; choose another",
+            )
+
+    async def set_session_persona(
+        self,
+        user_id: uuid.UUID,
+        session_id: uuid.UUID,
+        persona_id: uuid.UUID,
+        *,
+        locale: str | None = None,
+    ) -> ChatSession:
+        """Pin a visible persona onto an owned session (plan 87a §9.1).
+
+        Foreign/missing sessions are hidden-404 (the switch surface never
+        discloses another user's session). A pending HITL card blocks the
+        switch (409 ``pending_hitl``); a tombstoned persona blocks it with
+        409 ``persona_unavailable``. The flag-off path is a no-op returning
+        the unchanged session.
+        """
+        from sqlalchemy import func
+
+        from app.ai.personas.flags import personas_enabled
+        from app.models.persona_model import AIPersona
+        from app.models.profile_proposal_model import ProfileProposal
+        from app.services.personas import PersonaApiError
+
+        session = await self._load_session(session_id)
+        if session.user_id != user_id:
+            # Hidden-404: no existence disclosure for another user's session.
+            raise NotFoundError("Session not found")
+        if not await personas_enabled(self.db):
+            return session
+
+        pending = (
+            await self.db.execute(
+                select(func.count(ProfileProposal.id)).where(
+                    ProfileProposal.chat_session_id == session.id,
+                    ProfileProposal.status == "pending",
+                )
+            )
+        ).scalar_one()
+        if pending:
+            raise PersonaApiError(
+                409,
+                "pending_hitl",
+                "Resolve or dismiss the pending card before switching persona",
+            )
+
+        persona = (
+            (
+                await self.db.execute(
+                    select(AIPersona).where(
+                        AIPersona.id == persona_id,
+                        AIPersona.deleted_at.is_(None),
+                        AIPersona.status == "published",
+                        (AIPersona.scope == "system") | (AIPersona.user_id == user_id),
+                    )
+                )
+            )
+            .scalars()
+            .first()
+        )
+        if persona is None:
+            raise PersonaApiError(
+                409,
+                "persona_unavailable",
+                "That persona is no longer available; choose another",
+            )
+        if locale is not None:
+            import re
+
+            if not re.fullmatch(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*", locale):
+                raise PersonaApiError(422, "invalid_locale", "Unsupported locale tag")
+        session.persona_id = persona.id
+        if locale is not None:
+            session.persona_locale = locale
+        await self.db.commit()
+        await self.db.refresh(session)
+        return session
 
     def _activate_path_to(
         self,

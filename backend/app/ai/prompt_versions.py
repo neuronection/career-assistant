@@ -6,6 +6,13 @@ bump a task's version in the SAME commit that changes its prompt text, and
 re-bless the golden eval fixtures (``app/ai/evals``) — the eval suite fails
 on a version bump it hasn't been re-blessed for, the same way ruff/pytest
 block commits.
+
+Persona exception (plan 87 §4.2 rule 2 / §4.13): the default and full-set
+chat composition are byte-identical to the pre-persona prompt, so
+``PROMPT_VERSIONS[CHAT]`` stays put. Only the proper-subset capability
+generator is a prompt-composition change; it records its own version through
+:func:`persona_prompt_version` so a subset turn is attributable without
+signalling a base-prompt change on every other turn.
 """
 
 from app.models.enums import AITaskType
@@ -66,7 +73,28 @@ PROMPT_VERSIONS: dict[str, int] = {
     AITaskType.DECISION_SCORE.value: 1,
 }
 
+#: The only persona path that re-blesses a task prompt: a proper subset
+#: capability section is generated instead of the hand-written full-set
+#: prose. Everything else (flag off, no persona, full bound) keeps
+#: ``PROMPT_VERSIONS`` exactly as it was.
+PERSONA_SUBSET_PROMPT_VERSIONS: dict[str, int] = {
+    AITaskType.CHAT.value: 15,
+}
+
 
 def prompt_version(task_value: str) -> str:
     """Version label (``v1``, ``v2``…) of the prompt in effect for a task."""
     return f"v{PROMPT_VERSIONS[task_value]}"
+
+
+def persona_prompt_version(task_value: str, *, subset: bool) -> str:
+    """The version a persona turn records.
+
+    ``subset=False`` is the default/full-set path and returns the unchanged
+    task version. ``subset=True`` returns the subset re-bless version, so a
+    subset turn is attributable while the base prompt version stays stable.
+    """
+    version = PERSONA_SUBSET_PROMPT_VERSIONS.get(task_value) if subset else None
+    if version is None:
+        return prompt_version(task_value)
+    return f"v{version}"

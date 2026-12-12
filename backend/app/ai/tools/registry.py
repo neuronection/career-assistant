@@ -46,6 +46,7 @@ def _builtins() -> list[AITool]:
     from app.ai.tools.capabilities import BUILTIN_CAPABILITIES
     from app.ai.tools.cv_builder import CV_BUILDER_TOOLS
     from app.ai.tools.cv_synth import CV_SYNTH_TOOLS
+    from app.ai.tools.load_skill import LOAD_SKILL_TOOL
     from app.ai.tools.web import WEB_TOOLS
     from app.ai.tools.writes import WRITE_TOOLS
 
@@ -56,7 +57,23 @@ def _builtins() -> list[AITool]:
         *WEB_TOOLS,
         *WRITE_TOOLS,
         *BUILTIN_CAPABILITIES,
+        LOAD_SKILL_TOOL,
     ]
+
+
+def _category_for(key: str) -> str:
+    """Deterministic persona-capability grouping for legacy registrations."""
+    if key == "load_skill":
+        return "system"
+    if key.startswith(("my_", "read_", "search_", "get_", "compare_", "market_")):
+        return "retrieval"
+    if key.startswith("cv_"):
+        return "cv"
+    if key.startswith(("fetch_", "github_", "web_")):
+        return "external"
+    if key.startswith(("set_", "add_", "application_", "profile_")):
+        return "action"
+    return "action"
 
 
 _registry: dict[str, AITool] = {}
@@ -258,6 +275,13 @@ def list_tools() -> list[dict]:
             "builtin": t.key in builtins,
             "kind": t.kind,
             "hitl": t.hitl,
+            "category": t.category or _category_for(t.key),
+            "internal": t.internal,
+            "persona_selectable": t.persona_selectable,
+            "always_on": t.always_on,
+            "default_enabled": t.default_enabled,
+            "requires_deferred": t.requires_deferred,
+            "available": True,
         }
         for t in _registry.values()
     ]
@@ -272,6 +296,10 @@ async def run_tool(
     chat_session_id=None,
     source: str = "chat",
     origin: dict | None = None,
+    bound_tool_keys: set[str] | None = None,
+    skill_keys: frozenset[str] | None = None,
+    skill_instructions: dict[str, str] | None = None,
+    persona_snapshot: dict | None = None,
 ) -> Any:
     """Validate args and execute a registry tool (the one executor).
 
@@ -285,10 +313,18 @@ async def run_tool(
     ``hitl=True`` marks a tool whose handler only *emits* a Class-B card
     (a real proposal, e.g. an MCP ``profile_update``) and never mutates
     user data itself: it runs without a catalog grant because nothing
-    happens until the user approves the card."""
+    happens until the user approves the card.
+
+    ``bound_tool_keys`` is the per-turn persona intersection (plan 87a
+    §7.2). When not ``None`` a key outside it is a typed denial BEFORE
+    argument validation or any handler/card side effect — the executor
+    re-check that mirrors the model-facing bind set.
+    """
     tool = get_tool(key)
     if tool.kind != "tool":
         raise DomainError(f"Not a callable tool: {key}")
+    if bound_tool_keys is not None and tool.key not in bound_tool_keys:
+        raise PermissionDeniedError("tool not bound for this turn/persona")
     parsed = _coerce_tool_args(tool.input_model, args or {}, key)
     if tool.requires_user and user_id is None:
         raise PermissionDeniedError(f"Tool {key} requires a signed-in user")
@@ -316,11 +352,18 @@ async def run_tool(
             chat_session_id=chat_session_id,
             source=source,
             origin=origin,
+            persona_snapshot=persona_snapshot,
         )
     handler = tool.handler
     assert handler is not None, "callable tools always carry a handler"
     return await handler(
         db,
-        ToolContext(user_id=user_id, source=source, origin=dict(origin or {})),
+        ToolContext(
+            user_id=user_id,
+            source=source,
+            origin=dict(origin or {}),
+            skill_keys=frozenset(skill_keys or ()),
+            skill_instructions=dict(skill_instructions or {}),
+        ),
         parsed,
     )

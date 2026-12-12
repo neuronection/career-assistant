@@ -76,3 +76,12 @@ source_prefs :: record
 migration_archive :: record
 # plan 225: RIASEC anchors are curated reference data (the category→letter map becomes a record).
 metric_category_anchors :: record
+# plan 87a: personas, their immutable versions/locales/tool intent/skill defaults, the
+# per-scope default rows and the skill-pack locale variants are retained records.
+ai_personas :: record
+ai_persona_versions :: record
+ai_persona_locales :: record
+ai_persona_tool_rules :: record
+ai_persona_skill_defaults :: record
+ai_persona_defaults :: record
+ai_skill_pack_locales :: record

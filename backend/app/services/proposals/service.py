@@ -82,6 +82,11 @@ class ProfileProposalService(PreviewMixin):
         chat_session_id: uuid.UUID | None = None,
         chat_message_id: uuid.UUID | None = None,
         ai_generation_id: uuid.UUID | None = None,
+        persona_version_id: uuid.UUID | None = None,
+        persona_locale: str | None = None,
+        persona_locale_id: uuid.UUID | None = None,
+        variable_snapshot: dict | None = None,
+        bound_tool_keys: list[str] | None = None,
     ) -> ProfileProposal:
         """Validate one op against its REST schema and persist the card.
 
@@ -284,6 +289,11 @@ class ProfileProposalService(PreviewMixin):
             chat_session_id=chat_session_id,
             chat_message_id=chat_message_id,
             ai_generation_id=ai_generation_id,
+            persona_version_id=persona_version_id,
+            persona_locale=persona_locale,
+            persona_locale_id=persona_locale_id,
+            variable_snapshot=variable_snapshot,
+            bound_tool_keys=bound_tool_keys,
         )
         self.db.add(proposal)
         await self.db.commit()
@@ -299,6 +309,11 @@ class ProfileProposalService(PreviewMixin):
         chat_session_id: uuid.UUID | None = None,
         chat_message_id: uuid.UUID | None = None,
         ai_generation_id: uuid.UUID | None = None,
+        persona_version_id: uuid.UUID | None = None,
+        persona_locale: str | None = None,
+        persona_locale_id: uuid.UUID | None = None,
+        variable_snapshot: dict | None = None,
+        bound_tool_keys: list[str] | None = None,
     ) -> tuple[list[ProfileProposal], list[dict]]:
         """Best-effort batch creation: ops fail per-item with a reason.
 
@@ -318,6 +333,11 @@ class ProfileProposalService(PreviewMixin):
                         chat_session_id=chat_session_id,
                         chat_message_id=chat_message_id,
                         ai_generation_id=ai_generation_id,
+                        persona_version_id=persona_version_id,
+                        persona_locale=persona_locale,
+                        persona_locale_id=persona_locale_id,
+                        variable_snapshot=variable_snapshot,
+                        bound_tool_keys=bound_tool_keys,
                         **resolved,
                     )
                 )

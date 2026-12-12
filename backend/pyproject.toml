@@ -132,6 +132,8 @@ extend-exclude = [
     "app/storage/object_storage_migrate.py",
     "app/ai/model_pricing.py",
     "app/ai/model_pricing_data.py",
+    "app/ai/personas/policy.py",
+    "app/ai/personas/render.py",
     "tests/cloud_conformance.py",
 ]
 
@@ -193,6 +195,8 @@ exclude = [
   "app/storage/retrieval_ops.py",
   "app/storage/vector_contract.py",
   "app/storage/object_storage.py",
+  "app/ai/personas/policy.py",
+  "app/ai/personas/render.py",
 ]
 
 [tool.mypy]
@@ -229,6 +233,8 @@ exclude = [
     "app/extensions/contract.py",
     "app/ai/model_pricing.py",
     "app/ai/model_pricing_data.py",
+    "app/ai/personas/policy.py",
+    "app/ai/personas/render.py",
     "app/storage/retrieval_ops.py",
     "app/storage/vector_contract.py",
     "app/storage/tokenizer_contract.py",

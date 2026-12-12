@@ -188,7 +188,7 @@ describe("chat selection context menu", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 
-    const header = screen.getByText("Career Assistant", { selector: "div" });
+    const header = screen.getByText("Career Assistant", { selector: "span" });
     selectElement(header, "Career Assistant");
     header.dispatchEvent(
       new MouseEvent("contextmenu", {

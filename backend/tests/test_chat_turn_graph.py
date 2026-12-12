@@ -12,6 +12,7 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
+import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 from sqlalchemy import select
 
@@ -21,6 +22,7 @@ from app.models.ai_model import AIGeneration
 from app.models.chat_model import ChatMessage
 from app.models.enums import AITaskType
 from app.services.profile.experience_service import ExperienceService
+from tests.persona_factory import clean_personas  # noqa: F401 - fixture
 from tests.test_ai_funnel import _assign_real_model, provider_module
 from tests.test_chat_profile_ops import _auth_user
 
@@ -287,6 +289,99 @@ async def test_ainvoke_agent_mock_is_scriptable(db):
 
 
 # ------------------------------------------------ plan 98 phase 3: rounds
+
+
+@pytest.mark.usefixtures("clean_personas")
+async def test_persona_turn_records_attribution(client, db, auth_headers):
+    """A resolved persona freezes ids/hashes/bound tools on the turn and the
+    generation ledger, and its subset prompt version is recorded."""
+    from app.ai.agents.prompts import CHATBOT
+    from app.ai.personas.composition import compose_chat_system
+    from app.ai.personas.flags import set_personas_enabled
+    from app.models.persona_model import AIPersona
+    from tests.persona_factory import add_tool_rule, add_version, make_persona, set_default
+
+    await set_personas_enabled(db, True)
+    persona = await make_persona(db, name="Narrow guide")
+    version = await add_version(db, persona, prompt_template="Be terse.")
+    await add_tool_rule(db, version, "search_jobs", "deny")
+    await set_default(db, persona, scope="system")
+    await db.commit()
+
+    session, events = await _send_turn(client, auth_headers, "hello there")
+    assert events[-1][0] == "flow_finished"
+    names = [p.get("name") for n, p in events if n == "tool_call"]
+    assert "search_jobs" not in names, "a denied deterministic tool never runs"
+
+    messages = (
+        (await db.execute(select(ChatMessage).where(ChatMessage.session_id == session["id"])))
+        .scalars()
+        .all()
+    )
+    assistant = next(row for row in messages if row.role == "assistant")
+    attribution = assistant.metadata_json["persona"]
+    assert attribution["id"] == str(persona.id)
+    assert attribution["version_id"] == str(version.id)
+    assert attribution["locale"] == "en"
+    assert attribution["prompt_version"] == "v15"
+    assert attribution["prompt_hash"]
+    assert "search_jobs" not in attribution["bound_tool_keys"]
+    assert "load_skill" not in attribution["bound_tool_keys"]
+
+    generation = (
+        (
+            await db.execute(
+                select(AIGeneration)
+                .where(AIGeneration.task_type == AITaskType.CHAT.value)
+                .order_by(AIGeneration.created_at.desc())
+            )
+        )
+        .scalars()
+        .first()
+    )
+    assert generation is not None
+    assert str(generation.persona_id) == str(persona.id)
+    assert str(generation.persona_version_id) == str(version.id)
+    assert generation.prompt_version == "v15"
+    assert generation.prompt_hash == attribution["prompt_hash"]
+    assert "search_jobs" not in (generation.bound_tool_keys or [])
+    # `AIPersona` import keeps the FK available for the DB row check.
+    assert (await db.get(AIPersona, persona.id)) is not None
+    assert compose_chat_system(bound_tool_keys={"search_jobs"}) != CHATBOT
+
+
+@pytest.mark.usefixtures("clean_personas")
+async def test_flag_off_turn_is_byte_identical(client, db, auth_headers):
+    """Flag off: no persona metadata and the unchanged v14 prompt version."""
+    from app.ai.agents.prompts import CHATBOT
+    from app.ai.personas.composition import compose_chat_system
+    from app.ai.personas.flags import set_personas_enabled
+
+    await set_personas_enabled(db, False)
+    await db.commit()
+    session, events = await _send_turn(client, auth_headers, "hello there")
+    assert events[-1][0] == "flow_finished"
+    messages = (
+        (await db.execute(select(ChatMessage).where(ChatMessage.session_id == session["id"])))
+        .scalars()
+        .all()
+    )
+    assistant = next(row for row in messages if row.role == "assistant")
+    assert "persona" not in (assistant.metadata_json or {})
+    generation = (
+        (
+            await db.execute(
+                select(AIGeneration)
+                .where(AIGeneration.task_type == AITaskType.CHAT.value)
+                .order_by(AIGeneration.created_at.desc())
+            )
+        )
+        .scalars()
+        .first()
+    )
+    assert generation is not None and generation.prompt_version == "v14"
+    assert generation.persona_id is None
+    assert compose_chat_system(base=CHATBOT, bound_tool_keys=None) == CHATBOT
 
 
 async def _send_turn(client, auth_headers, content: str):

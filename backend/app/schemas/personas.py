@@ -1,0 +1,237 @@
+"""Persona API schemas (plan 87a §9).
+
+Request models never accept ``scope``/``user_id``/``template_engine`` as
+authority: the router fixes scope, and the server assigns the engine. Unknown
+keys are rejected so a client cannot smuggle a scope or engine through.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class _StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ToolRuleIn(_StrictModel):
+    tool_key: str = Field(min_length=1, max_length=200)
+    mode: Literal["inherit", "allow", "deny"] = "inherit"
+
+
+class ToolRuleOut(BaseModel):
+    tool_key: str
+    mode: str
+    title: str | None = None
+    group: str | None = None
+    risk_class: str | None = None
+    available: bool = True
+    entitled: bool = True
+    reason: str | None = None
+
+
+class SkillDefaultIn(_StrictModel):
+    skill_key: str = Field(min_length=1, max_length=80)
+    skill_version_id: UUID | None = None
+    activation: Literal["always", "available", "manual", "off"] = "off"
+    variables: dict[str, str | int | float | bool] = Field(default_factory=dict)
+    priority: int = Field(default=0, ge=0, le=1000)
+
+
+class SkillDefaultOut(BaseModel):
+    skill_key: str
+    skill_version_id: UUID | None = None
+    activation: str
+    variables: dict = Field(default_factory=dict)
+    priority: int = 0
+    title: str | None = None
+    available: bool = True
+
+
+class LocaleVariantIn(_StrictModel):
+    locale: str = Field(min_length=2, max_length=20)
+    name: str = Field(min_length=1, max_length=40)
+    description: str = Field(default="", max_length=120)
+    language_notes: str = Field(default="", max_length=500)
+
+
+class LocaleVariantOut(BaseModel):
+    id: UUID
+    locale: str
+    revision: int
+    name: str
+    description: str
+    language_notes: str
+    status: str
+    source: str
+
+
+class PersonaVersionOut(BaseModel):
+    id: UUID
+    version: int
+    default_locale: str
+    prompt_template: str
+    template_engine: str
+    variables_schema: dict = Field(default_factory=dict)
+    response_language: str
+    language_notes: str
+    generation_config: dict = Field(default_factory=dict)
+    content_hash: str
+    published_at: datetime | None = None
+    created_at: datetime
+
+
+class PersonaCreate(_StrictModel):
+    name: str = Field(min_length=1, max_length=40)
+    description: str = Field(default="", max_length=120)
+    icon: str = Field(default="sparkles", max_length=40)
+    accent: str = Field(default="neutral", max_length=20)
+    key: str | None = Field(default=None, max_length=64)
+    prompt_template: str = ""
+    template_engine: str | None = None
+    default_locale: str = Field(default="en", min_length=2, max_length=20)
+    response_language: str = Field(default="auto", max_length=20)
+    language_notes: str = Field(default="", max_length=500)
+    generation_config: dict = Field(default_factory=dict)
+    copyable: bool = True
+    tool_rules: list[ToolRuleIn] = Field(default_factory=list)
+    skill_defaults: list[SkillDefaultIn] = Field(default_factory=list)
+    locales: list[LocaleVariantIn] = Field(default_factory=list)
+
+
+class PersonaUpdate(_StrictModel):
+    name: str | None = Field(default=None, min_length=1, max_length=40)
+    description: str | None = Field(default=None, max_length=120)
+    icon: str | None = Field(default=None, max_length=40)
+    accent: str | None = Field(default=None, max_length=20)
+    prompt_template: str | None = None
+    template_engine: str | None = None
+    default_locale: str | None = Field(default=None, min_length=2, max_length=20)
+    response_language: str | None = Field(default=None, max_length=20)
+    language_notes: str | None = Field(default=None, max_length=500)
+    generation_config: dict | None = None
+    copyable: bool | None = None
+    tool_rules: list[ToolRuleIn] | None = None
+    skill_defaults: list[SkillDefaultIn] | None = None
+    locales: list[LocaleVariantIn] | None = None
+
+
+class DuplicateIn(_StrictModel):
+    name: str | None = Field(default=None, min_length=1, max_length=40)
+
+
+class PersonaOut(BaseModel):
+    id: UUID
+    key: str
+    scope: str
+    name: str
+    description: str
+    icon: str
+    accent: str
+    status: str
+    copyable: bool
+    forked_from_id: UUID | None = None
+    current_version_id: UUID | None = None
+    is_default: bool = False
+    is_mine: bool = False
+    dropped_tool_keys: list[str] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+
+
+class PersonaDetailOut(PersonaOut):
+    current_version: PersonaVersionOut | None = None
+    versions: list[PersonaVersionOut] = Field(default_factory=list)
+    tools: list[ToolRuleOut] = Field(default_factory=list)
+    skills: list[SkillDefaultOut] = Field(default_factory=list)
+    locales: list[LocaleVariantOut] = Field(default_factory=list)
+
+
+class PersonaListOut(BaseModel):
+    personas: list[PersonaOut] = Field(default_factory=list)
+
+
+class ToolCatalogEntry(BaseModel):
+    key: str
+    title: str
+    group: str
+    risk_class: str
+    available: bool = True
+    entitled: bool = True
+    always_on: bool = False
+
+
+class PinnedPersonaOut(BaseModel):
+    persona_id: UUID
+    persona_locale: str | None = None
+    name: str | None = None
+    state: Literal["ok", "archived", "deleted"] = "ok"
+
+
+class DefaultPersonaOut(BaseModel):
+    persona_id: UUID | None = None
+    scope: str | None = None
+    locked: bool = False
+
+
+class PersonaBootstrapOut(BaseModel):
+    enabled: bool
+    personas: list[PersonaOut] = Field(default_factory=list)
+    default: DefaultPersonaOut | None = None
+    pinned: PinnedPersonaOut | Literal["deleted", "archived"] | None = None
+    tool_catalog: list[ToolCatalogEntry] = Field(default_factory=list)
+    unavailable_tools: list[str] = Field(default_factory=list)
+
+
+class PreviewIn(_StrictModel):
+    sample: dict[str, str | int | float | bool] = Field(default_factory=dict)
+    prompt_template: str | None = None
+    language_notes: str | None = None
+
+
+class PreviewOut(BaseModel):
+    rendered_persona_layer: str
+    token_estimate: int
+    unknown_variables: list[str] = Field(default_factory=list)
+    fallback: bool = False
+
+
+class PersonaDefaultIn(_StrictModel):
+    persona_id: UUID
+
+
+class PersonaDefaultLockIn(_StrictModel):
+    locked: bool
+
+
+class PersonaSwitchIn(_StrictModel):
+    persona_id: UUID
+    locale: str | None = Field(default=None, min_length=2, max_length=20)
+
+
+class PersonaSwitchOut(BaseModel):
+    session_id: UUID
+    persona_id: UUID | None = None
+    persona_locale: str | None = None
+
+
+class PublishIn(_StrictModel):
+    change_note: str = Field(min_length=1, max_length=500)
+    confirm_diff_hash: str = Field(min_length=1, max_length=64)
+
+
+class VersionDiffOut(BaseModel):
+    from_version: int
+    to_version: int
+    prompt_diff: str
+    tool_diff: list[dict] = Field(default_factory=list)
+    skill_diff: list[dict] = Field(default_factory=list)
+    diff_hash: str
+
+
+class AdminPersonaListOut(BaseModel):
+    personas: list[PersonaOut] = Field(default_factory=list)

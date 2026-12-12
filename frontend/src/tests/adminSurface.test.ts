@@ -19,11 +19,22 @@ const root = join(__dirname, "..", "..", "..");
 type CareerConfig = {
   scopes?: string[];
   ui_routes?: Record<string, string>;
-  adoption?: { status?: string };
+  adoption?: {
+    status?: string;
+    evidence?: { run?: string; command?: string; exit?: number; date?: string };
+  };
+  safety?: {
+    destructive?: string[];
+    requires_step_up?: string[];
+  };
 };
 
 type Resource = {
   id: string;
+  baseline?: {
+    actions?: string[];
+    audit?: { actions?: Record<string, string[]>; required?: boolean };
+  };
   product_configs?: Record<string, CareerConfig>;
 };
 
@@ -136,7 +147,11 @@ describe("admin-surface contract conformance (plan 88)", () => {
     for (const resource of contract.resources) {
       const config = careerConfig(resource);
       if (!config || config.adoption?.status === "n/a") continue;
-      for (const uiRoute of Object.values(config.ui_routes ?? {})) {
+      // A `user` ui_route is a settings-map surface (plan 87a's personal
+      // persona page), not an admin route; only the system/tenant surfaces
+      // can be covered by the admin manifest.
+      for (const [scope, uiRoute] of Object.entries(config.ui_routes ?? {})) {
+        if (scope === "user") continue;
         const covered = routes.some(
           (route) => route.resource === resource.id && route.ui_route === uiRoute,
         );
@@ -156,6 +171,88 @@ describe("admin-surface contract conformance (plan 88)", () => {
         `${id} has no mapped manifest route`,
       ).toBe(true);
     }
+  });
+
+  it("declares tools.personas and maps every instance persona admin route", () => {
+    const resource = resources.get("tools.personas");
+    expect(resource, "tools.personas missing from the contract").toBeDefined();
+    const config = careerConfig(resource as Resource);
+    expect(config, "tools.personas has no career config").toBeDefined();
+    expect(config?.adoption?.status).not.toBe("n/a");
+    expect(config?.ui_routes).toEqual({
+      system: "/settings/personas-admin",
+      user: "/settings/personas",
+    });
+    expect(config?.scopes).toEqual(expect.arrayContaining(["system", "user"]));
+
+    // The destructive + step-up surface is declared, even while the resource
+    // stays pending: publish/default/lock/delete are the audited writes.
+    expect(config?.safety?.destructive).toContain("delete");
+    expect(config?.safety?.requires_step_up).toEqual(
+      expect.arrayContaining(["publish", "default", "lock", "delete"]),
+    );
+
+    const auditActions = resource?.baseline?.audit?.actions?.["career-assistant"] ?? [];
+    expect(auditActions).toEqual(
+      expect.arrayContaining([
+        "persona.create",
+        "persona.update",
+        "persona.publish",
+        "persona.archive",
+        "persona.duplicate",
+        "persona.default.set",
+        "persona.default.lock",
+      ]),
+    );
+    expect(resource?.baseline?.audit?.required).toBe(true);
+
+    const personaRoutes = routes.filter((route) => route.resource === "tools.personas");
+    expect(personaRoutes.length).toBeGreaterThanOrEqual(12);
+    for (const route of personaRoutes) {
+      expect(route.path.startsWith("/api/v1/ai/admin/"), route.path).toBe(true);
+      expect(route.role, `${route.method} ${route.path}: must be admin`).toBe(
+        product.admin_role,
+      );
+      expect(route.scope, `${route.method} ${route.path}: scope`).toBe("system");
+      expect(route.ui_route, `${route.method} ${route.path}: ui route`).toBe(
+        "/settings/personas-admin",
+      );
+    }
+
+    const expected = [
+      "GET /api/v1/ai/admin/personas",
+      "POST /api/v1/ai/admin/personas",
+      "GET /api/v1/ai/admin/personas/{persona_id}",
+      "PATCH /api/v1/ai/admin/personas/{persona_id}",
+      "POST /api/v1/ai/admin/personas/{persona_id}/publish",
+      "POST /api/v1/ai/admin/personas/{persona_id}/archive",
+      "GET /api/v1/ai/admin/personas/{persona_id}/versions",
+      "GET /api/v1/ai/admin/personas/{persona_id}/versions/{version}/diff",
+      "POST /api/v1/ai/admin/personas/{persona_id}/versions/{version}/restore",
+      "GET /api/v1/ai/admin/persona-defaults",
+      "PUT /api/v1/ai/admin/persona-defaults",
+      "PUT /api/v1/ai/admin/persona-defaults/lock",
+    ];
+    for (const tuple of expected) {
+      const [method, path] = tuple.split(" ") as [string, string];
+      expect(
+        personaRoutes.some((route) => route.method === method && route.path === path),
+        `${tuple} not mapped to tools.personas`,
+      ).toBe(true);
+    }
+
+    // A persona route must never be mapped through the user surface.
+    expect(
+      routes.some(
+        (route) =>
+          route.resource === "tools.personas" && route.ui_route === "/settings/personas",
+      ),
+    ).toBe(false);
+
+    const evidence = config?.adoption?.evidence;
+    expect(evidence?.command).toContain("adminSurface");
+    expect(evidence?.exit).toBe(0);
+    expect(evidence?.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
   it("no undeclared /admin route ships", () => {

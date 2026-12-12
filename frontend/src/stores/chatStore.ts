@@ -95,6 +95,20 @@ interface ChatState {
   /** Refetch the persisted turn after a streamed reply lands. */
   refresh: (sessionId: string) => Promise<void>;
   reset: () => void;
+  /** Persona pin per conversation (plan 87a §10.3). The key `draft` holds
+   *  a chat that has no session yet, so a pick before the first send still
+   *  survives the lazy session creation. */
+  personaBySession: Record<string, string>;
+  /** Chosen persona that applies from the next message. Kept until the
+   *  first send so the trigger can show Active + Pending. */
+  pendingPersonaIdBySession: Record<string, string>;
+  /** Whether the pending choice has reached the server (queued switches
+   *  are POSTed when the stream goes idle). */
+  pendingPersonaAppliedBySession: Record<string, boolean>;
+  setPersonaForSession: (sessionKey: string, personaId: string | null) => void;
+  setPendingPersona: (sessionKey: string, personaId: string | null) => void;
+  setPendingPersonaApplied: (sessionKey: string, applied: boolean) => void;
+  clearPendingPersona: (sessionKey: string) => void;
 }
 
 /** Sessions + persisted messages; the live turn lives in `useChatStream`
@@ -109,6 +123,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
   pinnedAsks: {},
   pendingCvAttach: null,
   attachments: [],
+  personaBySession: {},
+  pendingPersonaIdBySession: {},
+  pendingPersonaAppliedBySession: {},
 
   loadSessions: async () => {
     const sessions = await uniApi.fetchChatSessions();
@@ -138,11 +155,22 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   resetToDraft: () => {
+    const personaBySession = { ...get().personaBySession };
+    const pendingPersonaIdBySession = { ...get().pendingPersonaIdBySession };
+    const pendingPersonaAppliedBySession = {
+      ...get().pendingPersonaAppliedBySession,
+    };
+    delete personaBySession.draft;
+    delete pendingPersonaIdBySession.draft;
+    delete pendingPersonaAppliedBySession.draft;
     set({
       activeSessionId: null,
       messages: [],
       pendingCvAttach: null,
       attachments: [],
+      personaBySession,
+      pendingPersonaIdBySession,
+      pendingPersonaAppliedBySession,
     });
   },
 
@@ -163,12 +191,23 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const pinnedAsks = Object.fromEntries(
       Object.entries(get().pinnedAsks).filter(([, sessionId]) => sessionId !== id),
     );
+    const personaBySession = { ...get().personaBySession };
+    const pendingPersonaIdBySession = { ...get().pendingPersonaIdBySession };
+    const pendingPersonaAppliedBySession = {
+      ...get().pendingPersonaAppliedBySession,
+    };
+    delete personaBySession[id];
+    delete pendingPersonaIdBySession[id];
+    delete pendingPersonaAppliedBySession[id];
     set({
       sessions,
       activeSessionId,
       pinnedAsks,
       messages: activeSessionId === null ? [] : get().messages,
       attachments: activeSessionId === null ? [] : get().attachments,
+      personaBySession,
+      pendingPersonaIdBySession,
+      pendingPersonaAppliedBySession,
     });
   },
 
@@ -225,6 +264,48 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set({ bubbleOpen: open });
   },
 
+  setPersonaForSession: (sessionKey, personaId) => {
+    const personaBySession = { ...get().personaBySession };
+    if (personaId === null) {
+      delete personaBySession[sessionKey];
+    } else {
+      personaBySession[sessionKey] = personaId;
+    }
+    set({ personaBySession });
+  },
+
+  setPendingPersona: (sessionKey, personaId) => {
+    const pendingPersonaIdBySession = { ...get().pendingPersonaIdBySession };
+    if (personaId === null) {
+      delete pendingPersonaIdBySession[sessionKey];
+    } else {
+      pendingPersonaIdBySession[sessionKey] = personaId;
+    }
+    set({ pendingPersonaIdBySession });
+  },
+
+  setPendingPersonaApplied: (sessionKey, applied) => {
+    const pendingPersonaAppliedBySession = {
+      ...get().pendingPersonaAppliedBySession,
+    };
+    if (applied) {
+      pendingPersonaAppliedBySession[sessionKey] = true;
+    } else {
+      delete pendingPersonaAppliedBySession[sessionKey];
+    }
+    set({ pendingPersonaAppliedBySession });
+  },
+
+  clearPendingPersona: (sessionKey) => {
+    const pendingPersonaIdBySession = { ...get().pendingPersonaIdBySession };
+    const pendingPersonaAppliedBySession = {
+      ...get().pendingPersonaAppliedBySession,
+    };
+    delete pendingPersonaIdBySession[sessionKey];
+    delete pendingPersonaAppliedBySession[sessionKey];
+    set({ pendingPersonaIdBySession, pendingPersonaAppliedBySession });
+  },
+
   refresh: async (sessionId) => {
     const [messages, sessions] = await Promise.all([
       uniApi.fetchMessages(sessionId),
@@ -247,6 +328,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
       bubbleOpen: false,
       pendingCvAttach: null,
       attachments: [],
+      personaBySession: {},
+      pendingPersonaIdBySession: {},
+      pendingPersonaAppliedBySession: {},
     });
   },
 }));

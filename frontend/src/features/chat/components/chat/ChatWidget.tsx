@@ -58,6 +58,11 @@ import { SessionList } from "@/features/chat/components/chat/SessionList";
 import { ToolsDialog } from "@/features/chat/components/chat/ToolsDialog";
 import { renderToolResult } from "@/features/chat/components/chat/toolResultView";
 import { MessagePathDraft } from "@/features/chat/components/chat/PathDraftCard";
+import { PersonaHeaderIdentity } from "@/features/chat/components/persona/PersonaHeaderIdentity";
+import {
+  PersonaInlinePicker,
+} from "@/features/chat/components/persona/PersonaSwitcher";
+import { PersonaSwitchStrip } from "@/features/chat/components/persona/PersonaSwitchStrip";
 import {
   CareerChatProvider,
   useCareerChatContext,
@@ -357,6 +362,13 @@ function MessageList({
             | null
             | undefined)?.turn_failed ?? null)
         : null;
+    const turnPersona =
+      raw?.role === "assistant" ? (raw.metadata_json?.persona ?? null) : null;
+    const showTurnPersona =
+      turnPersona?.id !== null &&
+      turnPersona?.id !== undefined &&
+      chat.personaActiveId !== null &&
+      turnPersona.id !== chat.personaActiveId;
     if (turnFailed !== null) {
       return (
         <ChatMessage
@@ -431,7 +443,26 @@ function MessageList({
         }}
         variants={message.variants}
         onSelectVariant={(id) => void chat.selectVariant(id)}
-        chips={raw ? <ReferenceChips message={raw} cvTitles={cvTitles} /> : undefined}
+        chips={
+          raw ? (
+            <>
+              {showTurnPersona ? (
+                <span
+                  data-testid="turn-persona-chip"
+                  title={t("chat.persona.turnChipLabel", {
+                    name: turnPersona?.name ?? "",
+                  })}
+                  className="inline-flex max-w-full items-center rounded-full border border-[var(--as-border)] bg-[var(--as-secondary)] px-2 py-0.5 text-[11px] text-[var(--as-muted-fg)]"
+                >
+                  <bdi className="truncate">
+                    {turnPersona?.name ?? t("chat.persona.turnChipFallback")}
+                  </bdi>
+                </span>
+              ) : null}
+              <ReferenceChips message={raw} cvTitles={cvTitles} />
+            </>
+          ) : undefined
+        }
         meta={
           raw && raw.role === "assistant" ? (
             <>
@@ -598,6 +629,8 @@ function ComposerBar() {
     ) : undefined;
   const attachStripVisible =
     chat.attachments.length > 0 || openCvId !== null;
+  const personaStripVisible =
+    chat.personaPendingId !== null || chat.personaBlockedReason !== null;
 
   // Quiet mic: when speech-to-text is unconfigured the mic stays visible
   // in its muted state and explains itself on demand — no persistent
@@ -641,8 +674,9 @@ function ComposerBar() {
       toolbarStart={<CvAttachButton />}
       toolbarEnd={mic}
       suggestions={
-        attachStripVisible || dictationStrip !== undefined ? (
+        personaStripVisible || attachStripVisible || dictationStrip !== undefined ? (
           <>
+            <PersonaSwitchStrip />
             {attachStripVisible ? <CvAttachChips /> : null}
             {dictationStrip}
           </>
@@ -740,7 +774,7 @@ function ChatSurface({
   return (
     <ChatPanel
       variant={variant}
-      title={t("app.name")}
+      title={<PersonaHeaderIdentity variant={variant} />}
       actions={
         <>
           <HistoryButton />
@@ -757,7 +791,12 @@ function ChatSurface({
           )}
         </>
       }
-      transcript={<MessageList variant={variant} density={density} />}
+      transcript={
+        <>
+          {variant === "bubble" ? <PersonaInlinePicker /> : null}
+          <MessageList variant={variant} density={density} />
+        </>
+      }
       composer={<ComposerBar />}
     />
   );

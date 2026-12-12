@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Bell,
+  Bot,
   Building2,
   CalendarClock,
   CircleUser,
@@ -77,6 +78,21 @@ export const settingsNav: SettingsNavItem[] = [
     icon: Wrench,
     labelKey: "settingsNav.tools.label",
     descriptionKey: "settingsNav.tools.description",
+    adminOnly: true,
+    sectionKey: "aiTools",
+  },
+  {
+    to: "/settings/personas",
+    icon: Bot,
+    labelKey: "settingsNav.personas.label",
+    descriptionKey: "settingsNav.personas.description",
+    sectionKey: "aiTools",
+  },
+  {
+    to: "/settings/personas-admin",
+    icon: ShieldCheck,
+    labelKey: "settingsNav.personasAdmin.label",
+    descriptionKey: "settingsNav.personasAdmin.description",
     adminOnly: true,
     sectionKey: "aiTools",
   },

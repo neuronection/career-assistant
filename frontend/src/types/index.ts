@@ -217,6 +217,17 @@ export interface ChatMessage {
     referenced_cv_ids?: string[];
     template_previews?: ChatTemplatePreview[];
     path_draft?: ChatPathDraftMeta;
+    /** Turn persona attribution (plan 87a §6.3): the persona used for
+     *  this reply. A chip shows only when it differs from the conversation's
+     *  current persona. */
+    persona?: {
+      id?: string | null;
+      name?: string | null;
+      version?: number | null;
+      locale?: string | null;
+      prompt_version?: number | null;
+      fallback?: string | null;
+    };
   } | null;
   created_at: string;
 }

@@ -40,6 +40,17 @@ from app.ai.gateway import (
     ainvoke_agent,
     ainvoke_structured,
     partial_answer_text,
+    utcnow,
+)
+from app.ai.personas.service import (
+    ResolvedPersona,
+    compose_agent_system_for_persona,
+    compose_system_for_persona,
+    persona_attribution,
+    persona_proposal_snapshot,
+    prompt_hash,
+    record_turn_persona_audit,
+    resolve_turn_persona,
 )
 from app.core.errors import sanitize_error_detail
 from app.models.chat_model import ChatSession
@@ -158,6 +169,10 @@ class TurnDeps:
     emit: Callable[[str, dict], None]
     turn_started: float = field(default_factory=time.monotonic)
     run_id: uuid.UUID = field(default_factory=uuid.uuid4)
+    persona_override: dict | None = None
+    persona_cache: dict = field(default_factory=dict)
+    persona: ResolvedPersona | None = None
+    persona_prompt_hash: str | None = None
     stream: StructuredStream | None = None
     nodes_trace: list[dict] = field(default_factory=list)
     created_proposals: list = field(default_factory=list)
@@ -205,6 +220,28 @@ def _note_node(
     )
 
 
+def _run_ref(deps: TurnDeps, stage: str, *, prompt_hash_value: str | None = None) -> RunRef:
+    """The rule 4.2.1 attribution every gateway call of the turn records."""
+    persona = deps.persona
+    if persona is None:
+        return RunRef(id=deps.run_id, stage=stage)
+    return RunRef(
+        id=deps.run_id,
+        stage=stage,
+        prompt_version=persona.prompt_version,
+        persona_id=persona.persona_id,
+        persona_version_id=persona.version_id,
+        persona_locale=persona.locale,
+        persona_locale_id=persona.locale_id,
+        prompt_hash=prompt_hash_value or deps.persona_prompt_hash,
+        skill_version_ids=[str(value) for value in persona.skill_version_ids],
+        bound_tool_keys=list(persona.bound_tool_keys),
+        tool_policy_hash=persona.tool_policy_hash,
+        fallback_from=persona.fallback_from,
+        fallback_to=persona.fallback_to,
+    )
+
+
 async def retrieve(state: ChatTurnState, deps: TurnDeps) -> dict:
     """Server-side grounding: registry tools, detections, digest cache.
 
@@ -217,6 +254,24 @@ async def retrieve(state: ChatTurnState, deps: TurnDeps) -> dict:
     """
     from app.ai.agents.chatbot import prepare_chat_prompt
 
+    persona = await resolve_turn_persona(
+        deps.db,
+        session=deps.session,
+        user=deps.user,
+        now=utcnow(),
+        locale=getattr(deps.user, "locale", None),
+        cache=deps.persona_cache,
+        persona_override=deps.persona_override,
+    )
+    deps.persona = persona
+    if persona is not None:
+        await record_turn_persona_audit(
+            deps.db,
+            actor=deps.user.id,
+            resolved=persona,
+            session_id=deps.session.id,
+        )
+    bound_tool_keys = persona.bound_set if persona is not None else None
     prompt, tool_metadata = await prepare_chat_prompt(
         deps.db,
         profile_summary=deps.profile_summary,
@@ -227,6 +282,7 @@ async def retrieve(state: ChatTurnState, deps: TurnDeps) -> dict:
         cv_references=deps.cv_references,
         session=deps.session,
         digest_mode="cached",
+        bound_tool_keys=bound_tool_keys,
     )
     if deps.cv_references:
         tool_metadata["referenced_cv_ids"] = [r["cv_id"] for r in deps.cv_references]
@@ -257,6 +313,20 @@ async def retrieve(state: ChatTurnState, deps: TurnDeps) -> dict:
             "steps": steps,
             "stage": "searching the catalog",
             "found": found,
+            **(
+                {
+                    "persona": {
+                        "id": str(persona.persona_id) if persona.persona_id else None,
+                        "name": persona.persona_name,
+                        "version": persona.version,
+                        "locale": persona.locale,
+                        "prompt_version": persona.prompt_version,
+                        "fallback": persona.fallback_from,
+                    }
+                }
+                if persona is not None
+                else {}
+            ),
         },
     )
     deps.emit("node_started", {"id": "ground", "label": steps[0]["label"]})
@@ -300,18 +370,24 @@ async def agent_round(state: ChatTurnState, deps: TurnDeps) -> dict:
     rounds = state.get("rounds", 0)
     if state.get("degraded") or rounds >= MAX_AGENT_ROUNDS:
         return {}
-    specs = chat_tool_specs()
+    persona = deps.persona
+    specs = (
+        chat_tool_specs(keys=list(persona.bound_tool_keys))
+        if persona is not None
+        else chat_tool_specs()
+    )
     if not specs:
         return {}
+    system = compose_agent_system_for_persona(persona) if persona is not None else AGENT_ROUND
     try:
         message = await ainvoke_agent(
             deps.db,
             AITaskType.CHAT,
-            system=AGENT_ROUND,
+            system=system,
             messages=[HumanMessage(content=state["prompt"])],
             tools=specs,
             user_id=deps.user.id,
-            run=RunRef(id=deps.run_id, stage=f"agent_round:{rounds}"),
+            run=_run_ref(deps, f"agent_round:{rounds}"),
         )
     except Exception as exc:
         if is_cancellation(exc):
@@ -372,6 +448,8 @@ async def execute_tools(state: ChatTurnState, deps: TurnDeps) -> dict:
     from app.ai.tools import run_tool
 
     calls = state.get("pending_calls") or []
+    persona = deps.persona
+    persona_snapshot = persona_proposal_snapshot(persona)
     extra: dict = {}
     metadata_tools = list((state.get("tool_metadata") or {}).get("tools", []))
     dropped: list[dict] = []
@@ -398,6 +476,10 @@ async def execute_tools(state: ChatTurnState, deps: TurnDeps) -> dict:
                 deps.user.id,
                 call["args"],
                 chat_session_id=deps.session.id,
+                bound_tool_keys=persona.bound_set if persona is not None else None,
+                skill_keys=persona.skill_keys if persona is not None else None,
+                skill_instructions=(persona.skill_instructions if persona is not None else None),
+                persona_snapshot=persona_snapshot or None,
             )
         except Exception as exc:
             logger.warning("chat tool %s failed", call["name"], exc_info=True)
@@ -593,8 +675,18 @@ async def synth(state: ChatTurnState, deps: TurnDeps) -> dict:
     deps.stream = stream
     sent = 0
     prompt = state["prompt"]
+    system = compose_system_for_persona(deps.persona) if deps.persona is not None else CHATBOT
+    if deps.persona is not None:
+        deps.persona_prompt_hash = prompt_hash(system, prompt)
     async for _chunk in stream.chunks(
-        deps.db, AITaskType.CHAT, ChatReply, CHATBOT, prompt, deps.user.id
+        deps.db,
+        AITaskType.CHAT,
+        ChatReply,
+        system,
+        prompt,
+        deps.user.id,
+        run=_run_ref(deps, "synth", prompt_hash_value=deps.persona_prompt_hash),
+        include_pack=deps.persona is None,
     ):
         partial = partial_answer_text("".join(stream._raw))
         if len(partial) > sent:
@@ -678,9 +770,9 @@ async def ops_draft(state: ChatTurnState, deps: TurnDeps) -> dict:
             CHAT_OPS,
             draft_prompt,
             user_id=deps.user.id,
-            run=RunRef(
-                id=deps.run_id,
-                stage=("ops_draft" if rounds_used == 0 else f"ops_repair:{rounds_used}"),
+            run=_run_ref(
+                deps,
+                "ops_draft" if rounds_used == 0 else f"ops_repair:{rounds_used}",
             ),
         )
         rounds_used += 1
@@ -813,6 +905,7 @@ async def hitl(state: ChatTurnState, deps: TurnDeps) -> dict:
             ops_dicts,
             grounding=grounding,
             chat_session_id=deps.session.id,
+            **persona_proposal_snapshot(deps.persona),
         )
         if created:
             await notify_proposals(deps.db, deps.user.id, created, deps.session.id)
@@ -869,6 +962,13 @@ async def finalize(state: ChatTurnState, deps: TurnDeps) -> dict:
         tool_metadata["tokens_in"] = state["tokens_in"]
     if state.get("tokens_out") is not None:
         tool_metadata["tokens_out"] = state["tokens_out"]
+    attribution = persona_attribution(
+        deps.persona,
+        prompt_hash_value=deps.persona_prompt_hash,
+        model=state.get("model"),
+    )
+    if attribution is not None:
+        tool_metadata["persona"] = attribution
     confirmation_events = list(state.get("tool_confirmations") or [])
     proposal_events = [*confirmation_events, *(state.get("proposals") or [])]
     if proposal_events:

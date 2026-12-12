@@ -30,6 +30,7 @@ from app.schemas.chat import (
     SessionUpdate,
     TreeOut,
 )
+from app.schemas.personas import PersonaSwitchIn, PersonaSwitchOut
 from app.services.chat.chat_digest_cache import context_without_cache
 from app.services.chat.chat_service import ChatService
 from app.services.deps import get_current_user, get_profile_for_user
@@ -70,6 +71,8 @@ def _session_out(session, last_activity: datetime) -> SessionOut:
         context=context_without_cache(session.context),
         created_at=session.created_at,
         last_activity_at=last_activity,
+        persona_id=session.persona_id,
+        persona_locale=session.persona_locale,
     )
 
 
@@ -113,6 +116,28 @@ async def delete_session(
 ) -> None:
     """Delete a chat session and its messages."""
     await ChatService(db).delete_session(user.id, session_id)
+
+
+@router.post("/chat/sessions/{session_id}/persona", response_model=PersonaSwitchOut)
+async def switch_session_persona(
+    session_id: uuid.UUID,
+    data: PersonaSwitchIn,
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> PersonaSwitchOut:
+    """Pin a persona for the session; it applies from the next message.
+
+    404 hides a foreign/missing session; 409 blocks a switch while a HITL
+    card is pending or the persona is tombstoned.
+    """
+    session = await ChatService(db).set_session_persona(
+        user.id, session_id, data.persona_id, locale=data.locale
+    )
+    return PersonaSwitchOut(
+        session_id=session.id,
+        persona_id=session.persona_id,
+        persona_locale=session.persona_locale,
+    )
 
 
 @router.get("/chat/sessions/{session_id}/messages", response_model=list[MessageOut])
@@ -173,7 +198,9 @@ async def _interview_session(session, db):
     return await InterviewService(db).get(session.user_id, interview_id)
 
 
-async def _run_turn_stream(session, history, content, user_message_id, user, db):
+async def _run_turn_stream(
+    session, history, content, user_message_id, user, db, *, persona_override: dict | None = None
+):
     """Shared generation stream: the family chat vocabulary
     (ai-features §5 flow events + `delta`) with career's payload
     events (`meta`/`proposal`/`builder_state`/`preview`), persisted
@@ -287,6 +314,7 @@ async def _run_turn_stream(session, history, content, user_message_id, user, db)
         page_context=session.context,
         cv_references=cv_references,
         emit=lambda event, payload: queue.put_nowait((event, payload)),
+        persona_override=persona_override,
     )
 
     async def _drive():
@@ -442,11 +470,16 @@ async def _builder_stream_response(cv, session, history, content, user_message_i
 
 
 async def _send_stream(session_id, data, user, db):
+    from app.services.personas import PersonaApiError
+
     attachments = await _resolve_attachments(db, user, data)
     try:
+        await ChatService(db).assert_persona_available(user.id, session_id)
         session, history, message_id = await ChatService(db).begin_message(
             user.id, session_id, data.content, attachments
         )
+    except PersonaApiError:
+        raise
     except DomainError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     return await _run_turn_stream(session, history, data.content, message_id, user, db)
@@ -482,12 +515,18 @@ async def regenerate_message(
     """Regenerate: stream a fresh assistant sibling under this user
     message; earlier replies stay switchable variants."""
     try:
-        session, history, target_id, content = await ChatService(db).regenerate_message(
-            user.id, message_id
-        )
+        session, history, target_id, content, persona_override = await ChatService(
+            db
+        ).regenerate_message(user.id, message_id)
     except DomainError as exc:
+        from app.services.personas import PersonaApiError
+
+        if isinstance(exc, PersonaApiError):
+            raise
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
-    return await _run_turn_stream(session, history, content, target_id, user, db)
+    return await _run_turn_stream(
+        session, history, content, target_id, user, db, persona_override=persona_override
+    )
 
 
 @router.post("/chat/messages/{message_id}/select", response_model=list[MessageOut])

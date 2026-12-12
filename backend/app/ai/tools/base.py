@@ -41,6 +41,11 @@ class ToolContext:
     source: str = "chat"
     #: Provenance for non-chat callers ({token label, request id, …}).
     origin: dict = field(default_factory=dict)
+    #: Persona-frozen skill surface (plan 87a): the keys the turn may load
+    #: and their already-rendered instructions. ``load_skill`` reads these
+    #: and can never bind a tool outside the frozen bound set.
+    skill_keys: frozenset[str] = frozenset()
+    skill_instructions: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -74,6 +79,15 @@ class AITool:
     requires_user: bool = False
     kind: str = "tool"
     hitl: bool = False
+    # Persona/tool-policy metadata (plan 87a §7.1). Defaults keep every
+    # legacy registration behaving exactly as before; only internal
+    # infrastructure (``load_skill``) overrides them explicitly.
+    category: str | None = None
+    internal: bool = False
+    persona_selectable: bool = True
+    always_on: bool = False
+    default_enabled: bool = True
+    requires_deferred: bool = False
 
     @property
     def input_schema(self) -> dict:

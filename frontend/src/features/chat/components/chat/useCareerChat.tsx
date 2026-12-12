@@ -1,7 +1,10 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useMatch } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 
 import * as uniApi from "@/api/universities";
+import * as personaApi from "@/api/personas";
+import type { Persona, PersonaBootstrap } from "@/api/personas";
 import { useChatStore } from "@/stores/chatStore";
 import { createChatTransport, type CareerChatTransport } from "@/features/chat/components/chat/chatTransport";
 import { getDraft, writeDraft } from "@/features/chat/components/chat/drafts";
@@ -38,6 +41,25 @@ export function useOpenStudioCv(): string | null {
   return useMatch("/cv/:id")?.params.id ?? null;
 }
 
+/** Web persona switching needs the server (a prompt is never cached
+ *  client-side), so the trigger follows the browser's connectivity. */
+function useOnlineStatus(): boolean {
+  const [online, setOnline] = useState(
+    () => typeof navigator === "undefined" || navigator.onLine !== false,
+  );
+  useEffect(() => {
+    const goOnline = () => setOnline(true);
+    const goOffline = () => setOnline(false);
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", goOffline);
+    return () => {
+      window.removeEventListener("online", goOnline);
+      window.removeEventListener("offline", goOffline);
+    };
+  }, []);
+  return online;
+}
+
 /**
  * Career chat wiring shared by the bubble widget and the full page
  *: sessions/messages come from the zustand store, the live
@@ -46,6 +68,7 @@ export function useOpenStudioCv(): string | null {
  * session.
  */
 export function useCareerChat() {
+  const { t } = useTranslation();
   const sessions = useChatStore((state) => state.sessions);
   const activeSessionId = useChatStore((state) => state.activeSessionId);
   const messages = useChatStore((state) => state.messages);
@@ -53,6 +76,26 @@ export function useCareerChat() {
   const openSession = useChatStore((state) => state.openSession);
   const newSession = useChatStore((state) => state.newSession);
   const refresh = useChatStore((state) => state.refresh);
+
+  const personaSessionKey = activeSessionId ?? "draft";
+  const personaActiveId = useChatStore(
+    (state) => state.personaBySession[personaSessionKey] ?? null,
+  );
+  const personaPendingId = useChatStore(
+    (state) => state.pendingPersonaIdBySession[personaSessionKey] ?? null,
+  );
+  const personaPendingApplied = useChatStore(
+    (state) => Boolean(state.pendingPersonaAppliedBySession[personaSessionKey]),
+  );
+  const [personaBootstrap, setPersonaBootstrap] = useState<PersonaBootstrap | null>(null);
+  const [personaLoading, setPersonaLoading] = useState(true);
+  const [personaError, setPersonaError] = useState<string | null>(null);
+  const [personaReloadToken, setPersonaReloadToken] = useState(0);
+  const [personaPickerOpen, setPersonaPickerOpen] = useState(false);
+  const [personaBlockedReason, setPersonaBlockedReason] = useState<string | null>(null);
+  const [personaAnnouncement, setPersonaAnnouncement] = useState<string | null>(null);
+  const personaOnline = useOnlineStatus();
+  const personaSwitchInFlight = useRef<Set<string>>(new Set());
 
   const [draft, setDraftState] = useState(() => getDraft(activeSessionId));
   const attachments = useChatStore((state) => state.attachments);
@@ -156,12 +199,219 @@ export function useCareerChat() {
   const reset = stream.reset;
   const sending = stream.status === "pending" || stream.status === "streaming";
 
+  const blockPersonaSwitch = (code: string | null) => {
+    if (code === "pending_hitl") {
+      setPersonaBlockedReason(t("chat.persona.pendingHitl"));
+    } else if (code === "persona_unavailable") {
+      setPersonaBlockedReason(t("chat.persona.unavailable"));
+    } else if (code === "default_locked") {
+      setPersonaBlockedReason(t("chat.persona.defaultLocked"));
+    } else {
+      setPersonaBlockedReason(t("chat.persona.switchError"));
+    }
+  };
+
+  /** POST the pin. Keeps `personaBySession` on the ACTIVE persona: the
+   *  trigger keeps Active + Pending until the first send (plan 87a A27). */
+  const applyPersonaSwitch = async (
+    sessionId: string,
+    personaId: string,
+  ): Promise<boolean> => {
+    if (personaSwitchInFlight.current.has(sessionId)) return false;
+    personaSwitchInFlight.current.add(sessionId);
+    try {
+      await personaApi.switchSessionPersona(sessionId, personaId);
+      const store = useChatStore.getState();
+      store.setPendingPersona(sessionId, personaId);
+      store.setPendingPersonaApplied(sessionId, true);
+      setPersonaBlockedReason(null);
+      return true;
+    } catch (error) {
+      const code = personaApi.personaErrorCode(error);
+      blockPersonaSwitch(code);
+      setPersonaAnnouncement(null);
+      if (code === "persona_unavailable") {
+        useChatStore.getState().clearPendingPersona(sessionId);
+        setPersonaReloadToken((value) => value + 1);
+      }
+      return false;
+    } finally {
+      personaSwitchInFlight.current.delete(sessionId);
+    }
+  };
+
+  const switchPersona = async (persona: Persona): Promise<void> => {
+    if (!personaOnline) {
+      setPersonaBlockedReason(t("chat.persona.offline"));
+      return;
+    }
+    if (persona.status === "archived" || persona.status === "deleted") {
+      setPersonaBlockedReason(t("chat.persona.unavailable"));
+      return;
+    }
+    const store = useChatStore.getState();
+    const sessionId = store.activeSessionId;
+    const sessionKey = sessionId ?? "draft";
+    const currentActive = store.personaBySession[sessionKey] ?? null;
+    const currentPending = store.pendingPersonaIdBySession[sessionKey] ?? null;
+    setPersonaPickerOpen(false);
+    if (persona.id === currentPending) return;
+    if (persona.id === currentActive && currentPending === null) return;
+    if (
+      sessionId !== null &&
+      (useProfileProposalsStore.getState().pendingBySession[sessionId] ?? 0) > 0
+    ) {
+      setPersonaBlockedReason(t("chat.persona.pendingHitl"));
+      return;
+    }
+    setPersonaBlockedReason(null);
+    setPersonaAnnouncement(
+      t("chat.persona.announceSwitch", { name: persona.name }),
+    );
+    if (sessionId === null) {
+      store.setPersonaForSession(sessionKey, currentActive);
+      store.setPendingPersona(sessionKey, persona.id);
+      store.setPendingPersonaApplied(sessionKey, false);
+      return;
+    }
+    if (sending) {
+      store.setPendingPersona(sessionId, persona.id);
+      store.setPendingPersonaApplied(sessionId, false);
+      return;
+    }
+    await applyPersonaSwitch(sessionId, persona.id);
+  };
+
+  const undoPersonaSwitch = async (): Promise<void> => {
+    const store = useChatStore.getState();
+    const sessionId = store.activeSessionId;
+    const sessionKey = sessionId ?? "draft";
+    const pending = store.pendingPersonaIdBySession[sessionKey] ?? null;
+    if (pending === null) return;
+    const applied = Boolean(store.pendingPersonaAppliedBySession[sessionKey]);
+    const previous =
+      store.personaBySession[sessionKey] ??
+      personaBootstrap?.default?.persona_id ??
+      null;
+    store.clearPendingPersona(sessionKey);
+    setPersonaBlockedReason(null);
+    setPersonaAnnouncement(null);
+    if (sessionId !== null && applied && previous !== null) {
+      try {
+        await personaApi.switchSessionPersona(sessionId, previous);
+      } catch (error) {
+        blockPersonaSwitch(personaApi.personaErrorCode(error));
+      }
+    }
+  };
+
+  const stopAndSwitchPersona = async (): Promise<void> => {
+    const store = useChatStore.getState();
+    const sessionId = store.activeSessionId;
+    const pending = sessionId
+      ? (store.pendingPersonaIdBySession[sessionId] ?? null)
+      : null;
+    if (sessionId === null || pending === null) return;
+    await stream.stop();
+    await applyPersonaSwitch(sessionId, pending);
+  };
+
+  const setDefaultPersona = async (persona: Persona): Promise<void> => {
+    if (!personaOnline) {
+      setPersonaBlockedReason(t("chat.persona.offline"));
+      return;
+    }
+    try {
+      const result = await personaApi.setPersonaDefault(persona.id);
+      setPersonaBootstrap((current) =>
+        current === null
+          ? current
+          : {
+              ...current,
+              default: result,
+              personas: current.personas?.map((row) => ({
+                ...row,
+                is_default: row.id === result.persona_id,
+              })),
+            },
+      );
+      setPersonaBlockedReason(null);
+    } catch (error) {
+      const code = personaApi.personaErrorCode(error);
+      setPersonaBlockedReason(
+        code === "default_locked"
+          ? t("chat.persona.defaultLocked")
+          : t("chat.persona.defaultError"),
+      );
+    }
+  };
+
+  // Queued switch: the pin POST waits until the in-flight turn stops, so
+  // the user's current reply is never aborted silently (plan 87a A10).
+  useEffect(() => {
+    if (!personaOnline || sending) return;
+    if (activeSessionId === null) return;
+    if (personaPendingId === null || personaPendingApplied) return;
+    if (
+      (useProfileProposalsStore.getState().pendingBySession[activeSessionId] ?? 0) >
+      0
+    ) {
+      setPersonaBlockedReason(t("chat.persona.pendingHitl"));
+      return;
+    }
+    void applyPersonaSwitch(activeSessionId, personaPendingId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    sending,
+    personaOnline,
+    activeSessionId,
+    personaPendingId,
+    personaPendingApplied,
+  ]);
+
   useEffect(() => {
     // Reconcile card statuses from the list endpoint (metadata is a
     // snapshot; resolves elsewhere — other surface, session deleted —
     // must flip cards here too).
     void useProfileProposalsStore.getState().hydrate();
   }, []);
+
+  // Persona bootstrap: one round trip gives the visible rows, the resolved
+  // default, the conversation pin and the tool catalog. The header keeps
+  // the previous list while a new session loads (no layout shift).
+  useEffect(() => {
+    let cancelled = false;
+    setPersonaLoading(true);
+    void personaApi
+      .fetchPersonaBootstrap(activeSessionId)
+      .then((data) => {
+        if (cancelled) return;
+        setPersonaBootstrap(data);
+        setPersonaError(null);
+        const pinned = data.pinned;
+        const resolved =
+          pinned !== null && typeof pinned === "object"
+            ? pinned.persona_id
+            : pinned === "deleted"
+              ? null
+              : (data.default?.persona_id ?? null);
+        useChatStore
+          .getState()
+          .setPersonaForSession(activeSessionId ?? "draft", resolved ?? null);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setPersonaError(t("chat.persona.loadError"));
+      })
+      .finally(() => {
+        if (!cancelled) setPersonaLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // `t` is stable per language; a language change should re-render copy.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSessionId, personaReloadToken]);
 
   useEffect(() => {
     // Done turns refetch the persisted pair; interrupted turns now persist
@@ -265,13 +515,62 @@ export function useCareerChat() {
     const content =
       draft.trim() ||
       getDraft(useChatStore.getState().activeSessionId).trim();
+    // `/persona` opens the picker and never calls the API (plan 87a §10.3).
+    if (content.toLowerCase() === "/persona") {
+      writeDraft(useChatStore.getState().activeSessionId, "");
+      setDraftState("");
+      if (!personaOnline) {
+        setPersonaBlockedReason(t("chat.persona.offline"));
+        return;
+      }
+      setPersonaPickerOpen(true);
+      return;
+    }
     if (content === "" || sending) {
       return;
     }
+    const personaDeleted =
+      personaBootstrap?.enabled === true && personaBootstrap.pinned === "deleted";
+    if (personaDeleted) {
+      setPersonaBlockedReason(t("chat.persona.deletedBlock"));
+      return;
+    }
+    const draftSessionKey = useChatStore.getState().activeSessionId ?? "draft";
+    const previousActive =
+      useChatStore.getState().personaBySession[draftSessionKey] ?? null;
     if (useChatStore.getState().activeSessionId === null) {
       await newSession();
     }
-    const store = useChatStore.getState();
+    let store = useChatStore.getState();
+    const sessionId = store.activeSessionId;
+    if (sessionId === null) {
+      return;
+    }
+    if (draftSessionKey === "draft") {
+      // First send: move the draft choice onto the new conversation. The
+      // server pin is applied below, before the message is streamed.
+      const draftPending = store.pendingPersonaIdBySession.draft ?? null;
+      store.setPersonaForSession(sessionId, previousActive);
+      if (draftPending !== null) {
+        store.setPendingPersona(sessionId, draftPending);
+        store.clearPendingPersona("draft");
+      }
+    }
+    store = useChatStore.getState();
+    const pending = store.pendingPersonaIdBySession[sessionId] ?? null;
+    if (pending !== null) {
+      const applied = Boolean(store.pendingPersonaAppliedBySession[sessionId]);
+      if (!applied) {
+        const ok = await applyPersonaSwitch(sessionId, pending);
+        if (!ok) return;
+      }
+      // The first send is the moment the trigger flips from Active +
+      // Pending to the chosen persona (A27).
+      useChatStore.getState().setPersonaForSession(sessionId, pending);
+      useChatStore.getState().clearPendingPersona(sessionId);
+      setPersonaAnnouncement(null);
+    }
+    store = useChatStore.getState();
     writeDraft(store.activeSessionId, "");
     setDraftState("");
     const attachments = useChatStore.getState().attachments;
@@ -377,6 +676,30 @@ export function useCareerChat() {
     loadSessions,
     openSession,
     newSession,
+    personaBootstrap,
+    personaLoading,
+    personaError,
+    personaOnline,
+    personaActiveId,
+    personaPendingId,
+    personaPendingApplied,
+    personaPickerOpen,
+    personaBlockedReason,
+    personaAnnouncement,
+    switchPersona,
+    undoPersonaSwitch,
+    stopAndSwitchPersona,
+    setDefaultPersona,
+    openPersonaPicker: () => {
+      if (!personaOnline) {
+        setPersonaBlockedReason(t("chat.persona.offline"));
+        return;
+      }
+      setPersonaPickerOpen(true);
+    },
+    closePersonaPicker: () => setPersonaPickerOpen(false),
+    retryPersonas: () => setPersonaReloadToken((value) => value + 1),
+    dismissPersonaNotice: () => setPersonaBlockedReason(null),
   };
 }
 

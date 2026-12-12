@@ -63,3 +63,13 @@ provider_subscriptions.filters :: keep-open user visibility filter document
 source_prefs.filters :: keep-open user overlay filter document (visibility narrows, no source creation)
 migration_archive.old_value :: keep-open exact pre-fold value blob (data-migration rollback evidence)
 audit_events.details :: typed-out bounded display metadata (is_admin/is_active; never secrets)
+# plan 87a personas: every payload is a server-projected closed shape (plan 87 §4.6/§4.7).
+ai_persona_versions.variables_schema :: typed-out server projection of the code allowlist (additionalProperties false)
+ai_persona_versions.generation_config :: typed-out bounded generation schema (unknown keys rejected)
+ai_persona_skill_defaults.variables :: typed-out scalar map validated by the skill's variables_schema
+ai_skill_packs.tool_keys :: typed-out list[str] tool keys a skill may pre-bind (only from the bound set)
+ai_skill_packs.variables_schema :: typed-out scalar-map schema for the skill's default variables
+profile_proposals.variable_snapshot :: typed-out frozen runtime values ({now, user display, locale, response_language})
+profile_proposals.bound_tool_keys :: typed-out list[str] sorted frozen bound-tool set
+ai_generations.skill_version_ids :: typed-out list[uuid] skill versions that served the turn
+ai_generations.bound_tool_keys :: typed-out list[str] sorted bound-tool set

@@ -31,6 +31,8 @@ const map = JSON.parse(
         group: string;
         admin?: boolean;
         scope?: string;
+        domains?: string[];
+        note?: string;
         sections?: { id: string; domains: string[]; status?: string }[];
       }[];
     }
@@ -199,6 +201,38 @@ describe("settings-map contract", () => {
       (section) => section.id === "hygiene",
     );
     expect(hygieneSection?.domains).toEqual(["tools.posting-hygiene"]);
+  });
+
+  // Plan 87a: personal and instance personas are two tools tabs over one
+  // tools.personas domain; neither may host another group's domains.
+  it("declares the persona tabs over the tools.personas domain", () => {
+    const domain = map.domains?.find((entry) => entry.id === "tools.personas");
+    expect(domain).toBeDefined();
+    expect(domain!.home).toEqual({ tab: "tools", section: "personas" });
+    expect(domain!.adopters?.["career-assistant"]).toMatch(/aligned.*87a/);
+
+    const personal = declared.find((tab) => tab.id === "personas");
+    expect(personal).toMatchObject({
+      group: "tools",
+      scope: "user",
+      domains: ["tools.personas"],
+    });
+    expect(Boolean(personal?.admin)).toBe(false);
+
+    const admin = declared.find((tab) => tab.id === "personas-admin");
+    expect(admin).toMatchObject({
+      group: "tools",
+      admin: true,
+      scope: "system",
+      domains: ["tools.personas"],
+    });
+
+    const personalNav = settingsNav.find((item) => item.to === "/settings/personas");
+    const adminNav = settingsNav.find((item) => item.to === "/settings/personas-admin");
+    expect(personalNav?.sectionKey).toBe("aiTools");
+    expect(personalNav?.adminOnly).toBeFalsy();
+    expect(adminNav?.sectionKey).toBe("aiTools");
+    expect(adminNav?.adminOnly).toBe(true);
   });
 
   it("automations is declared in the automations group", () => {

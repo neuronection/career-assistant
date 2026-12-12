@@ -247,6 +247,12 @@
               "description": "Why some assistant tools run freely, some need your enablement, and destructive ones always become two-step approval cards."
             },
             {
+              "id": "personas-guide",
+              "file": "user/personas.md",
+              "title": "Personas",
+              "description": "Choose a persona for a conversation, create personal presets, and understand the editor, defaults and the admin publish flow."
+            },
+            {
               "id": "interviews",
               "file": "user/interviews.md",
               "title": "Interview prep",
@@ -443,6 +449,12 @@
               "file": "dev/ai-layer.md",
               "title": "AI layer",
               "description": "The gateway-only invocation path, tasks and capabilities, agents, LangGraph flows, tools, skill packs, embeddings and MCP."
+            },
+            {
+              "id": "personas",
+              "file": "dev/personas.md",
+              "title": "Personas",
+              "description": "The personal and instance surfaces, the shared editor contract, tool matrix adapter, publish/default/lock rules and the conformance tests."
             },
             {
               "id": "scheduler-and-jobs",
