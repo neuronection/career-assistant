@@ -2596,6 +2596,126 @@
     },
     {
       "method": "GET",
+      "name": "get_defaults_api_v1_ai_admin_persona_defaults_get",
+      "path": "/api/v1/ai/admin/persona-defaults",
+      "resource": "tools.personas",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/personas-admin"
+    },
+    {
+      "method": "PUT",
+      "name": "set_defaults_api_v1_ai_admin_persona_defaults_put",
+      "path": "/api/v1/ai/admin/persona-defaults",
+      "resource": "tools.personas",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/personas-admin"
+    },
+    {
+      "method": "PUT",
+      "name": "set_default_lock_api_v1_ai_admin_persona_defaults_lock_put",
+      "path": "/api/v1/ai/admin/persona-defaults/lock",
+      "resource": "tools.personas",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/personas-admin"
+    },
+    {
+      "method": "GET",
+      "name": "list_personas_api_v1_ai_admin_personas_get",
+      "path": "/api/v1/ai/admin/personas",
+      "resource": "tools.personas",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/personas-admin"
+    },
+    {
+      "method": "POST",
+      "name": "create_persona_api_v1_ai_admin_personas_post",
+      "path": "/api/v1/ai/admin/personas",
+      "resource": "tools.personas",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/personas-admin"
+    },
+    {
+      "method": "GET",
+      "name": "get_persona_api_v1_ai_admin_personas__persona_id__get",
+      "path": "/api/v1/ai/admin/personas/{persona_id}",
+      "resource": "tools.personas",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/personas-admin"
+    },
+    {
+      "method": "PATCH",
+      "name": "update_persona_api_v1_ai_admin_personas__persona_id__patch",
+      "path": "/api/v1/ai/admin/personas/{persona_id}",
+      "resource": "tools.personas",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/personas-admin"
+    },
+    {
+      "method": "POST",
+      "name": "archive_persona_api_v1_ai_admin_personas__persona_id__archive_post",
+      "path": "/api/v1/ai/admin/personas/{persona_id}/archive",
+      "resource": "tools.personas",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/personas-admin"
+    },
+    {
+      "method": "POST",
+      "name": "publish_persona_api_v1_ai_admin_personas__persona_id__publish_post",
+      "path": "/api/v1/ai/admin/personas/{persona_id}/publish",
+      "resource": "tools.personas",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/personas-admin"
+    },
+    {
+      "method": "GET",
+      "name": "list_versions_api_v1_ai_admin_personas__persona_id__versions_get",
+      "path": "/api/v1/ai/admin/personas/{persona_id}/versions",
+      "resource": "tools.personas",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/personas-admin"
+    },
+    {
+      "method": "GET",
+      "name": "diff_version_api_v1_ai_admin_personas__persona_id__versions__version__diff_get",
+      "path": "/api/v1/ai/admin/personas/{persona_id}/versions/{version}/diff",
+      "resource": "tools.personas",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/personas-admin"
+    },
+    {
+      "method": "POST",
+      "name": "restore_version_api_v1_ai_admin_personas__persona_id__versions__version__restore_post",
+      "path": "/api/v1/ai/admin/personas/{persona_id}/versions/{version}/restore",
+      "resource": "tools.personas",
+      "role": "is_admin",
+      "scope": "system",
+      "source": "app.main:app route table",
+      "ui_route": "/settings/personas-admin"
+    },
+    {
+      "method": "GET",
       "name": "list_assignments",
       "path": "/api/v1/ai/assignments",
       "resource": "ai.tasks",

@@ -23,6 +23,21 @@ export type PersonaSkill = components["schemas"]["SkillDefaultOut"];
 export type PersonaSkillIn = components["schemas"]["SkillDefaultIn"];
 export type PersonaPreview = components["schemas"]["PreviewOut"];
 export type PersonaSwitch = components["schemas"]["PersonaSwitchOut"];
+export type PersonaVersion = components["schemas"]["PersonaVersionOut"];
+export type PersonaVersionDiff = components["schemas"]["VersionDiffOut"];
+export type PersonaToolCatalogEntry = components["schemas"]["ToolCatalogEntry"];
+export type PublishPayload = components["schemas"]["PublishIn"];
+
+/** A published bank skill pack that a persona may activate (the
+ * `/ai/skill-packs` read surface; no version id is exposed, so a null pin
+ * follows the latest published version). */
+export interface PersonaSkillPack {
+  key: string;
+  version: number;
+  title: string;
+  task: string;
+  instructions: string;
+}
 
 /** A domain error whose `detail` carries the server's stable code. */
 export class PersonaApiError extends Error {
@@ -186,5 +201,98 @@ export async function switchSessionPersona(
     `/chat/sessions/${sessionId}/persona`,
     locale ? { persona_id: personaId, locale } : { persona_id: personaId },
   );
+  return data;
+}
+
+// ------------------------------------------------- instance admin surface
+
+export async function listAdminPersonas(status?: string): Promise<Persona[]> {
+  const { data } = await api.get<Persona[]>("/ai/admin/personas", {
+    params: status ? { status } : {},
+  });
+  return data;
+}
+
+export async function fetchAdminPersona(id: string): Promise<PersonaDetail> {
+  const { data } = await api.get<PersonaDetail>(`/ai/admin/personas/${id}`);
+  return data;
+}
+
+export async function createAdminPersona(payload: PersonaCreate): Promise<Persona> {
+  const { data } = await api.post<Persona>("/ai/admin/personas", payload);
+  return data;
+}
+
+export async function updateAdminPersona(
+  id: string,
+  payload: PersonaUpdate,
+): Promise<Persona> {
+  const { data } = await api.patch<Persona>(`/ai/admin/personas/${id}`, payload);
+  return data;
+}
+
+export async function publishPersona(
+  id: string,
+  payload: PublishPayload,
+): Promise<Persona> {
+  const { data } = await api.post<Persona>(`/ai/admin/personas/${id}/publish`, payload);
+  return data;
+}
+
+export async function archivePersona(id: string): Promise<Persona> {
+  const { data } = await api.post<Persona>(`/ai/admin/personas/${id}/archive`);
+  return data;
+}
+
+export async function fetchPersonaVersions(id: string): Promise<PersonaVersion[]> {
+  const { data } = await api.get<PersonaVersion[]>(`/ai/admin/personas/${id}/versions`);
+  return data;
+}
+
+export async function diffPersonaVersion(
+  id: string,
+  version: number,
+  against?: number,
+): Promise<PersonaVersionDiff> {
+  const { data } = await api.get<PersonaVersionDiff>(
+    `/ai/admin/personas/${id}/versions/${version}/diff`,
+    { params: against === undefined ? {} : { against } },
+  );
+  return data;
+}
+
+export async function restorePersonaVersion(
+  id: string,
+  version: number,
+): Promise<PersonaVersion> {
+  const { data } = await api.post<PersonaVersion>(
+    `/ai/admin/personas/${id}/versions/${version}/restore`,
+  );
+  return data;
+}
+
+export async function fetchAdminDefault(): Promise<PersonaDefault> {
+  const { data } = await api.get<PersonaDefault>("/ai/admin/persona-defaults", {
+    params: { scope: "system" },
+  });
+  return data;
+}
+
+export async function setAdminDefault(personaId: string): Promise<PersonaDefault> {
+  const { data } = await api.put<PersonaDefault>("/ai/admin/persona-defaults", {
+    persona_id: personaId,
+  });
+  return data;
+}
+
+export async function setAdminDefaultLock(locked: boolean): Promise<PersonaDefault> {
+  const { data } = await api.put<PersonaDefault>("/ai/admin/persona-defaults/lock", {
+    locked,
+  });
+  return data;
+}
+
+export async function fetchSkillPacks(): Promise<PersonaSkillPack[]> {
+  const { data } = await api.get<PersonaSkillPack[]>("/ai/skill-packs");
   return data;
 }

@@ -1,0 +1,67 @@
+# Personas
+
+Personas are scoped, versioned behavior presets layered over the existing chat
+prompt. Career implements `user` and `system` scopes only: personal rows live
+under `/settings/personas`, instance rows under `/settings/personas-admin`
+(admin-only), and both are declared as the single `tools.personas` domain in
+`contracts/settings-map.json`. The admin API is mapped to `tools.personas` in
+`contracts/admin-routes.source.json` and the generated
+`contracts/admin-routes.json`.
+
+## Surface split
+
+| Surface | Route | Rows | Actions |
+|---|---|---|---|
+| Personal | `/settings/personas` | visible user, system and built-in rows | create, edit/delete own, duplicate copyable, make default |
+| Admin | `/settings/personas-admin` | system rows only | create, edit, publish, archive/delete, duplicate, default, lock |
+
+The personal list is read-only for system rows; duplicating one creates a user
+copy (`POST /ai/personas/{id}/duplicate`) and names any tools the caller no
+longer has. The admin editor sends one `PATCH /ai/admin/personas/{id}` with the
+nested `tool_rules`, `skill_defaults` and `locales`, so the server keeps the
+version/audit transaction intact.
+
+## Editor contract
+
+`components/settings/personas/PersonaEditor.tsx` is the single editor for both
+scopes. It uses the shared `AdminResourceEditor` save bar and
+`SettingsSectionCard`s, and composes:
+
+- `TemplatePromptField` with `PERSONA_VARIABLES` (mirrors
+  `backend/app/ai/personas/variables.py`). The library already blocks unknown
+  tokens, unsupported syntax, substitutions over 100 and the 8 KB cap; the
+  editor repeats the checks before saving so a stale library cannot bypass them.
+- `PersonaToolMatrix`, an adapter over the library `ToolAccessMatrix`. The
+  catalogue comes from `GET /ai/personas/bootstrap`; `available && entitled`
+  becomes selectable, unavailable rows keep their reason, and a synthetic
+  `load_skill` row is always-on because the main-chat registry excludes internal
+  infrastructure.
+- Locale variants restricted to `en, de, el, es, fr, zh-Hans`; the picker uses
+  the library endonyms and the editor labels authored/machine and needs-review.
+- A local sample-value preview (`renderPreview`) and a read-only generation
+  bounds block when the current version carries one.
+
+The editor is a full page (`/settings/personas/:id`, `.../new`), not a modal.
+Dirty state drives `beforeunload` and `Cmd`/`Ctrl`+`S`; a failed save leaves the
+draft untouched. Publish fetches the latest version diff, requires a change note
+and sends its `diff_hash`; a changed hash surfaces as a retryable server error.
+
+## Accessibility and i18n
+
+Tool groups are library `fieldset`/`legend`s, error summaries and field errors
+use `role=alert`, counters use `aria-live=polite`, and rows expose the native
+switch role. Persona names and descriptions are data, never `t()`; every new UI
+key exists in all six locale dictionaries and the editor labels a missing
+translation rather than showing a raw key.
+
+## Tests
+
+- `frontend/src/tests/personaEditor.test.tsx` — load, matrix groups/risks,
+  always-on rows, validation, Ctrl+S/beforeunload, save-error draft retention,
+  create, axe.
+- `frontend/src/tests/personasPage.test.tsx` — list badges/search, error/retry,
+  duplicate/dropped tools, typed-echo delete, admin publish diff/note, default
+  lock and the non-admin redirect.
+- `frontend/src/tests/adminSurface.test.ts` — `tools.personas` route,
+  permission, audit and destructive/step-up declaration.
+- `frontend/src/tests/settingsMap.test.ts` — the two tabs and the domain home.

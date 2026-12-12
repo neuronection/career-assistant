@@ -273,7 +273,7 @@ describe("SettingsShell glue (app)", () => {
     );
     expect(
       container.querySelectorAll('[data-as="settings-shell-navitem"]').length
-    ).toBe(5);
+    ).toBe(6);
     expect(screen.getByText("account body")).toBeInTheDocument();
     await expectNoA11yViolations(container);
   });
@@ -294,7 +294,7 @@ describe("SettingsShell glue (app)", () => {
     );
     expect(
       container.querySelectorAll('[data-as="settings-shell-navitem"]').length
-    ).toBe(12);
+    ).toBe(14);
     await expectNoA11yViolations(container);
   });
 
@@ -315,7 +315,7 @@ describe("SettingsShell glue (app)", () => {
     expect(screen.queryByText("Storage")).not.toBeInTheDocument();
     expect(
       container.querySelectorAll('[data-as="settings-shell-navitem"]').length
-    ).toBe(11);
+    ).toBe(13);
   });
 });
 
