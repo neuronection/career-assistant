@@ -14,7 +14,7 @@ def test_step_up_is_recorded_as_a_dated_delta() -> None:
     assert "Step-up is a recorded delta, not a mechanism" in text
     assert "auth-kit now\n  exposes a step-up seam" in text
     assert 'step_up_mode="delta"' in text
-    assert "ADR-0082 delta — career" in text
+    assert "Admin-surface delta — career" in text
     assert 'mode: "delta"' in text
     assert 'owner: "career"' in text
     assert 'expiry: "2027-02-01"' in text
