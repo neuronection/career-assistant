@@ -286,12 +286,9 @@
       "http": "required",
       "resources": {
         "tools.personas": {
-          "status": "pending",
-          "owner": "dev",
-          "phase": "89-1",
-          "expiry": "2027-06-30",
-          "reason": "Career personas move from /ai/personas and /ai/admin/personas; defaults move in 89-1b under aliases.",
-          "conformance": "tests/test_api_surface.py",
+          "status": "aligned",
+          "owner": "career",
+          "conformance": "backend/tests/test_api_surface.py",
           "variants": [
             "user",
             "admin-tenant"
