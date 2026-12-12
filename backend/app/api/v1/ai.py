@@ -1,14 +1,18 @@
 import re
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from pydantic import BaseModel
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.gateway import transcribe_audio
 from app.ai.transcribe import TranscriptionUnsupported
 from app.core.database import get_db
 from app.core.errors import AINotConfiguredError, DomainError
+from app.models.skill_pack_model import AISkillPack
+from app.schemas.skill_packs import SkillPackOut
 from app.services.deps import get_current_user
 
 router = APIRouter(tags=["ai"])
@@ -22,33 +26,40 @@ class TranscribeOut(BaseModel):
     model: str
 
 
-@router.get("/ai/skill-packs", response_model=list[dict])
+@router.get("/ai/skill-packs", response_model=list[SkillPackOut])
 async def list_skill_packs(
     user=Depends(get_current_user), db: AsyncSession = Depends(get_db)
-) -> list[dict]:
-    """Published bank skill packs: task-steering
-    instruction packs, versioned and audited per call."""
-    from sqlalchemy import select
+) -> list[SkillPackOut]:
+    """Skill-pack versions a persona may pin.
 
-    from app.models.skill_pack_model import AISkillPack
-
+    Bank/system packs and the caller's own user-scope packs are listed with
+    the immutable version UUID; ``active`` marks the latest published version
+    per key (the version an unpinned default follows). Non-chat tasks keep
+    their normal gateway resolution — this read surface only reports them.
+    """
+    scope_filter = or_(AISkillPack.scope == "system", AISkillPack.user_id == user.id)
     rows = await db.execute(
         select(AISkillPack)
-        .where(
-            AISkillPack.status == "published",
-            AISkillPack.author_key == "bank",
-        )
-        .order_by(AISkillPack.task, AISkillPack.version.desc())
+        .where(AISkillPack.status == "published", scope_filter)
+        .order_by(AISkillPack.key, AISkillPack.version.desc())
     )
+    packs = list(rows.scalars().all())
+    latest: dict[str, uuid.UUID] = {}
+    for pack in packs:
+        latest.setdefault(pack.key, pack.id)
     return [
-        {
-            "key": pack.key,
-            "version": pack.version,
-            "title": pack.title,
-            "task": pack.task,
-            "instructions": pack.instructions,
-        }
-        for pack in rows.scalars().all()
+        SkillPackOut(
+            id=pack.id,
+            key=pack.key,
+            version=pack.version,
+            title=pack.title,
+            task=pack.task,
+            scope=pack.scope,
+            status=pack.status,
+            active=latest[pack.key] == pack.id,
+            instructions=pack.instructions,
+        )
+        for pack in packs
     ]
 
 

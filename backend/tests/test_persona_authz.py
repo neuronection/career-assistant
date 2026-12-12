@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 from sqlalchemy import select
 
@@ -171,6 +173,62 @@ async def test_user_persona_stores_restricted_engine_and_projection(client, db, 
     assert version.template_engine == "restricted"
     assert "user.first_name" in version.variables_schema
     assert "env.SECRET" not in version.variables_schema
+
+
+async def test_skill_default_pins_a_version_and_rejects_stale_foreign_ids(client, db, auth_headers):
+    from tests.persona_factory import make_skill_pack, make_user
+
+    await _enable(db)
+    pack = await make_skill_pack(db, key="pin-tips")
+    created = await _create(
+        client,
+        auth_headers,
+        name="Pinned skill",
+        skill_defaults=[
+            {
+                "skill_key": "pin-tips",
+                "skill_version_id": str(pack.id),
+                "activation": "available",
+            }
+        ],
+    )
+    assert created.status_code == 201, created.text
+    persona_id = created.json()["id"]
+    detail = await client.get(f"/api/v1/ai/personas/{persona_id}", headers=auth_headers)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["skills"][0]["skill_version_id"] == str(pack.id)
+
+    stale = await _create(
+        client,
+        auth_headers,
+        name="Stale skill",
+        skill_defaults=[
+            {
+                "skill_key": "pin-tips",
+                "skill_version_id": str(uuid.uuid4()),
+                "activation": "available",
+            }
+        ],
+    )
+    assert stale.status_code == 422, stale.text
+    assert stale.json()["detail"]["code"] == "skill_unavailable"
+
+    other = await make_user(db, email="skill-owner@example.test")
+    foreign = await make_skill_pack(db, key="foreign-tips", scope="user", user_id=other.id)
+    rejected = await _create(
+        client,
+        auth_headers,
+        name="Foreign skill",
+        skill_defaults=[
+            {
+                "skill_key": "foreign-tips",
+                "skill_version_id": str(foreign.id),
+                "activation": "available",
+            }
+        ],
+    )
+    assert rejected.status_code == 422, rejected.text
+    assert rejected.json()["detail"]["code"] == "skill_unavailable"
 
 
 async def test_admin_mutation_writes_audit_in_same_transaction(client, db, auth_headers):
@@ -414,3 +472,134 @@ async def test_injected_audit_failure_rolls_back_the_mutation(
     assert (
         await db.execute(select(AIPersona).where(AIPersona.name == "Never saved"))
     ).scalars().first() is None
+
+
+async def test_admin_preview_renders_an_unpublished_draft_without_persisting(
+    client, db, auth_headers
+):
+    await _enable(db)
+    created = (
+        await client.post(
+            "/api/v1/ai/admin/personas",
+            json={"name": "Preview draft", "prompt_template": "Published says hi."},
+            headers=auth_headers,
+        )
+    ).json()
+    persona_id = created["id"]
+    patched = await client.patch(
+        f"/api/v1/ai/admin/personas/{persona_id}",
+        json={"prompt_template": "Draft says hi to {{user.first_name}}."},
+        headers=auth_headers,
+    )
+    assert patched.status_code == 200, patched.text
+
+    response = await client.post(
+        f"/api/v1/ai/admin/personas/{persona_id}/preview",
+        json={"version": 2, "sample": {"user.first_name": "Ada"}},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["rendered_persona_layer"] == "Draft says hi to Ada."
+    assert body["token_estimate"] >= 1
+    assert body["unknown_variables"] == []
+    assert body["fallback"] is False
+
+    versions = (
+        await client.get(f"/api/v1/ai/admin/personas/{persona_id}/versions", headers=auth_headers)
+    ).json()
+    assert [row["version"] for row in versions] == [1, 2]
+
+
+async def test_admin_preview_is_admin_gated_and_hides_foreign_rows(client, db, auth_headers):
+    await _enable(db)
+    other = await _register(client, "preview-other@example.com")
+    user_persona = (await _create(client, auth_headers, name="Private preview")).json()
+
+    # Non-admin caller never reaches the route, even for a row it owns.
+    forbidden = await client.post(
+        f"/api/v1/ai/admin/personas/{user_persona['id']}/preview",
+        json={"version": 1},
+        headers=other,
+    )
+    assert forbidden.status_code == 403
+
+    # The admin surface only sees system rows: a user-scope persona is a 404.
+    hidden = await client.post(
+        f"/api/v1/ai/admin/personas/{user_persona['id']}/preview",
+        json={"version": 1},
+        headers=auth_headers,
+    )
+    assert hidden.status_code == 404
+
+    missing = await client.post(
+        f"/api/v1/ai/admin/personas/{uuid.uuid4()}/preview",
+        json={"version": 1},
+        headers=auth_headers,
+    )
+    assert missing.status_code == 404
+
+
+async def test_admin_preview_rejects_invalid_version_and_malicious_templates(
+    client, db, auth_headers
+):
+    await _enable(db)
+    created = (
+        await client.post(
+            "/api/v1/ai/admin/personas",
+            json={"name": "Preview guard", "prompt_template": "Safe."},
+            headers=auth_headers,
+        )
+    ).json()
+    persona_id = created["id"]
+
+    no_version = await client.post(
+        f"/api/v1/ai/admin/personas/{persona_id}/preview",
+        json={"version": 99},
+        headers=auth_headers,
+    )
+    assert no_version.status_code == 404
+
+    for template, code in (
+        ("Hi {{ env.SECRET }}", "unknown_variable"),
+        ("{% if x %}yes{% endif %}", "unsupported_syntax"),
+        ("x" * (8 * 1024 + 1), "template_too_large"),
+    ):
+        response = await client.post(
+            f"/api/v1/ai/admin/personas/{persona_id}/preview",
+            json={"prompt_template": template},
+            headers=auth_headers,
+        )
+        assert response.status_code == 422, (template, response.text)
+        assert response.json()["detail"]["code"] == code
+
+
+async def test_admin_preview_never_writes_prompt_text_to_audit_or_logs(
+    client, db, auth_headers, caplog
+):
+    import logging
+
+    await _enable(db)
+    marker = "SENSITIVE-PREVIEW-MARKER"
+    created = (
+        await client.post(
+            "/api/v1/ai/admin/personas",
+            json={"name": "Preview secrecy", "prompt_template": "Safe."},
+            headers=auth_headers,
+        )
+    ).json()
+    persona_id = created["id"]
+
+    with caplog.at_level(logging.DEBUG):
+        response = await client.post(
+            f"/api/v1/ai/admin/personas/{persona_id}/preview",
+            json={"prompt_template": f"Show {marker} and {{user.first_name}}."},
+            headers=auth_headers,
+        )
+    assert response.status_code == 200, response.text
+    assert marker in response.json()["rendered_persona_layer"]
+    assert marker not in caplog.text
+
+    events = (await db.execute(select(AuditEvent))).scalars().all()
+    assert all(marker not in (event.resource or "") for event in events)
+    assert not any("preview" in (event.action or "") for event in events)

@@ -28,16 +28,10 @@ export type PersonaVersionDiff = components["schemas"]["VersionDiffOut"];
 export type PersonaToolCatalogEntry = components["schemas"]["ToolCatalogEntry"];
 export type PublishPayload = components["schemas"]["PublishIn"];
 
-/** A published bank skill pack that a persona may activate (the
- * `/ai/skill-packs` read surface; no version id is exposed, so a null pin
- * follows the latest published version). */
-export interface PersonaSkillPack {
-  key: string;
-  version: number;
-  title: string;
-  task: string;
-  instructions: string;
-}
+/** A published skill-pack version a persona may pin. The generated schema
+ * carries the immutable version UUID plus its number, key/title and whether
+ * it is the current (latest published) version for its key. */
+export type PersonaSkillPack = components["schemas"]["SkillPackOut"];
 
 /** A domain error whose `detail` carries the server's stable code. */
 export class PersonaApiError extends Error {
@@ -177,6 +171,17 @@ export async function previewPersona(
   payload: components["schemas"]["PreviewIn"],
 ): Promise<PersonaPreview> {
   const { data } = await api.post<PersonaPreview>(`/ai/personas/${id}/preview`, payload);
+  return data;
+}
+
+export async function previewAdminPersona(
+  id: string,
+  payload: components["schemas"]["AdminPreviewIn"],
+): Promise<PersonaPreview> {
+  const { data } = await api.post<PersonaPreview>(
+    `/ai/admin/personas/${id}/preview`,
+    payload,
+  );
   return data;
 }
 

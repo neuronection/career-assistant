@@ -1186,6 +1186,51 @@ async def tool_rules_with_state(
     return result
 
 
+def _preview_render(
+    template: str,
+    notes: str,
+    context: Mapping[str, Any],
+    *,
+    unknown_as_fallback: bool,
+) -> dict[str, Any]:
+    """Render a preview through the restricted renderer + code allowlist.
+
+    ``unknown_as_fallback`` keeps the user preview's result contract (a typed
+    unknown token becomes ``fallback`` rather than a 422). The admin preview
+    passes ``False`` so a malicious/unknown token is rejected outright.
+    """
+    if notes:
+        template = f"{template}\n\n{notes}".strip()
+    outcome = render_persona_safe(
+        {
+            "prompt_template": template,
+            "variables_schema": _variables_schema(),
+            "template_engine": "restricted",
+        },
+        context,
+        ALLOWED_VARIABLES,
+    )
+    if not outcome["ok"]:
+        error = outcome.get("error") or {}
+        code = error.get("code")
+        if unknown_as_fallback and code == "unknown_variable":
+            token = error.get("token")
+            return {
+                "rendered_persona_layer": "",
+                "token_estimate": 0,
+                "unknown_variables": [token] if token else [],
+                "fallback": True,
+            }
+        raise PersonaApiError(422, code or "invalid_template", error.get("message", "invalid"))
+    rendered = str(outcome["output"])
+    return {
+        "rendered_persona_layer": rendered,
+        "token_estimate": max(1, len(rendered) // 4),
+        "unknown_variables": [],
+        "fallback": False,
+    }
+
+
 async def preview_persona(
     db: AsyncSession,
     user: User,
@@ -1202,37 +1247,48 @@ async def preview_persona(
     notes = language_notes
     if notes is None:
         notes = detail.current_version.language_notes if detail.current_version else ""
-    context = _sample_context(user, sample)
-    if notes:
-        template = f"{template}\n\n{notes}".strip()
-    outcome = render_persona_safe(
-        {
-            "prompt_template": template,
-            "variables_schema": _variables_schema(),
-            "template_engine": "restricted",
-        },
-        context,
-        ALLOWED_VARIABLES,
+    return _preview_render(
+        template,
+        notes,
+        _sample_context(user, sample),
+        unknown_as_fallback=True,
     )
-    if not outcome["ok"]:
-        error = outcome.get("error") or {}
-        code = error.get("code")
-        if code == "unknown_variable":
-            token = error.get("token")
-            return {
-                "rendered_persona_layer": "",
-                "token_estimate": 0,
-                "unknown_variables": [token] if token else [],
-                "fallback": True,
-            }
-        raise PersonaApiError(422, code or "invalid_template", error.get("message", "invalid"))
-    rendered = str(outcome["output"])
-    return {
-        "rendered_persona_layer": rendered,
-        "token_estimate": max(1, len(rendered) // 4),
-        "unknown_variables": [],
-        "fallback": False,
-    }
+
+
+async def preview_persona_admin(
+    db: AsyncSession,
+    user: User,
+    persona_id: uuid.UUID,
+    *,
+    sample: Mapping[str, Any],
+    version: int | None = None,
+    prompt_template: str | None = None,
+    language_notes: str | None = None,
+) -> dict[str, Any]:
+    """Preview a system-persona version/draft without persisting anything.
+
+    The persona lookup is system-scope only, so a user's private or another
+    tenant's row is a hidden 404. A stored draft (``published_at is None``)
+    is readable here because the admin surface already serializes it; the
+    response never includes prompt text in audit/log output and the render
+    context stays the code-owned sample projection.
+    """
+    persona = await _system_persona(db, persona_id)
+    row = (
+        await _version_by_number(db, persona, version)
+        if version is not None
+        else await _current_version(db, persona)
+    )
+    template = (
+        prompt_template if prompt_template is not None else (row.prompt_template if row else "")
+    )
+    notes = language_notes if language_notes is not None else (row.language_notes if row else "")
+    return _preview_render(
+        template,
+        notes,
+        _sample_context(user, sample),
+        unknown_as_fallback=False,
+    )
 
 
 def _sample_context(user: User, sample: Mapping[str, Any]) -> dict[str, Any]:
@@ -1703,6 +1759,7 @@ __all__ = [
     "pending_switch_blocked",
     "persona_out_defaults",
     "preview_persona",
+    "preview_persona_admin",
     "publish_persona",
     "replace_locales",
     "replace_skills",

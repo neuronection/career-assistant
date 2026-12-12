@@ -164,3 +164,61 @@ async def test_skill_packs_api_lists_published_bank_packs(
     assert keys == {p["key"] for p in bank_items("skill_packs")}
     tasks = {p["task"] for p in body}
     assert AITaskType.INTERVIEW_TURN.value in tasks
+
+
+async def test_skill_packs_api_exposes_version_uuid_status_and_active(
+    client, auth_headers, profile_ready, fixture_banks, db
+):
+    await _publish_all(db, fixture_banks)
+    body = (await client.get("/api/v1/ai/skill-packs", headers=auth_headers)).json()
+    assert body
+    for row in body:
+        assert UUID(row["id"])
+        assert isinstance(row["version"], int) and row["version"] >= 1
+        assert row["status"] == "published"
+        assert row["scope"] == "system"
+        assert row["active"] is True
+        assert row["title"] and row["key"] and row["task"]
+
+    # The same key may gain a newer published version; only the newest is
+    # active, and both immutable version ids stay listed for pinning.
+    db.add(
+        AISkillPack(
+            key="interview-prep-style",
+            version=2,
+            title="Interview coaching style guide",
+            task=AITaskType.INTERVIEW_TURN.value,
+            instructions="v2 instructions",
+            status="published",
+            author_user_id=None,
+            author_key="bank",
+            content_hash="x",
+        )
+    )
+    await db.commit()
+    rows = [
+        row
+        for row in (await client.get("/api/v1/ai/skill-packs", headers=auth_headers)).json()
+        if row["key"] == "interview-prep-style"
+    ]
+    assert [row["version"] for row in rows] == [2, 1]
+    assert [row["active"] for row in rows] == [True, False]
+
+
+async def test_skill_packs_api_lists_own_versions_and_hides_foreign_ones(
+    client, auth_headers, profile_ready, db
+):
+    from tests.persona_factory import make_skill_pack, make_user
+
+    me = UUID(_uid(auth_headers))
+    other = await make_user(db, email="skill-pack-other@example.test")
+    mine = await make_skill_pack(db, key="mine-tips", scope="user", user_id=me, status="published")
+    await make_skill_pack(db, key="theirs-tips", scope="user", user_id=other.id, status="published")
+    await make_skill_pack(db, key="draft-tips", status="draft")
+
+    body = (await client.get("/api/v1/ai/skill-packs", headers=auth_headers)).json()
+    by_key = {row["key"]: row for row in body}
+    assert by_key["mine-tips"]["id"] == str(mine.id)
+    assert by_key["mine-tips"]["scope"] == "user"
+    assert "theirs-tips" not in by_key
+    assert "draft-tips" not in by_key

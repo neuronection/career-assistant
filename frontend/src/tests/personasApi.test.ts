@@ -26,6 +26,7 @@ describe("persona API surface", () => {
       personaApi.fetchPersonaSkills,
       personaApi.putPersonaSkills,
       personaApi.previewPersona,
+      personaApi.previewAdminPersona,
       personaApi.fetchPersonaDefault,
       personaApi.setPersonaDefault,
       personaApi.switchSessionPersona,
