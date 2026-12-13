@@ -1705,6 +1705,23 @@
     "errorLastAdmin": "The last admin cannot be demoted or deactivated.",
     "title": "Users"
   },
+  "step_up": {
+    "title": "Confirm your identity",
+    "heading": "Extra verification required",
+    "description": "Re-authenticate to continue.",
+    "passwordLabel": "Password",
+    "submit": "Verify",
+    "invalid": "That password is incorrect. Try again.",
+    "locked": "Too many attempts — try again later.",
+    "failed": "Verification failed. Try again.",
+    "unavailable": "This session cannot be re-authenticated. Sign in again and retry.",
+    "actionRoleChange": "changing a role",
+    "actionGrantAdmin": "granting admin access",
+    "actionResetCredential": "resetting a password",
+    "actionForceLogout": "signing a user out",
+    "actionDelete": "deleting a user",
+    "actionBulk": "a bulk user action"
+  },
   "account": {
     "sessionsTitle": "Signed-in devices",
     "sessionsDescription": "Every login opens one session per device. Sign out the ones you don't recognize.",

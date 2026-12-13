@@ -65,7 +65,7 @@ from app.models.growth_model import (
     GrowthPlanStep,
     LearningResource,
 )
-from app.models.identity_model import AuditEvent, AuthSession, InstanceSetting
+from app.models.identity_model import AuditEvent, AuthSession, InstanceSetting, StepUpProof
 from app.models.interview_model import InterviewSession
 from app.models.job_model import Job, JobFamily, JobRelation, JobSkill, JobTag
 from app.models.localization_model import LabelOverride
@@ -256,6 +256,7 @@ __all__ = [
     "SkillRelation",
     "SkillTransferability",
     "SourcePref",
+    "StepUpProof",
     "University",
     "User",
     "UserChannelConfig",

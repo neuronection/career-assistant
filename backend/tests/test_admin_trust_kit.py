@@ -9,7 +9,7 @@ from nx_auth.protocols import LastAdminError
 from sqlalchemy import select
 
 from app.models.identity_model import AuditEvent as AuditEventRow
-from tests.conftest import auth_kit, session_headers, user_id_from_headers
+from tests.conftest import auth_kit, register_user, user_id_from_headers
 
 
 class _NoopSink:
@@ -32,32 +32,40 @@ def _admin_event(user_id: str, actor: str = "admin") -> AuditEvent:
     )
 
 
-async def test_admin_user_routes_mutate_and_audit_atomically(client, db, auth_headers):
-    created = await client.post(
-        "/api/v1/auth/register",
-        json={"email": "kit-target@example.com", "password": "supersecret1"},
-    )
-    assert created.status_code == 201, created.text
-    target_id = user_id_from_headers(session_headers(created))
+async def test_admin_user_routes_mutate_and_audit_atomically(client, db):
+    admin = await register_user(client, "kit-admin@example.com", "supersecret1")
+    target = await register_user(client, "kit-target@example.com", "supersecret1")
+    target_id = user_id_from_headers(target)
 
+    async def prove(action: str) -> None:
+        response = await client.post(
+            "/api/v1/auth/step-up",
+            json={"action": action, "password": "supersecret1"},
+            headers=admin,
+        )
+        assert response.status_code == 200, response.text
+
+    await prove("force_logout")
     patched = await client.patch(
         f"/api/v1/admin/users/{target_id}",
         json={"is_active": False},
-        headers=auth_headers,
+        headers=admin,
     )
     assert patched.status_code == 200, patched.text
     assert patched.json()["is_active"] is False
 
+    await prove("reset_credential")
     reset = await client.post(
         f"/api/v1/admin/users/{target_id}/reset-password",
         json={"new_password": "supersecret2"},
-        headers=auth_headers,
+        headers=admin,
     )
     assert reset.status_code == 204, reset.text
 
+    await prove("force_logout")
     forced = await client.post(
         f"/api/v1/admin/users/{target_id}/force-logout",
-        headers=auth_headers,
+        headers=admin,
     )
     assert forced.status_code == 204, forced.text
 
@@ -134,7 +142,10 @@ async def test_last_admin_race_leaves_one_active_admin(auth_headers):
     assert len(active_admins) == 1
 
 
-async def test_install_declares_the_recorded_step_up_delta():
+async def test_install_declares_the_password_step_up_mechanism():
+    from app.auth.stores import CareerStepUpStore
     from app.main import app
 
-    assert app.state.auth.step_up_mode == "delta"
+    kit = app.state.auth
+    assert kit.step_up_mode == "mechanism"
+    assert isinstance(kit.step_up_store, CareerStepUpStore)

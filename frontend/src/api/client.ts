@@ -1,5 +1,8 @@
 import axios, { type InternalAxiosRequestConfig } from "axios";
 
+import { resolveStepUp } from "@/components/auth/stepUpController";
+import { stepUpChallengeOf } from "@/lib/stepUpChallenge";
+
 export const api = axios.create({ baseURL: "/api/v1" });
 
 /** Fired when a request cannot be authenticated even after a refresh
@@ -246,6 +249,7 @@ api.interceptors.response.use(
       | (InternalAxiosRequestConfig & {
           retried?: boolean;
           csrfRetried?: boolean;
+          stepUpRetried?: boolean;
         })
       | undefined;
     const url = String(config?.url ?? "");
@@ -275,6 +279,22 @@ api.interceptors.response.use(
       }
       clearAppAuthStorage();
       window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
+      return Promise.reject(error);
+    }
+
+    // A gated admin mutation answered `403 step_up_required`: ask the
+    // mounted provider for the password proof, then replay exactly once.
+    // A cancel (or `step_up_unavailable`) leaves the action untouched.
+    const challenge = stepUpChallengeOf(error);
+    if (status === 403 && !isAuthFlow && challenge !== null) {
+      if (
+        challenge.code === "step_up_required" &&
+        !config.stepUpRetried &&
+        (await resolveStepUp(challenge))
+      ) {
+        config.stepUpRetried = true;
+        return api.request(config);
+      }
       return Promise.reject(error);
     }
 

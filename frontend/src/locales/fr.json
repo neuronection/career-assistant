@@ -4417,6 +4417,23 @@
     "errorLastAdmin": "Le dernier administrateur ne peut pas être rétrogradé ni désactivé.",
     "title": "Utilisateurs"
   },
+  "step_up": {
+    "title": "Confirmez votre identité",
+    "heading": "Vérification supplémentaire requise",
+    "description": "Réauthentifiez-vous pour continuer.",
+    "passwordLabel": "Mot de passe",
+    "submit": "Vérifier",
+    "invalid": "Ce mot de passe est incorrect. Réessayez.",
+    "locked": "Trop de tentatives — réessayez plus tard.",
+    "failed": "La vérification a échoué. Réessayez.",
+    "unavailable": "Cette session ne peut pas être réauthentifiée. Reconnectez-vous.",
+    "actionRoleChange": "changer un rôle",
+    "actionGrantAdmin": "accorder l'accès administrateur",
+    "actionResetCredential": "réinitialiser un mot de passe",
+    "actionForceLogout": "déconnecter un utilisateur",
+    "actionDelete": "supprimer un utilisateur",
+    "actionBulk": "une action groupée"
+  },
   "account": {
     "sessionsTitle": "Appareils connectés",
     "sessionsDescription": "Chaque connexion crée une session par appareil. Déconnectez ceux que vous ne reconnaissez pas.",

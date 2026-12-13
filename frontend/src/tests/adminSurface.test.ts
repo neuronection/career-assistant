@@ -26,6 +26,7 @@ type CareerConfig = {
   safety?: {
     destructive?: string[];
     requires_step_up?: string[];
+    step_up?: { mode?: string; test?: string; owner?: string; expiry?: string };
   };
 };
 
@@ -173,6 +174,16 @@ describe("admin-surface contract conformance (plan 88)", () => {
         ).toBe(true);
       }
     }
+  });
+
+  it("declares the password step-up mechanism for user administration", () => {
+    const users = resources.get("app.users");
+    expect(users).toBeDefined();
+    const config = careerConfig(users as Resource);
+    expect(config?.safety?.step_up?.mode).toBe("mechanism");
+    expect(config?.safety?.step_up?.test).toBe(
+      "backend/tests/test_step_up.py::test_role_change_requires_a_fresh_password_proof",
+    );
   });
 
   it("maps the reference resources app.users, ai.tasks and app.audit", () => {
