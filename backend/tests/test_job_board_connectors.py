@@ -198,10 +198,10 @@ async def test_arbeitnow_sync_dedup_and_watermark(db, seeded_catalog, runtime_fa
     rows = (await db.execute(select(JobPosting))).scalars().all()
     assert len(rows) == 6
     by_ext = {row.external_id: row for row in rows}
-    analyst = by_ext["remote-technical-analystin-homeoffice-364462"]
-    assert analyst.location["remote"] is True
-    assert analyst.employment_type == "full_time"
-    assert analyst.raw["description"]
+    remote_role = by_ext["remote-senior-sales-manager-live-entertainment-81236"]
+    assert remote_role.location["remote"] is True
+    assert remote_role.employment_type == "full_time"
+    assert remote_role.raw["description"]
 
     second = await sync_source(db, source, transport=transport)
     assert second["synced"] == 0, "same body + watermark → nothing new (content-hash dedup too)"
@@ -248,15 +248,15 @@ async def test_arbeitnow_tag_filter_and_cap(db, seeded_catalog, runtime_factory)
             return httpx.Response(404)
         return _json_response(ARBEITNOW_BODY)
 
-    source = await _make_source(db, key="arbeitnow", config={"tags": ["quality assurance"]})
+    source = await _make_source(db, key="arbeitnow", config={"tags": ["engineering"]})
     result = await sync_source(
         db, source, transport=_scoped_transport(runtime_factory, "arbeitnow", handler)
     )
     assert result["errors"] == []
     rows = (await db.execute(select(JobPosting))).scalars().all()
-    assert [row.external_id for row in rows] == [
-        "software-testautomatisierer-mit-karriereambitionen-markt-indersdorf-86749"
-    ], "client-side tag filter keeps only matching real rows"
+    assert [row.external_id for row in rows] == ["thermal-analysis-engineer-munich-204287"], (
+        "client-side tag filter keeps only matching real rows"
+    )
 
     capped = await _make_source(
         db, key="arbeitnow-capped", config={"max_items": 2}, connector_key="arbeitnow"
@@ -283,7 +283,7 @@ async def test_remotive_sync_maps_feed_rows(db, seeded_catalog, runtime_factory)
     assert first["errors"] == [], first
     assert first["synced"] == 2
     rows = {row.external_id: row for row in (await db.execute(select(JobPosting))).scalars().all()}
-    assert set(rows) == {"2091165", "2091135"}, "jobId is the external id"
+    assert set(rows) == {"2091165", "2091179"}, "jobId is the external id"
     fluence = rows["2091165"]
     assert fluence.org == "Fluence International, Inc."
     assert fluence.employment_type == "contract"
@@ -291,9 +291,11 @@ async def test_remotive_sync_maps_feed_rows(db, seeded_catalog, runtime_factory)
     assert fluence.raw["location_note"] == "Worldwide"
     assert fluence.raw["category"] == "Software Development"
     assert len(fluence.raw["description"]) > 200, "the feed carries the full description"
-    lemon = rows["2091135"]
-    assert lemon.employment_type == "full_time"
-    assert lemon.url.startswith("https://remotive.com/remote-jobs/")
+    wordpress = rows["2091179"]
+    assert wordpress.org == "Steward Web Development"
+    assert wordpress.employment_type == "contract"
+    assert wordpress.raw["location_note"] == "Americas, LATAM, Canada, USA timezones"
+    assert wordpress.url.startswith("https://remotive.com/remote-jobs/")
 
     second = await sync_source(db, source, transport=transport)
     assert second["synced"] == 0
@@ -383,17 +385,23 @@ async def test_jobicy_sync_maps_level_salary_and_cursor_pages(db, seeded_catalog
     assert [r.url.path for r in calls] == [JOBICY_PATH, JOBICY_PATH], "cursor walked page two"
     assert calls[1].url.params.get("cursor")
     rows = {row.external_id: row for row in (await db.execute(select(JobPosting))).scalars().all()}
-    consultant = rows["155615"]
+    consultant = rows["168750"]
     assert consultant.salary_currency == "GBP"
-    assert float(consultant.salary_min) == 190000.0
+    assert float(consultant.salary_min) == 81000.0
     assert consultant.salary_period == "year"
-    senior = rows["155609"]
+    senior = rows["161582"]
     assert senior.seniority == "senior"
-    assert senior.salary_period == "hour" and float(senior.salary_min) == 110.0
-    coordinator = rows["155562"]
+    assert senior.salary_period == "hour" and float(senior.salary_min) == 16.0
+    assert senior.salary_currency == "GBP"
+    coordinator = rows["145744"]
     assert coordinator.seniority == "mid"
     assert coordinator.employment_type == "contract"
-    assert coordinator.salary_period == "month"
+    assert coordinator.salary_period == "year"
+    assert coordinator.salary_currency == "USD" and float(coordinator.salary_min) == 160000.0
+    monthly = rows["155105"]
+    assert monthly.employment_type == "part_time"
+    assert monthly.salary_period == "month"
+    assert monthly.salary_currency == "USD" and float(monthly.salary_min) == 50.0
     assert all(row.location["remote"] for row in rows.values()), "remote-jobs feed"
 
     second = await sync_source(db, source, transport=transport)
