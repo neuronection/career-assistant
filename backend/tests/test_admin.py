@@ -315,6 +315,12 @@ async def test_user_management_guards(client, db):
     )
     assert self_deactivate.status_code == 403, "guard rail: no self-deactivation (§12)"
 
+    proof = await client.post(
+        "/api/v1/auth/step-up",
+        json={"action": "force_logout", "password": "supersecret1"},
+        headers=admin,
+    )
+    assert proof.status_code == 200, proof.text
     deactivated = await client.patch(
         f"/api/v1/admin/users/{user_row.id}", json={"is_active": False}, headers=admin
     )
@@ -326,10 +332,22 @@ async def test_user_management_guards(client, db):
 
 async def test_reset_password_and_force_logout(client, _admin_and_user, db):
     admin, user = _admin_and_user
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@example.com", "password": "fixture-password-career"},
+    )
+    assert login.status_code == 200, login.text
+    admin = session_headers(login)
     user_row = (
         (await db.execute(select(User).where(User.email == "user@example.com"))).scalars().first()
     )
 
+    proof = await client.post(
+        "/api/v1/auth/step-up",
+        json={"action": "reset_credential", "password": "fixture-password-career"},
+        headers=admin,
+    )
+    assert proof.status_code == 200, proof.text
     reset = await client.post(
         f"/api/v1/admin/users/{user_row.id}/reset-password",
         json={"new_password": "brandnewpw1"},
@@ -347,6 +365,12 @@ async def test_reset_password_and_force_logout(client, _admin_and_user, db):
     assert relogin.status_code == 200
     new_headers = session_headers(relogin)
 
+    proof = await client.post(
+        "/api/v1/auth/step-up",
+        json={"action": "force_logout", "password": "fixture-password-career"},
+        headers=admin,
+    )
+    assert proof.status_code == 200, proof.text
     force = await client.post(f"/api/v1/admin/users/{user_row.id}/force-logout", headers=admin)
     assert force.status_code == 204
     killed = await client.get("/api/v1/auth/me", headers=new_headers)

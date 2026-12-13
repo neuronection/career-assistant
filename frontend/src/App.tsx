@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { DatastoreQuarantineGate } from "@/components/DatastoreQuarantineDialog";
+import { StepUpProvider } from "@/components/auth/StepUpProvider";
 import { Layout } from "@/components/Layout";
 import { SessionGate } from "@/components/SessionGate";
 import { SettingsShell } from "@/components/SettingsShell";
@@ -73,8 +74,9 @@ function UniversityRedirect() {
 export function App() {
   return (
     <BrowserRouter>
-      <DatastoreQuarantineGate />
-      <Routes>
+      <StepUpProvider>
+        <DatastoreQuarantineGate />
+        <Routes>
         <Route
           element={
             <SessionGate>
@@ -162,7 +164,8 @@ export function App() {
             <Route path="audit" element={<Audit />} />
           </Route>
         </Route>
-      </Routes>
+        </Routes>
+      </StepUpProvider>
     </BrowserRouter>
   );
 }

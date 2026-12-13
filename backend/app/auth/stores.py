@@ -22,7 +22,9 @@ from __future__ import annotations
 import contextlib
 import threading
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from nx_auth.audit import AuditEvent, AuditSink, bounded_details
 from nx_auth.lockout import ensure_aware
@@ -33,12 +35,14 @@ from nx_auth.protocols import (
     TransactionalAuditSink,
     UserRecord,
 )
+from nx_auth.stepup import StepUpAction
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.models.identity_model import AuditEvent as AuditEventRow
 from app.models.identity_model import AuthSession as AuthSessionRow
 from app.models.identity_model import InstanceSetting as InstanceSettingRow
+from app.models.identity_model import StepUpProof as StepUpProofRow
 from app.models.matching_model import MatchInsight
 from app.models.user_model import Profile as ProfileRow
 from app.models.user_model import User as UserRow
@@ -503,6 +507,74 @@ class CareerSessionStore:
                 .order_by(AuthSessionRow.created_at.desc(), AuthSessionRow.id.desc())
             ).all()
             return [_session(row) for row in rows]
+
+
+class CareerStepUpStore:
+    """`nx_auth.stepup.StepUpProofStore` adapter over `step_up_proofs`.
+
+    A proof is bound to the session family and one action; `register`
+    replaces any earlier proof for the same pair (a fresh re-auth extends
+    the window), and `valid` only answers while `expires_at` is in the
+    future. The kit's `PasswordStepUpVerifier` calls both synchronously,
+    so this adapter uses the same sync identity-bridge session factory as
+    the other kit stores.
+    """
+
+    def __init__(self, factory: sessionmaker[Session]) -> None:
+        self._factory = factory
+
+    def register(
+        self,
+        *,
+        family_id: str,
+        action: StepUpAction,
+        methods: Sequence[str],
+        issued_at: datetime,
+        expires_at: datetime,
+    ) -> None:
+        values = {
+            "family_id": uuid.UUID(str(family_id)),
+            "action": action.value,
+            "methods": list(methods),
+            "issued_at": issued_at,
+            "expires_at": expires_at,
+        }
+        with self._factory() as session:
+            statement: Any
+            if session.get_bind().dialect.name == "postgresql":
+                from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+                statement = pg_insert(StepUpProofRow).values(**values)
+            else:
+                from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+                statement = sqlite_insert(StepUpProofRow).values(**values)
+            session.execute(
+                statement.on_conflict_do_update(
+                    index_elements=[
+                        StepUpProofRow.family_id,
+                        StepUpProofRow.action,
+                    ],
+                    set_={
+                        "methods": values["methods"],
+                        "issued_at": values["issued_at"],
+                        "expires_at": values["expires_at"],
+                    },
+                )
+            )
+            session.commit()
+
+    def valid(self, *, family_id: str, action: StepUpAction, now: datetime) -> bool:
+        boundary = ensure_aware(now) or now
+        with self._factory() as session:
+            proof = session.scalar(
+                select(StepUpProofRow.id).where(
+                    StepUpProofRow.family_id == uuid.UUID(str(family_id)),
+                    StepUpProofRow.action == action.value,
+                    StepUpProofRow.expires_at > boundary,
+                )
+            )
+            return proof is not None
 
 
 class CareerInstanceStore:

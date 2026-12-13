@@ -58,6 +58,7 @@ def install_identity(application: FastAPI, settings: Settings) -> None:
         CareerInstanceStore,
         CareerProfileStore,
         CareerSessionStore,
+        CareerStepUpStore,
         CareerUserStore,
     )
     from app.core.database import AuthSessionLocal
@@ -172,8 +173,12 @@ def install_identity(application: FastAPI, settings: Settings) -> None:
             "/api/v1/me/feeds",
         ),
         owner_email="owner@local",
-        # Plan 88b task 2: career has not adopted a re-auth/TOTP verifier;
-        # the explicit dated ADR-0082 delta is recorded in
-        # docs/dev/security.md. The kit requires the mode to be declared.
-        step_up_mode="delta",
+        # Plan 89: career adopts the kit's reusable password proof. The
+        # store is product-owned SQL (`step_up_proofs`), so a proof minted
+        # by one worker is seen by every worker; the kit builds the
+        # PasswordStepUpVerifier and mounts POST /api/v1/auth/step-up.
+        # Sensitive user-admin mutations (role/activation, reset-password,
+        # force-logout) now refuse a missing/expired/wrong-action proof.
+        step_up_mode="mechanism",
+        step_up_store=CareerStepUpStore(AuthSessionLocal),
     )

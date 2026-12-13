@@ -148,6 +148,7 @@ TABLES = [
     "notification_subscriptions",
     "ai_budgets",
     "app_settings",
+    "step_up_proofs",
     "auth_sessions",
     "audit_events",
     "instance_settings",

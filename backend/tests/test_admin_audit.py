@@ -7,7 +7,7 @@ from app.models.ai_provider_model import AIProvider
 from app.models.background_job_model import BackgroundJob
 from app.models.identity_model import AuditEvent
 from app.services.audit import admin as admin_audit
-from tests.conftest import session_headers, user_id_from_headers
+from tests.conftest import register_user, session_headers, user_id_from_headers
 
 
 async def _audit_actions(db) -> list[tuple[str, str]]:
@@ -381,7 +381,8 @@ async def test_provider_scope_is_closed(client, auth_headers):
     assert response.status_code == 422
 
 
-async def test_user_admin_mutation_writes_audit_row(client, db, auth_headers):
+async def test_user_admin_mutation_writes_audit_row(client, db):
+    admin = await register_user(client, "audit-admin@example.com", "supersecret1")
     created = await client.post(
         "/api/v1/auth/register",
         json={"email": "audit-target@example.com", "password": "supersecret1"},
@@ -389,10 +390,16 @@ async def test_user_admin_mutation_writes_audit_row(client, db, auth_headers):
     assert created.status_code == 201, created.text
     target_id = user_id_from_headers(session_headers(created))
 
+    proof = await client.post(
+        "/api/v1/auth/step-up",
+        json={"action": "force_logout", "password": "supersecret1"},
+        headers=admin,
+    )
+    assert proof.status_code == 200, proof.text
     updated = await client.patch(
         f"/api/v1/admin/users/{target_id}",
         json={"is_active": False},
-        headers=auth_headers,
+        headers=admin,
     )
     assert updated.status_code == 200, updated.text
 
