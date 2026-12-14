@@ -42,23 +42,24 @@ ALIAS_CANONICAL: dict[str, str] = {
 _ALIAS_PREFIXES = tuple(sorted(ALIAS_CANONICAL, key=len, reverse=True))
 
 
-def _match_alias(path: str) -> tuple[str, str]:
-    """Return ``(alias_prefix, canonical)`` for a deprecated path.
+def canonical_alias(path: str) -> tuple[str, str]:
+    """Resolve a request path to ``(alias_prefix, canonical_prefix)``.
 
-    The canonical target is the replacement plus the alias's suffix
-    (``/api/v1/ai/personas/default`` -> ``/api/v1/personas/default``). When no
-    prefix matches, the raw path is returned with an empty canonical so an
-    unexpected alias hit is still counted instead of crashing.
+    Longest-prefix match on a path boundary (``path == prefix`` or
+    ``path.startswith(prefix + "/")``). The canonical is the fixed mapped
+    prefix only — never the suffixed path — so an id-bearing suffix can
+    never enter the telemetry record. An unmatched path is its own alias
+    with no canonical.
     """
     for prefix in _ALIAS_PREFIXES:
         if path == prefix or path.startswith(prefix + "/"):
-            return prefix, ALIAS_CANONICAL[prefix] + path[len(prefix) :]
+            return prefix, ALIAS_CANONICAL[prefix]
     return path, ""
 
 
 def deprecation_headers(request: Request, response: Response) -> None:
     """Attach the family's deprecation headers and record one alias hit."""
-    alias, canonical = _match_alias(request.url.path)
+    alias, canonical = canonical_alias(request.url.path)
     logger.info(
         "deprecated_route_hit product=career alias=%s canonical=%s method=%s",
         alias,
@@ -73,5 +74,6 @@ __all__ = [
     "ALIAS_CANONICAL",
     "DEPRECATION_HEADER",
     "SUNSET_HEADER",
+    "canonical_alias",
     "deprecation_headers",
 ]

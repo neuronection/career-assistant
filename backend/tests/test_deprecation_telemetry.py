@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 
+from app.api.v1.deprecations import canonical_alias
+
 DEPRECATION = "@1797033600"
 SUNSET = "Wed, 30 Jun 2027 00:00:00 GMT"
 TELEMETRY_PREFIX = "deprecated_route_hit"
@@ -40,7 +42,7 @@ async def test_alias_request_emits_exactly_one_record(client, auth_headers, capl
     assert response.headers["Sunset"] == SUNSET
 
 
-async def test_alias_subpath_keeps_its_suffix_in_the_canonical(client, auth_headers, caplog):
+async def test_alias_subpath_logs_the_fixed_canonical_prefix(client, auth_headers, caplog):
     caplog.set_level(logging.INFO, logger=LOGGER_NAME)
 
     response = await client.get("/api/v1/ai/personas/default", headers=auth_headers)
@@ -50,7 +52,22 @@ async def test_alias_subpath_keeps_its_suffix_in_the_canonical(client, auth_head
     assert len(hits) == 1
     assert hits[0].getMessage() == (
         "deprecated_route_hit product=career alias=/api/v1/ai/personas "
-        "canonical=/api/v1/personas/default method=GET"
+        "canonical=/api/v1/personas method=GET"
+    )
+
+
+def test_canonical_alias_never_carries_the_suffix():
+    assert canonical_alias("/api/v1/ai/personas/default") == (
+        "/api/v1/ai/personas",
+        "/api/v1/personas",
+    )
+    assert canonical_alias("/api/v1/ai/personas/00000000-0000-0000-0000-000000000000") == (
+        "/api/v1/ai/personas",
+        "/api/v1/personas",
+    )
+    assert canonical_alias("/api/v1/ai/admin/personas/00000000-0000-0000-0000-000000000000") == (
+        "/api/v1/ai/admin/personas",
+        "/api/v1/admin/personas",
     )
 
 
