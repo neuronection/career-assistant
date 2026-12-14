@@ -1,24 +1,79 @@
-"""Deprecation response headers for the plan-89 route aliases (ADR-0084).
+"""Deprecation headers and alias-hit telemetry for the plan-89 route aliases (ADR-0084).
 
-Every deprecated persona alias returns the RFC 9745 ``Deprecation`` header
-(an ``@``-prefixed unix timestamp for the canonical-path release) and an
+Every alias returns the RFC 9745 ``Deprecation`` header (an
+``@``-prefixed unix timestamp for the canonical-path release) and an
 RFC 8594 ``Sunset`` HTTP-date. The canonical paths carry neither.
+
+Each alias request also emits one structured ``alias_route_hit`` log
+record keyed by its canonical target (plan 89-5): the soak evidence for
+retiring an alias is a counter, not a guess.
 """
 
 from __future__ import annotations
 
-from fastapi import Response
+import logging
+
+from fastapi import Request, Response
+
+logger = logging.getLogger(__name__)
 
 #: The canonical path shipped on 2026-12-12 (UTC midnight).
 DEPRECATION_HEADER = "@1797033600"
 #: The release-anchored compatibility window close (``contracts/deprecations.json``).
 SUNSET_HEADER = "Wed, 30 Jun 2027 00:00:00 GMT"
 
+#: Deprecated career alias prefix -> canonical replacement, from the family
+#: ``contracts/deprecations.json``. Hardcoded on purpose: the backend must never
+#: read the family dev workspace at runtime.
+ALIAS_CANONICAL: dict[str, str] = {
+    "/api/v1/ai/personas": "/api/v1/personas",
+    "/api/v1/ai/admin/personas": "/api/v1/admin/personas",
+    "/api/v1/persona-defaults": "/api/v1/personas/default",
+    "/api/v1/ai/persona-defaults": "/api/v1/personas/default",
+    "/api/v1/admin/persona-defaults": "/api/v1/admin/personas/default",
+    "/api/v1/ai/admin/persona-defaults": "/api/v1/admin/personas/default",
+    "/api/v1/ai/mcp": "/api/v1/admin/tools/connectors",
+    "/api/v1/ai/web": "/api/v1/admin/tools/web-search",
+    "/api/v1/ai/tools": "/api/v1/tools/catalog",
+    "/api/v1/ai/skill-packs": "/api/v1/tools/skills",
+}
 
-def deprecation_headers(response: Response) -> None:
-    """Attach the family's exact deprecation headers to an alias response."""
+#: Longest prefix first so a more specific alias always wins.
+_ALIAS_PREFIXES = tuple(sorted(ALIAS_CANONICAL, key=len, reverse=True))
+
+
+def canonical_alias(path: str) -> tuple[str, str]:
+    """Resolve a request path to ``(alias_prefix, canonical_prefix)``.
+
+    Longest-prefix match on a path boundary (``path == prefix`` or
+    ``path.startswith(prefix + "/")``). The canonical is the fixed mapped
+    prefix only — never the suffixed path — so an id-bearing suffix can
+    never enter the telemetry record. An unmatched path is its own alias
+    with no canonical.
+    """
+    for prefix in _ALIAS_PREFIXES:
+        if path == prefix or path.startswith(prefix + "/"):
+            return prefix, ALIAS_CANONICAL[prefix]
+    return path, ""
+
+
+def deprecation_headers(request: Request, response: Response) -> None:
+    """Attach the family's deprecation headers and record one alias hit."""
+    alias, canonical = canonical_alias(request.url.path)
+    logger.info(
+        "alias_route_hit product=career alias=%s canonical=%s method=%s",
+        alias,
+        canonical,
+        request.method,
+    )
     response.headers["Deprecation"] = DEPRECATION_HEADER
     response.headers["Sunset"] = SUNSET_HEADER
 
 
-__all__ = ["DEPRECATION_HEADER", "SUNSET_HEADER", "deprecation_headers"]
+__all__ = [
+    "ALIAS_CANONICAL",
+    "DEPRECATION_HEADER",
+    "SUNSET_HEADER",
+    "canonical_alias",
+    "deprecation_headers",
+]

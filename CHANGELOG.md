@@ -6,6 +6,10 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Changed
 
+- **Retired route aliases now record traffic for the 89-5 zero-traffic soak.** Every old-path request emits one `alias_route_hit product=career alias=… canonical=… method=…` record (path and method only — no query, headers, body or ids), so the compatibility aliases can be removed on evidence after the sunset rather than by guess.
+
+### Changed
+
 - **Configuration step-ups adopt the auth-kit 0.9 action vocabulary.** The auth-kit pin moves to v0.9.0 (`aa2922c`), which adds `ai_config`, `persona_admin` and `tool_connector` to the closed `StepUpAction` set alongside the existing `export`. AI system-scope provider/model/setup/default/task-assignment writes now require a fresh `ai_config` proof (a user's own personal AI configuration stays un-gated), every `/api/v1/admin/personas` mutation requires `persona_admin`, the MCP connector settings and token mint/rotate/revoke require `tool_connector`, and the audit CSV export requires `export`. Authorization and hidden-404/scope resolution run before the proof, so a non-admin sees the ordinary refusal; a proof for one action never authorizes another. `ai.tasks`, `tools.personas`, `tools.connectors` and `app.audit` now declare the mechanism in the admin-surface contract with the new proof tests, and the OpenAPI contract plus generated API types are regenerated. The frontend already handles any `403 step_up_required` through its global re-authentication modal.
 
 ## [v0.22.0-rc.7] - 2026-12-13
