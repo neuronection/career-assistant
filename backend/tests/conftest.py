@@ -699,6 +699,8 @@ def mint_session_headers(
     password: str | None = None,
     full_name: str = "Test Student",
     is_admin: bool = True,
+    family_bound: bool = True,
+    grant_config_proofs: bool = True,
 ) -> dict:
     """Auth headers for a (new or existing) user, without HTTP or bcrypt.
 
@@ -706,6 +708,13 @@ def mint_session_headers(
     `nx_auth.deps` verify it exactly like a cookie-carried one. The
     §15 `X-Profile-Id` header rides along (the user's Default profile):
     every domain call binds a profile like a real client would.
+
+    Admin-surface tests are not step-up tests: a family-bound fixture admin
+    is pre-cleared for the configuration actions (`ai_config`,
+    `persona_admin`, `tool_connector`, `export`) so those suites keep
+    exercising their own subject. Pass ``grant_config_proofs=False`` (or
+    ``family_bound=False`` for the familyless local-boot shape) in the
+    dedicated step-up tests.
     """
     from nx_auth.tokens import AuthMode, TokenKind, mint_token
 
@@ -716,6 +725,15 @@ def mint_session_headers(
         full_name=full_name,
         is_admin=is_admin,
     )
+    family_id: str | None = None
+    if family_bound:
+        now = datetime.now(UTC)
+        family_id = kit.sessions.create(
+            user_id=user.id,
+            refresh_jti_hash=secrets.token_hex(32),
+            expires_at=now + timedelta(days=1),
+            absolute_expires_at=now + timedelta(days=7),
+        )
     token = mint_token(
         kit.ring,
         kit.config,
@@ -723,6 +741,7 @@ def mint_session_headers(
         sub=user.id,
         ver=user.token_version,
         auth_mode=AuthMode.PASSWORD,
+        family_id=family_id,
     )
     csrf = secrets.token_urlsafe(32)
     headers = {
@@ -733,7 +752,28 @@ def mint_session_headers(
     profile_id = default_profile_id(user.id)
     if profile_id is not None:
         headers["X-Profile-Id"] = profile_id
+    if family_id is not None and grant_config_proofs:
+        _grant_config_proofs(family_id)
     return headers
+
+
+_CONFIG_STEP_UP_ACTIONS = ("ai_config", "persona_admin", "tool_connector", "export")
+
+
+def _grant_config_proofs(family_id: str) -> None:
+    """Pre-clear the fixture session for career's configuration step-ups."""
+    from nx_auth.stepup import StepUpAction
+
+    now = datetime.now(UTC)
+    store = auth_kit().step_up_store
+    for action in _CONFIG_STEP_UP_ACTIONS:
+        store.register(
+            family_id=family_id,
+            action=StepUpAction(action),
+            methods=("fixture",),
+            issued_at=now,
+            expires_at=now + timedelta(minutes=10),
+        )
 
 
 _HASH_CACHE: dict[str, str] = {}
@@ -752,10 +792,14 @@ def _fixture_password_hash() -> str:
     return _fixture_hash("fixture-password-career")
 
 
-def session_headers(response) -> dict:
+def session_headers(response, *, grant_config_proofs: bool = True) -> dict:
     """Auth headers built from a login/register response's Set-Cookie
     (identity-auth §10) — the real issued session of that user, refresh
-    cookie included (the `/auth/refresh` endpoint rotates from it)."""
+    cookie included (the `/auth/refresh` endpoint rotates from it).
+
+    Like `mint_session_headers`, the fixture session is pre-cleared for
+    career's configuration step-ups unless the caller opts out.
+    """
     access = refresh = csrf = None
     for line in response.headers.get_list("set-cookie"):
         name, _, rest = line.partition("=")
@@ -776,10 +820,18 @@ def session_headers(response) -> dict:
         "X-CSRF-Token": csrf or "",
         "Authorization": f"Bearer {access}",
     }
+    user_id, _ver = decode_session_token(access)
     # §15: bind the fresh account's Default profile like a real client.
-    profile_id = default_profile_id(str(decode_session_token(access)[0]))
+    profile_id = default_profile_id(str(user_id))
     if profile_id is not None:
         headers["X-Profile-Id"] = profile_id
+    if grant_config_proofs:
+        import jwt as pyjwt
+
+        claims = pyjwt.decode(access, options={"verify_signature": False})
+        family_id = claims.get("fid")
+        if isinstance(family_id, str) and family_id:
+            _grant_config_proofs(family_id)
     return headers
 
 
@@ -788,6 +840,8 @@ async def register_user(
     email: str,
     password: str = "supersecret1",
     full_name: str = "T",
+    *,
+    grant_config_proofs: bool = True,
 ) -> dict:
     """Register through the real API; returns auth headers for the new user."""
     response = await client.post(
@@ -795,7 +849,7 @@ async def register_user(
         json={"email": email, "password": password, "full_name": full_name},
     )
     assert response.status_code == 201, response.text
-    return session_headers(response)
+    return session_headers(response, grant_config_proofs=grant_config_proofs)
 
 
 def user_id_from_headers(headers: dict) -> str:

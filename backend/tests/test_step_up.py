@@ -22,6 +22,7 @@ from sqlalchemy import select
 from app.models.identity_model import AuditEvent as AuditEventRow
 from tests.conftest import (
     auth_kit,
+    mint_session_headers,
     register_user,
     session_headers,
     user_id_from_headers,
@@ -152,9 +153,10 @@ async def test_wrong_password_is_401_and_audited_as_denied(client, db):
     assert ("denied",) in rows
 
 
-async def test_a_missing_session_family_fails_closed(client, auth_headers):
-    # `auth_headers` mints a real session token without a family (`fid`), the
-    # familyless local-boot shape: a family-bound proof is impossible.
+async def test_a_missing_session_family_fails_closed(client):
+    # A session token without a family (`fid`), the familyless local-boot
+    # shape: a family-bound proof is impossible.
+    auth_headers = mint_session_headers(family_bound=False, grant_config_proofs=False)
     response = await client.post(
         "/api/v1/auth/step-up",
         json={"action": "role_change", "password": "fixture-password-career"},
@@ -355,19 +357,32 @@ def test_step_up_proof_migration_roundtrips_on_sqlite(tmp_path, monkeypatch):
     assert "step_up_proofs" not in tables()
 
 
-def test_other_career_resources_keep_a_dated_delta():
+def test_career_step_up_contract_modes():
+    """Career's declared step-up rows are real mechanisms, not dated deltas.
+
+    The configuration surfaces (`ai.tasks`, `tools.personas`,
+    `tools.connectors`, `app.audit`) joined `app.users` in the auth-kit
+    mechanism; any future career row still on the delta must stay owned and
+    unexpired until it gets a proof test.
+    """
     contract = json.loads(
         (REPO_ROOT / "contracts" / "admin-surface.json").read_text(encoding="utf-8")
     )
     today = datetime.now(UTC).date()
+    mechanism = {"app.users", "ai.tasks", "tools.personas", "tools.connectors", "app.audit"}
     for resource in contract["resources"]:
         config = (resource.get("product_configs") or {}).get("career-assistant")
         if not isinstance(config, dict):
             continue
         safety = config.get("safety") or {}
-        if not safety.get("requires_step_up") or resource["id"] == "app.users":
-            continue
         step_up = safety.get("step_up") or {}
+        if not safety.get("requires_step_up"):
+            continue
+        if resource["id"] in mechanism:
+            assert step_up.get("mode") == "mechanism", resource["id"]
+            assert step_up.get("test"), resource["id"]
+            assert "owner" not in step_up and "expiry" not in step_up, resource["id"]
+            continue
         assert step_up.get("mode") == "delta", resource["id"]
         assert step_up.get("owner") == "career", resource["id"]
         assert date.fromisoformat(step_up["expiry"]) >= today, resource["id"]

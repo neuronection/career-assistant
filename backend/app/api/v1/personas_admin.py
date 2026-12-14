@@ -5,6 +5,8 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, Query
+from nx_auth.principal import Principal
+from nx_auth.stepup import StepUpAction, require_step_up
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deprecations import deprecation_headers
@@ -34,6 +36,11 @@ router = APIRouter(
     tags=["personas-admin"],
     dependencies=[Depends(require_admin)],
 )
+
+# Every instance-persona mutation asks for a fresh ``persona_admin`` proof;
+# GET/list/preview routes stay un-gated. The router-level ``require_admin``
+# runs before this dependency, so a non-admin gets the ordinary refusal.
+persona_admin_step_up = require_step_up(StepUpAction.PERSONA_ADMIN)
 
 
 def _persona_out(persona, *, user: User) -> PersonaOut:
@@ -127,6 +134,7 @@ async def list_personas(
 async def create_persona(
     data: PersonaCreate,
     admin: User = Depends(require_admin),
+    _proof: Principal = Depends(persona_admin_step_up),
     db: AsyncSession = Depends(get_db),
 ) -> PersonaOut:
     persona = await persona_service.create_persona(db, admin, data, admin=True)
@@ -158,6 +166,7 @@ async def set_defaults(
     data: PersonaDefaultIn,
     scope: str = Query(default="system"),
     admin: User = Depends(require_admin),
+    _proof: Principal = Depends(persona_admin_step_up),
     db: AsyncSession = Depends(get_db),
 ) -> DefaultPersonaOut:
     del scope
@@ -168,6 +177,7 @@ async def set_defaults(
 async def set_default_lock(
     data: PersonaDefaultLockIn,
     admin: User = Depends(require_admin),
+    _proof: Principal = Depends(persona_admin_step_up),
     db: AsyncSession = Depends(get_db),
 ) -> DefaultPersonaOut:
     return DefaultPersonaOut(
@@ -215,6 +225,7 @@ async def update_persona(
     persona_id: uuid.UUID,
     data: PersonaUpdate,
     admin: User = Depends(require_admin),
+    _proof: Principal = Depends(persona_admin_step_up),
     db: AsyncSession = Depends(get_db),
 ) -> PersonaOut:
     persona = await persona_service.update_persona(db, admin, persona_id, data, admin=True)
@@ -226,6 +237,7 @@ async def publish_persona(
     persona_id: uuid.UUID,
     data: PublishIn,
     admin: User = Depends(require_admin),
+    _proof: Principal = Depends(persona_admin_step_up),
     db: AsyncSession = Depends(get_db),
 ) -> PersonaOut:
     persona = await persona_service.publish_persona(
@@ -242,6 +254,7 @@ async def publish_persona(
 async def archive_persona(
     persona_id: uuid.UUID,
     admin: User = Depends(require_admin),
+    _proof: Principal = Depends(persona_admin_step_up),
     db: AsyncSession = Depends(get_db),
 ) -> PersonaOut:
     persona = await persona_service.archive_persona(db, admin, persona_id)
@@ -285,6 +298,7 @@ async def restore_version(
     persona_id: uuid.UUID,
     version: int,
     admin: User = Depends(require_admin),
+    _proof: Principal = Depends(persona_admin_step_up),
     db: AsyncSession = Depends(get_db),
 ) -> PersonaVersionOut:
     row = await persona_service.restore_version(db, admin, persona_id, version)
@@ -316,6 +330,7 @@ async def set_defaults_legacy(
     data: PersonaDefaultIn,
     scope: str = Query(default="system"),
     admin: User = Depends(require_admin),
+    _proof: Principal = Depends(persona_admin_step_up),
     db: AsyncSession = Depends(get_db),
 ) -> DefaultPersonaOut:
     del scope
@@ -331,6 +346,7 @@ async def set_defaults_legacy(
 async def set_default_lock_legacy(
     data: PersonaDefaultLockIn,
     admin: User = Depends(require_admin),
+    _proof: Principal = Depends(persona_admin_step_up),
     db: AsyncSession = Depends(get_db),
 ) -> DefaultPersonaOut:
     return DefaultPersonaOut(
