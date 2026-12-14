@@ -1,7 +1,7 @@
 """Plan 89-5: one structured telemetry record per deprecated alias request.
 
 The soak decision to retire an alias is a counter, not a guess. Every request
-to a deprecated career alias logs one ``deprecated_route_hit`` record keyed by
+to a deprecated career alias logs one ``alias_route_hit`` record keyed by
 its canonical target; canonical and unrelated paths stay silent.
 """
 
@@ -13,7 +13,7 @@ from app.api.v1.deprecations import canonical_alias
 
 DEPRECATION = "@1797033600"
 SUNSET = "Wed, 30 Jun 2027 00:00:00 GMT"
-TELEMETRY_PREFIX = "deprecated_route_hit"
+TELEMETRY_PREFIX = "alias_route_hit"
 LOGGER_NAME = "app.api.v1.deprecations"
 
 
@@ -34,7 +34,7 @@ async def test_alias_request_emits_exactly_one_record(client, auth_headers, capl
     hits = _hits(caplog)
     assert len(hits) == 1
     assert hits[0].getMessage() == (
-        "deprecated_route_hit product=career alias=/api/v1/ai/personas "
+        "alias_route_hit product=career alias=/api/v1/ai/personas "
         "canonical=/api/v1/personas method=GET"
     )
     # The existing headers must stay unchanged.
@@ -51,7 +51,7 @@ async def test_alias_subpath_logs_the_fixed_canonical_prefix(client, auth_header
     hits = _hits(caplog)
     assert len(hits) == 1
     assert hits[0].getMessage() == (
-        "deprecated_route_hit product=career alias=/api/v1/ai/personas "
+        "alias_route_hit product=career alias=/api/v1/ai/personas "
         "canonical=/api/v1/personas method=GET"
     )
 
@@ -82,7 +82,7 @@ async def test_alias_with_route_and_prefix_dependency_logs_once(client, auth_hea
     hits = _hits(caplog)
     assert len(hits) == 1
     assert hits[0].getMessage() == (
-        "deprecated_route_hit product=career alias=/api/v1/ai/persona-defaults "
+        "alias_route_hit product=career alias=/api/v1/ai/persona-defaults "
         "canonical=/api/v1/personas/default method=GET"
     )
 

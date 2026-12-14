@@ -1,10 +1,10 @@
 """Deprecation headers and alias-hit telemetry for the plan-89 route aliases (ADR-0084).
 
-Every deprecated alias returns the RFC 9745 ``Deprecation`` header (an
+Every alias returns the RFC 9745 ``Deprecation`` header (an
 ``@``-prefixed unix timestamp for the canonical-path release) and an
 RFC 8594 ``Sunset`` HTTP-date. The canonical paths carry neither.
 
-Each alias request also emits one structured ``deprecated_route_hit`` log
+Each alias request also emits one structured ``alias_route_hit`` log
 record keyed by its canonical target (plan 89-5): the soak evidence for
 retiring an alias is a counter, not a guess.
 """
@@ -61,7 +61,7 @@ def deprecation_headers(request: Request, response: Response) -> None:
     """Attach the family's deprecation headers and record one alias hit."""
     alias, canonical = canonical_alias(request.url.path)
     logger.info(
-        "deprecated_route_hit product=career alias=%s canonical=%s method=%s",
+        "alias_route_hit product=career alias=%s canonical=%s method=%s",
         alias,
         canonical,
         request.method,
