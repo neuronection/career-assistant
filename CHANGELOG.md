@@ -4,6 +4,10 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Personas accept an optional avatar and authored tags.** `POST`/`PATCH /api/v1/personas` and `/api/v1/admin/personas` accept an optional `avatar` (`{data_url}`) and up to eight `tags` (`{label, icon?, image_url?}`); the fields are returned by list, bootstrap and detail responses, and duplication copies both. The server validates the base64 PNG/JPEG/WebP data URLs against magic bytes and decoded caps (96 KiB avatar, 32 KiB tag logo), trims/deduplicates labels case-insensitively and rejects invalid payloads with typed 422s. Migration `0030` adds the nullable `ai_personas.avatar` and non-null `ai_personas.tags` JSON columns; OpenAPI and generated API types are regenerated.
+
 ### Changed
 
 - **Retired route aliases now record traffic for the 89-5 zero-traffic soak.** Every old-path request emits one `alias_route_hit product=career alias=… canonical=… method=…` record (path and method only — no query, headers, body or ids), so the compatibility aliases can be removed on evidence after the sunset rather than by guess.

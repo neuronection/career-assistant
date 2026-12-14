@@ -326,6 +326,12 @@
       "reason_contains": "postgres lane only",
       "when": "always",
       "why": "the migration-seeding round-trip runs against a live throwaway Postgres database; the Postgres lane asserts it"
+    },
+    {
+      "id": "tests/test_persona_migration.py::test_persona_media_tags_migration_roundtrips_on_postgres",
+      "reason_contains": "postgres lane only",
+      "when": "always",
+      "why": "the persona media tags migration round-trip needs a live throwaway Postgres database; the Postgres lane asserts it"
     }
   ]
 }

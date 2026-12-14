@@ -44,6 +44,8 @@ def _persona_out(persona, *, user: User, default_ids: set[uuid.UUID]) -> Persona
         description=persona.description,
         icon=persona.icon,
         accent=persona.accent,
+        avatar=persona.avatar,
+        tags=list(persona.tags or []),
         status=persona.status,
         copyable=persona.copyable,
         forked_from_id=persona.forked_from_id,

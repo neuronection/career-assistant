@@ -20724,6 +20724,11 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /** PersonaAvatar */
+        PersonaAvatar: {
+            /** Data Url */
+            data_url: string;
+        };
         /** PersonaBootstrapOut */
         PersonaBootstrapOut: {
             default?: components["schemas"]["DefaultPersonaOut"] | null;
@@ -20745,6 +20750,7 @@ export interface components {
              * @default neutral
              */
             accent: string;
+            avatar?: components["schemas"]["PersonaAvatar"] | null;
             /**
              * Copyable
              * @default true
@@ -20792,6 +20798,8 @@ export interface components {
             response_language: string;
             /** Skill Defaults */
             skill_defaults?: components["schemas"]["SkillDefaultIn"][];
+            /** Tags */
+            tags?: components["schemas"]["PersonaTag"][];
             /** Template Engine */
             template_engine?: string | null;
             /** Tool Rules */
@@ -20814,6 +20822,7 @@ export interface components {
         PersonaDetailOut: {
             /** Accent */
             accent: string;
+            avatar?: components["schemas"]["PersonaAvatar"] | null;
             /** Copyable */
             copyable: boolean;
             /**
@@ -20859,6 +20868,8 @@ export interface components {
             skills?: components["schemas"]["SkillDefaultOut"][];
             /** Status */
             status: string;
+            /** Tags */
+            tags?: components["schemas"]["PersonaTag"][];
             /** Tools */
             tools?: components["schemas"]["ToolRuleOut"][];
             /**
@@ -20873,6 +20884,7 @@ export interface components {
         PersonaOut: {
             /** Accent */
             accent: string;
+            avatar?: components["schemas"]["PersonaAvatar"] | null;
             /** Copyable */
             copyable: boolean;
             /**
@@ -20913,6 +20925,8 @@ export interface components {
             scope: string;
             /** Status */
             status: string;
+            /** Tags */
+            tags?: components["schemas"]["PersonaTag"][];
             /**
              * Updated At
              * Format: date-time
@@ -20941,10 +20955,20 @@ export interface components {
              */
             session_id: string;
         };
+        /** PersonaTag */
+        PersonaTag: {
+            /** Icon */
+            icon?: string | null;
+            /** Image Url */
+            image_url?: string | null;
+            /** Label */
+            label: string;
+        };
         /** PersonaUpdate */
         PersonaUpdate: {
             /** Accent */
             accent?: string | null;
+            avatar?: components["schemas"]["PersonaAvatar"] | null;
             /** Copyable */
             copyable?: boolean | null;
             /** Default Locale */
@@ -20969,6 +20993,8 @@ export interface components {
             response_language?: string | null;
             /** Skill Defaults */
             skill_defaults?: components["schemas"]["SkillDefaultIn"][] | null;
+            /** Tags */
+            tags?: components["schemas"]["PersonaTag"][] | null;
             /** Template Engine */
             template_engine?: string | null;
             /** Tool Rules */

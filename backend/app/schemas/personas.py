@@ -85,11 +85,23 @@ class PersonaVersionOut(BaseModel):
     created_at: datetime
 
 
+class PersonaAvatar(BaseModel):
+    data_url: str
+
+
+class PersonaTag(BaseModel):
+    label: str
+    icon: str | None = None
+    image_url: str | None = None
+
+
 class PersonaCreate(_StrictModel):
     name: str = Field(min_length=1, max_length=40)
     description: str = Field(default="", max_length=120)
     icon: str = Field(default="sparkles", max_length=40)
     accent: str = Field(default="neutral", max_length=20)
+    avatar: PersonaAvatar | None = None
+    tags: list[PersonaTag] = Field(default_factory=list)
     key: str | None = Field(default=None, max_length=64)
     prompt_template: str = ""
     template_engine: str | None = None
@@ -108,6 +120,8 @@ class PersonaUpdate(_StrictModel):
     description: str | None = Field(default=None, max_length=120)
     icon: str | None = Field(default=None, max_length=40)
     accent: str | None = Field(default=None, max_length=20)
+    avatar: PersonaAvatar | None = None
+    tags: list[PersonaTag] | None = None
     prompt_template: str | None = None
     template_engine: str | None = None
     default_locale: str | None = Field(default=None, min_length=2, max_length=20)
@@ -132,6 +146,8 @@ class PersonaOut(BaseModel):
     description: str
     icon: str
     accent: str
+    avatar: PersonaAvatar | None = None
+    tags: list[PersonaTag] = Field(default_factory=list)
     status: str
     copyable: bool
     forked_from_id: UUID | None = None

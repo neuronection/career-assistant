@@ -122,6 +122,10 @@ class AIPersona(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     accent: Mapped[str] = mapped_column(
         String(20), nullable=False, default="neutral", server_default="neutral"
     )
+    avatar: Mapped[dict | None] = mapped_column(StructuredJSON, nullable=True)
+    tags: Mapped[list] = mapped_column(
+        StructuredJSON, nullable=False, default=list, server_default=text("'[]'")
+    )
     status: Mapped[str] = mapped_column(
         String(12), nullable=False, default="published", server_default="published"
     )

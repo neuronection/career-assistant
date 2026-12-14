@@ -10,6 +10,8 @@ touches a row.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import difflib
 import hashlib
 import json
@@ -51,7 +53,9 @@ from app.models.skill_pack_model import AISkillPack
 from app.models.user_model import User
 from app.schemas.personas import (
     LocaleVariantIn,
+    PersonaAvatar,
     PersonaCreate,
+    PersonaTag,
     PersonaUpdate,
     SkillDefaultIn,
     ToolRuleIn,
@@ -61,6 +65,12 @@ from app.services.audit import admin as admin_audit
 LOCALE_RE = re.compile(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*")
 GENERATION_KEYS = {"temperature", "top_p", "max_tokens", "stop"}
 RESPONSE_LANGUAGE_RE = re.compile(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*")
+_DATA_URL_RE = re.compile(r"^data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$")
+AVATAR_MAX_BYTES = 96 * 1024
+TAG_IMAGE_MAX_BYTES = 32 * 1024
+MAX_TAGS = 8
+MAX_TAG_LABEL_CHARS = 32
+MAX_TAG_ICON_CHARS = 16
 
 
 class PersonaApiError(DomainError):
@@ -204,6 +214,90 @@ def _validate_skill_rows(rows: Iterable[SkillDefaultIn]) -> list[SkillDefaultIn]
             raise PersonaApiError(422, "invalid_variables", "Too many skill variables")
         validated.append(row)
     return validated
+
+
+def _decode_image_data_url(
+    value: str, *, max_bytes: int, code: str, subject: str
+) -> dict[str, str]:
+    match = _DATA_URL_RE.fullmatch(value)
+    if match is None:
+        raise PersonaApiError(422, code, f"{subject} must be a base64 PNG, JPEG or WebP data URL")
+    kind, payload = match.groups()
+    try:
+        raw = base64.b64decode(payload, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise PersonaApiError(422, code, f"{subject} is not valid base64") from exc
+    if len(raw) > max_bytes:
+        raise PersonaApiError(
+            422, code, f"{subject} must be at most {max_bytes // 1024} KiB decoded"
+        )
+    if kind == "png":
+        matches = raw.startswith(b"\x89PNG\r\n\x1a\n")
+    elif kind == "jpeg":
+        matches = raw.startswith(b"\xff\xd8\xff")
+    else:
+        matches = len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
+    if not matches:
+        raise PersonaApiError(
+            422, code, f"{subject} content does not match the declared image type"
+        )
+    return {"data_url": value}
+
+
+def validate_persona_avatar(avatar: PersonaAvatar | None) -> dict[str, str] | None:
+    if avatar is None:
+        return None
+    return _decode_image_data_url(
+        avatar.data_url,
+        max_bytes=AVATAR_MAX_BYTES,
+        code="invalid_avatar",
+        subject="Avatar",
+    )
+
+
+def validate_persona_tags(tags: Sequence[PersonaTag]) -> list[dict[str, str]]:
+    if len(tags) > MAX_TAGS:
+        raise PersonaApiError(422, "invalid_tags", f"At most {MAX_TAGS} tags are allowed")
+    seen: set[str] = set()
+    normalized: list[dict[str, str]] = []
+    for tag in tags:
+        label = tag.label.strip()
+        if not 1 <= len(label) <= MAX_TAG_LABEL_CHARS:
+            raise PersonaApiError(
+                422,
+                "invalid_tags",
+                f"Tag label must be 1 to {MAX_TAG_LABEL_CHARS} characters",
+            )
+        key = label.casefold()
+        if key in seen:
+            raise PersonaApiError(422, "duplicate_tag", f"Duplicate tag label {label!r}")
+        seen.add(key)
+        icon = (tag.icon or "").strip() or None
+        if icon is not None and len(icon) > MAX_TAG_ICON_CHARS:
+            raise PersonaApiError(
+                422,
+                "invalid_tags",
+                f"Tag icon must be at most {MAX_TAG_ICON_CHARS} characters",
+            )
+        image_url = (tag.image_url or "").strip() or None
+        row: dict[str, str] = {"label": label}
+        if icon is not None:
+            row["icon"] = icon
+        if image_url is not None:
+            row["image_url"] = _decode_image_data_url(
+                image_url,
+                max_bytes=TAG_IMAGE_MAX_BYTES,
+                code="invalid_tags",
+                subject="Tag image",
+            )["data_url"]
+        normalized.append(row)
+    return normalized
+
+
+def validate_persona_media(
+    avatar: PersonaAvatar | None, tags: Sequence[PersonaTag]
+) -> tuple[dict[str, str] | None, list[dict[str, str]]]:
+    return validate_persona_avatar(avatar), validate_persona_tags(tags)
 
 
 async def _grants(db: AsyncSession, user_id: uuid.UUID) -> set[str]:
@@ -729,6 +823,7 @@ async def create_persona(
     skills = _validate_skill_rows(payload.skill_defaults)
     await _resolve_skills(db, skills, user.id)
     locales = _validate_locale_rows(payload.locales)
+    avatar, tags = validate_persona_media(payload.avatar, payload.tags)
 
     key = await _unique_key(
         db,
@@ -746,6 +841,8 @@ async def create_persona(
         description=payload.description,
         icon=payload.icon,
         accent=payload.accent,
+        avatar=avatar,
+        tags=tags,
         status="published",
         copyable=payload.copyable,
         created_by=user.id,
@@ -856,6 +953,13 @@ async def update_persona(
         except PersonaToolUnavailableError as exc:
             raise PersonaApiError(422, exc.code, str(exc), **exc.as_detail()) from exc
     await _resolve_skills(db, skill_rows, user.id)
+    avatar_set = "avatar" in payload.model_fields_set
+    validated_avatar = validate_persona_avatar(payload.avatar) if avatar_set else persona.avatar
+    validated_tags = (
+        validate_persona_tags(payload.tags)
+        if payload.tags is not None
+        else list(persona.tags or [])
+    )
 
     if payload.name is not None and normalize_name(payload.name) != persona.name_normalized:
         persona.name = await _assert_name_available(
@@ -872,6 +976,10 @@ async def update_persona(
         persona.icon = payload.icon
     if payload.accent is not None:
         persona.accent = payload.accent
+    if avatar_set:
+        persona.avatar = validated_avatar
+    if payload.tags is not None:
+        persona.tags = validated_tags
     if payload.copyable is not None:
         persona.copyable = payload.copyable
     persona.updated_by = user.id
@@ -964,6 +1072,8 @@ async def duplicate_persona(
         description=source.description,
         icon=source.icon,
         accent=source.accent,
+        avatar=PersonaAvatar.model_validate(source.avatar) if source.avatar else None,
+        tags=[PersonaTag.model_validate(row) for row in (source.tags or [])],
         prompt_template=source_version.prompt_template,
         template_engine=source_version.template_engine,
         default_locale=source_version.default_locale,
