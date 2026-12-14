@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query, Response
+from nx_auth.stepup import StepUpAction, require_step_up
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -335,7 +336,12 @@ async def audit_changes(
 
 @router.get(
     "/export",
-    dependencies=[Depends(audit_read("export", action="audit.export"))],
+    dependencies=[
+        # Authorization runs first (router-level ``require_admin``); then
+        # the export proof; only a permitted export writes its read row.
+        Depends(require_step_up(StepUpAction.EXPORT)),
+        Depends(audit_read("export", action="audit.export")),
+    ],
 )
 async def audit_export(
     stream: str = Query(default="ai", pattern="^(ai|events|jobs|source_runs|changes)$"),

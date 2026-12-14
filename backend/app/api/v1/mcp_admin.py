@@ -12,6 +12,8 @@ plaintext secret appears exactly once, in the mint/rotation response.
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, status
+from nx_auth.principal import Principal
+from nx_auth.stepup import StepUpAction, require_step_up
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,6 +28,12 @@ from app.services.admin import mcp_tokens
 from app.services.deps import require_admin
 
 router = APIRouter(tags=["mcp"])
+
+# Token lifecycle and the write switch are credential changes: a live admin
+# session is not proof of presence. Reads stay un-gated. Each handler keeps
+# ``require_admin`` ahead of this dependency, so a non-admin sees the ordinary
+# refusal and never a step-up challenge.
+tool_connector_step_up = require_step_up(StepUpAction.TOOL_CONNECTOR)
 
 
 class McpTokenIn(BaseModel):
@@ -98,6 +106,7 @@ async def mcp_status(
 async def update_mcp_settings(
     data: McpSettingsIn,
     user: User = Depends(require_admin),
+    _proof: Principal = Depends(tool_connector_step_up),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Flip the write-scope switch; write tools appear only while it is on."""
@@ -124,6 +133,7 @@ async def list_mcp_tokens(
 async def mint_mcp_token(
     data: McpTokenIn,
     user: User = Depends(require_admin),
+    _proof: Principal = Depends(tool_connector_step_up),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Mint a token bound to the calling admin; the plaintext is here once."""
@@ -140,6 +150,7 @@ async def mint_mcp_token(
 async def rotate_mcp_token(
     token_id: UUID,
     user: User = Depends(require_admin),
+    _proof: Principal = Depends(tool_connector_step_up),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Revoke the token and return its successor's one-time plaintext."""
@@ -151,6 +162,7 @@ async def rotate_mcp_token(
 async def revoke_mcp_token(
     token_id: UUID,
     user: User = Depends(require_admin),
+    _proof: Principal = Depends(tool_connector_step_up),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """Revoke a token (its next request answers 401)."""

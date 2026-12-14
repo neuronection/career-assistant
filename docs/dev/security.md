@@ -134,34 +134,49 @@ shared `neuronection-auth-kit` package is the implementation:
   shared super-admin token; admin routes use `require_admin`
   (`app/services/deps.py`) and the auth-kit's `require_admin` for the mounted
   `/api/v1/admin/users` surface.
-- **User-admin step-up is a real password mechanism.** Career installs the
-  auth-kit 0.8 `PasswordStepUpVerifier` with a product-owned SQL proof store
-  (`step_up_proofs`, migration `0029`): `POST /api/v1/auth/step-up` verifies
-  the caller's current password and registers a proof bound to the **session
-  family** and exactly one `StepUpAction`. The kit's mounted
-  `/api/v1/admin/users` mutations refuse a missing, expired, wrong-action or
-  other-family proof with `403 {"code": "step_up_required", "action": …}`:
-  role changes (`role_change`), admin grants (`grant_admin`), password resets
-  (`reset_credential`) and force-logout/deactivation (`force_logout`). A
-  successful proof is audited (`auth.step_up`, outcome `ok`); refusals and
-  wrong passwords (`401 step_up_failed`) are audited `denied`. Proofs expire
-  after the kit's 600-second TTL and are never reused across actions or
-  families; the password itself is never stored or logged. Do not describe a
-  UI confirmation as step-up.
+- **Step-up is a real password mechanism across admin surfaces.** Career
+  installs the auth-kit 0.9 `PasswordStepUpVerifier` with a product-owned SQL
+  proof store (`step_up_proofs`, migration `0029`):
+  `POST /api/v1/auth/step-up` verifies the caller's current password and
+  registers a proof bound to the **session family** and exactly one
+  `StepUpAction`. The kit's mounted `/api/v1/admin/users` mutations refuse a
+  missing, expired, wrong-action or other-family proof with
+  `403 {"code": "step_up_required", "action": …}`: role changes
+  (`role_change`), admin grants (`grant_admin`), password resets
+  (`reset_credential`) and force-logout/deactivation (`force_logout`).
+  Career's own configuration admin surfaces carry the kit's action vocabulary
+  the same way:
+  - `ai.tasks` → `ai_config` on AI **system-scope** provider, model, setup,
+    set-default and task-assignment writes. A user's own personal AI
+    configuration (`scope: "user"`) stays un-gated — step-up protects shared
+    admin authority, not the caller's own key.
+  - `tools.personas` → `persona_admin` on every `/api/v1/admin/personas`
+    mutation (create, update, publish, archive, default, lock, restore).
+    Personal persona routes under `/api/v1/personas` stay un-gated.
+  - `tools.connectors` → `tool_connector` on the MCP settings PUT and the
+    token mint/rotate/revoke routes.
+  - `app.audit` → `export` on the audit CSV export.
+  Authorization and any hidden-404/scope resolution run before the proof, so
+  a non-admin sees the ordinary refusal and never a step-up challenge. A proof
+  for one action never authorizes another, proofs expire after the kit's
+  600-second TTL and are never reused across actions or families, and the
+  password itself is never stored or logged. Successful proofs are audited
+  (`auth.step_up`, outcome `ok`); refusals and wrong passwords
+  (`401 step_up_failed`) are audited `denied`. Do not describe a UI
+  confirmation as step-up.
   - **Familyless/local-boot waiver:** a session token without an `fid`
     (the familyless local-boot shape) cannot carry a family-bound proof. The
-    verifier fails closed with `403 step_up_unavailable`; user administration
-    is therefore unavailable to that session, never silently allowed. The
+    verifier fails closed with `403 step_up_unavailable`; gated admin surfaces
+    are therefore unavailable to that session, never silently allowed. The
     password-less desktop owner is expected to use the DIM session family,
     and a password not being set is an explicit product limitation, not a
     step-up bypass.
-  - **Admin-surface scope — career:** `app.users` declares
-    `safety.step_up: {mode: "mechanism", test:
-    "backend/tests/test_step_up.py::test_role_change_requires_a_fresh_password_proof"}`.
-    Other career resources whose actions do not map to the kit's closed
-    `StepUpAction` set keep the dated, owned delta
-    (`{mode: "delta", owner: "career", expiry: "2027-02-01"}`); the gate
-    refuses an expired delta or a mechanism without a proof test.
+  - **Admin-surface scope — career:** `app.users`, `ai.tasks`,
+    `tools.personas`, `tools.connectors` and `app.audit` declare
+    `safety.step_up: {mode: "mechanism", test: …}` with a real proof test.
+    Any career resource still on the dated delta declares
+    `{mode: "delta", owner: "career", expiry: …}`; the gate refuses an
+    expired delta or a mechanism without a proof test.
 - **Admin mutations write a required audit row in the same transaction.**
   AI provider/model/task config, tool grants, web-search providers, MCP
   server/token config, the GitHub web-tool token and AI budgets use

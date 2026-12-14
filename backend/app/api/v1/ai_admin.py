@@ -2,21 +2,24 @@ import json
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from nx_auth import get_current_user as get_current_principal
+from nx_auth.principal import Principal
+from nx_auth.stepup import StepUpAction
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.budgets import usage_rollups as usage_rollups_view
 from app.ai.providers.resolution import known_task_types, resolve_task_model
-from app.ai.providers.service import AIProviderService
+from app.ai.providers.service import AIProviderService, normalize_scope
 from app.ai.tools import list_tools
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.encryption import mask_secret
 from app.core.errors import DomainError, PermissionDeniedError
 from app.models.ai_model import AIBudget
-from app.models.ai_provider_model import AIProvider, AITaskAssignment
+from app.models.ai_provider_model import AIModel, AIProvider, AITaskAssignment
 from app.models.user_model import User
 from app.schemas.ai_admin import (
     AssignmentOut,
@@ -41,6 +44,7 @@ from app.schemas.ai_admin import (
 )
 from app.services.audit import admin as admin_audit
 from app.services.deps import get_current_user, require_admin
+from app.services.step_up import enforce_system_action
 
 router = APIRouter(prefix="/ai", tags=["ai-settings"])
 
@@ -128,10 +132,19 @@ async def provider_presets(
 @router.post("/providers", response_model=ProviderOut, status_code=201)
 async def create_provider(
     data: ProviderCreate,
+    request: Request,
     user: User = Depends(get_current_user),
+    principal: Principal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> ProviderOut:
     """Add a provider (scope=user for personal; scope=system needs admin)."""
+    enforce_system_action(
+        request,
+        principal,
+        StepUpAction.AI_CONFIG,
+        scope=normalize_scope(data.scope),
+        is_admin=user.is_admin,
+    )
     try:
         provider = await AIProviderService(db).create_provider(
             user,
@@ -152,12 +165,23 @@ async def create_provider(
 async def update_provider(
     provider_id: UUID,
     data: ProviderUpdate,
+    request: Request,
     user: User = Depends(get_current_user),
+    principal: Principal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> ProviderOut:
     """Update a provider; send api_key "***" to keep the current key."""
+    service = AIProviderService(db)
     try:
-        provider = await AIProviderService(db).update_provider(
+        target = await service.get_provider(provider_id, user)
+        enforce_system_action(
+            request,
+            principal,
+            StepUpAction.AI_CONFIG,
+            scope=target.scope,
+            is_admin=user.is_admin,
+        )
+        provider = await service.update_provider(
             provider_id,
             user,
             name=data.name,
@@ -176,12 +200,23 @@ async def update_provider(
 @router.delete("/providers/{provider_id}", status_code=204)
 async def delete_provider(
     provider_id: UUID,
+    request: Request,
     user: User = Depends(get_current_user),
+    principal: Principal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """Delete a provider and its models/assignments."""
+    service = AIProviderService(db)
     try:
-        await AIProviderService(db).delete_provider(provider_id, user)
+        target = await service.get_provider(provider_id, user)
+        enforce_system_action(
+            request,
+            principal,
+            StepUpAction.AI_CONFIG,
+            scope=target.scope,
+            is_admin=user.is_admin,
+        )
+        await service.delete_provider(provider_id, user)
     except DomainError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
@@ -201,12 +236,23 @@ async def list_models(
 async def add_model(
     provider_id: UUID,
     data: ModelCreate,
+    request: Request,
     user: User = Depends(get_current_user),
+    principal: Principal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> ModelOut:
     """Add a model to a provider."""
+    service = AIProviderService(db)
     try:
-        model = await AIProviderService(db).add_model(
+        target = await service.get_provider(provider_id, user)
+        enforce_system_action(
+            request,
+            principal,
+            StepUpAction.AI_CONFIG,
+            scope=target.scope,
+            is_admin=user.is_admin,
+        )
+        model = await service.add_model(
             provider_id,
             user,
             name=data.name,
@@ -227,12 +273,25 @@ async def add_model(
 async def update_model(
     model_id: UUID,
     data: ModelUpdate,
+    request: Request,
     user: User = Depends(get_current_user),
+    principal: Principal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> ModelOut:
     """Edit a registered model; omitted fields stay unchanged."""
+    service = AIProviderService(db)
     try:
-        model = await AIProviderService(db).update_model(
+        row = (await db.execute(select(AIModel).where(AIModel.id == model_id))).scalars().first()
+        if row is not None:
+            target = await service.get_provider(row.provider_id, user)
+            enforce_system_action(
+                request,
+                principal,
+                StepUpAction.AI_CONFIG,
+                scope=target.scope,
+                is_admin=user.is_admin,
+            )
+        model = await service.update_model(
             model_id,
             user,
             name=data.name,
@@ -256,12 +315,25 @@ async def update_model(
 @router.delete("/models/{model_id}", status_code=204)
 async def delete_model(
     model_id: UUID,
+    request: Request,
     user: User = Depends(get_current_user),
+    principal: Principal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """Delete a model."""
+    service = AIProviderService(db)
     try:
-        await AIProviderService(db).delete_model(model_id, user)
+        row = (await db.execute(select(AIModel).where(AIModel.id == model_id))).scalars().first()
+        if row is not None:
+            target = await service.get_provider(row.provider_id, user)
+            enforce_system_action(
+                request,
+                principal,
+                StepUpAction.AI_CONFIG,
+                scope=target.scope,
+                is_admin=user.is_admin,
+            )
+        await service.delete_model(model_id, user)
     except DomainError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
@@ -283,17 +355,30 @@ async def fetch_external_models(
 async def setup_preset_provider(
     preset_key: str,
     data: ProviderSetupIn,
+    request: Request,
     user: User = Depends(get_current_user),
+    principal: Principal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> SetupOut:
     """One-click §15 setup: fetch-first validation, curated catalog,
     append-union persistence, capability-aware gap-fill — all at the
     caller's scope (system scope requires admin)."""
+    from app.ai.providers.presets import ALL_PRESETS
     from app.ai.providers.setup import (
         SetupError,
         SetupOptions,
         UnknownPresetError,
         setup_provider_from_preset,
+    )
+
+    if preset_key not in ALL_PRESETS:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"unknown provider preset '{preset_key}'")
+    enforce_system_action(
+        request,
+        principal,
+        StepUpAction.AI_CONFIG,
+        scope=normalize_scope(data.scope),
+        is_admin=user.is_admin,
     )
 
     options = None
@@ -360,7 +445,9 @@ async def setup_preset_provider(
 async def set_provider_default(
     provider_id: UUID,
     data: SetDefaultIn,
+    request: Request,
     user: User = Depends(get_current_user),
+    principal: Principal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> AssignmentOut:
     """Bind one of a provider's models as a task default (scope-aware).
@@ -373,6 +460,13 @@ async def set_provider_default(
         set_default_model,
     )
 
+    enforce_system_action(
+        request,
+        principal,
+        StepUpAction.AI_CONFIG,
+        scope=normalize_scope(data.scope),
+        is_admin=user.is_admin,
+    )
     try:
         await set_default_model(
             db,
@@ -456,12 +550,21 @@ async def list_assignments(
 async def set_assignment(
     task_type: str,
     data: AssignmentSet,
+    request: Request,
     user: User = Depends(get_current_user),
+    principal: Principal = Depends(get_current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> AssignmentOut:
     """Assign a model — or a tier — to a task. model_id=null + tier=null clears."""
     if task_type not in {t["value"] for t in known_task_types()}:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown task type")
+    enforce_system_action(
+        request,
+        principal,
+        StepUpAction.AI_CONFIG,
+        scope=normalize_scope(data.scope),
+        is_admin=user.is_admin,
+    )
     try:
         assignment = await AIProviderService(db).set_assignment(
             user,
