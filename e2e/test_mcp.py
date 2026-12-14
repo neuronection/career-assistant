@@ -11,7 +11,7 @@ import uuid
 
 import pytest
 
-from conftest import API, BASE_URL, api_headers
+from conftest import API, BASE_URL, allow_step_up, api_headers
 
 
 def _json(response) -> dict:
@@ -67,6 +67,7 @@ def _reset_tokens(page) -> None:
 
 
 def test_mcp_token_lifecycle_scope_and_proposal_write(page) -> None:
+    allow_step_up(page, "tool_connector")
     status = page.request.get(f"{API}/ai/mcp/status", headers=api_headers())
     if status.status == 403:
         pytest.skip("e2e user is not an admin")

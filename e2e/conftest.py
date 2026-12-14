@@ -139,6 +139,22 @@ def open_chat_dock(page: Page):
     return dock
 
 
+def allow_step_up(page, *actions: str) -> None:
+    """Register fresh step-up proofs for the e2e admin session.
+
+    These specs' subject is not the step-up modal (the unit suite covers the
+    prompt and retry); admin flows that now demand a proof call this
+    immediately before acting, exactly as a user would after the modal.
+    """
+    for action in actions:
+        response = page.request.post(
+            f"{API}/auth/step-up",
+            data=json.dumps({"action": action, "password": E2E_PASSWORD}),
+            headers=api_headers({"Content-Type": "application/json"}),
+        )
+        assert response.ok, f"step-up {action}: {response.text()}"
+
+
 def api_headers(extra: dict[str, str] | None = None) -> dict[str, str]:
     """Headers for raw `page.request` calls: CSRF echo + profile scope.
 

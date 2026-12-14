@@ -12,7 +12,7 @@ the wizard is the deterministic mock type.
 
 import re
 
-from conftest import API, BASE_URL, api_headers, open_chat_dock
+from conftest import API, BASE_URL, allow_step_up, api_headers, open_chat_dock
 
 
 def _unconfigure(page) -> None:
@@ -22,6 +22,7 @@ def _unconfigure(page) -> None:
     the next AI call; an inactive row keeps the app honestly unconfigured
     for the length of the spec.
     """
+    allow_step_up(page, "ai_config")
     providers = page.request.get(f"{API}/ai/providers", headers=api_headers())
     assert providers.ok, providers.text()
     for provider in providers.json():
@@ -50,6 +51,7 @@ def _bootstrap(page) -> dict:
 
 def _seed_mock_carrier(page, name: str) -> None:
     """Re-configure a mock carrier so later specs run on a configured app."""
+    allow_step_up(page, "ai_config")
     provider = page.request.post(
         f"{API}/ai/providers",
         data={"name": name, "provider_type": "mock", "scope": "system"},
@@ -97,6 +99,7 @@ def test_first_run_setup_wizard_connects_and_chats(page) -> None:
 
     # The manual form registers the connection only; models are added in AI
     # settings. Seed one through the API and pick it up with Refresh.
+    allow_step_up(page, "ai_config")
     providers = page.request.get(f"{API}/ai/providers", headers=api_headers()).json()
     provider = next(row for row in providers if row["name"] == "First-run mock")
     assert provider["provider_type"] == "mock"
