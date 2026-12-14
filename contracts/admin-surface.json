@@ -552,9 +552,8 @@
               "lock"
             ],
             "step_up": {
-              "mode": "delta",
-              "owner": "study",
-              "expiry": "2027-02-01"
+              "mode": "mechanism",
+              "test": "backend/tests/test_step_up_admin_surfaces.py::test_ai_config_system_write_requires_proof_and_leaves_no_row"
             }
           },
           "defaulting": {
@@ -1686,9 +1685,8 @@
               "delete"
             ],
             "step_up": {
-              "mode": "delta",
-              "owner": "study",
-              "expiry": "2027-02-01"
+              "mode": "mechanism",
+              "test": "backend/tests/test_step_up_admin_surfaces.py::test_persona_admin_mutation_requires_its_own_proof"
             },
             "export_caps": {
               "max_rows": 500,
