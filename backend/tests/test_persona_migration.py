@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import json
 import sqlite3
 import uuid
 from pathlib import Path
@@ -79,6 +80,7 @@ def test_persona_migration_roundtrips_on_sqlite(tmp_path, monkeypatch):
     command.upgrade(config, "head")
     tables = _tables(path)
     assert tables >= PERSONA_TABLES
+    assert {"avatar", "tags"} <= _columns(path, "ai_personas")
     assert {"persona_id", "persona_locale"} <= _columns(path, "chat_sessions")
     assert {
         "persona_version_id",
@@ -113,6 +115,7 @@ def test_persona_migration_roundtrips_on_sqlite(tmp_path, monkeypatch):
     con = sqlite3.connect(path)
     try:
         assert con.execute("SELECT count(*) FROM ai_personas").fetchone()[0] == 3
+        assert con.execute("SELECT avatar, tags FROM ai_personas").fetchall() == [(None, "[]")] * 3
         assert con.execute("SELECT count(*) FROM ai_persona_versions").fetchone()[0] == 3
         assert con.execute("SELECT count(*) FROM ai_persona_defaults").fetchone()[0] == 1
         assert con.execute("SELECT seed_key FROM ai_personas ORDER BY seed_key").fetchall() == [
@@ -138,6 +141,118 @@ def test_persona_migration_roundtrips_on_sqlite(tmp_path, monkeypatch):
 
     command.upgrade(config, "head")
     assert _tables(path) >= PERSONA_TABLES
+
+
+def _decode_json(value):
+    return json.loads(value) if isinstance(value, str) else value
+
+
+def test_persona_media_tags_migration_roundtrips_on_sqlite(tmp_path, monkeypatch):
+    path, db_url = _sqlite_path(tmp_path, "persona-media.db")
+    monkeypatch.setenv("CAREER_DATABASE_URL", db_url)
+    monkeypatch.setattr(settings, "database_url", db_url, raising=False)
+    config = _configured()
+
+    from alembic import command
+
+    command.upgrade(config, "0029")
+    assert {"avatar", "tags"}.isdisjoint(_columns(path, "ai_personas"))
+
+    command.upgrade(config, "head")
+    assert {"avatar", "tags"} <= _columns(path, "ai_personas")
+    avatar = {"data_url": "data:image/png;base64,AAAA"}
+    tags = [{"label": "Focus", "icon": "star"}]
+    con = sqlite3.connect(path)
+    try:
+        assert con.execute("SELECT avatar, tags FROM ai_personas ORDER BY seed_key").fetchall() == [
+            (None, "[]"),
+            (None, "[]"),
+            (None, "[]"),
+        ]
+        con.execute(
+            "UPDATE ai_personas SET avatar = ?, tags = ? WHERE seed_key = 'career-general'",
+            (json.dumps(avatar), json.dumps(tags)),
+        )
+        con.commit()
+        persisted = con.execute(
+            "SELECT avatar, tags FROM ai_personas WHERE seed_key = 'career-general'"
+        ).fetchone()
+        assert _decode_json(persisted[0]) == avatar
+        assert _decode_json(persisted[1]) == tags
+    finally:
+        con.close()
+
+    command.downgrade(config, "0029")
+    assert {"avatar", "tags"}.isdisjoint(_columns(path, "ai_personas"))
+    command.upgrade(config, "head")
+    assert {"avatar", "tags"} <= _columns(path, "ai_personas")
+
+
+def test_persona_media_tags_migration_roundtrips_on_postgres(tmp_path, monkeypatch):
+    base = make_url(settings.database_url)
+    if base.get_backend_name() != "postgresql":
+        pytest.skip("postgres lane only")
+    name = f"career_persona_media_{uuid_seed()}"
+    admin = base.set(database="postgres").render_as_string(hide_password=False)
+    temp = base.set(database=name).render_as_string(hide_password=False)
+    asyncio.run(_pg_admin(admin, f'CREATE DATABASE "{name}"'))
+    try:
+        monkeypatch.setenv("CAREER_DATABASE_URL", temp)
+        monkeypatch.setattr(settings, "database_url", temp, raising=False)
+        config = _configured()
+
+        from alembic import command
+
+        command.upgrade(config, "0029")
+        engine = sa.create_engine(_sync_url(temp))
+        try:
+            columns = {column["name"] for column in sa.inspect(engine).get_columns("ai_personas")}
+            assert {"avatar", "tags"}.isdisjoint(columns)
+        finally:
+            engine.dispose()
+
+        command.upgrade(config, "head")
+        engine = sa.create_engine(_sync_url(temp))
+        try:
+            columns = {column["name"] for column in sa.inspect(engine).get_columns("ai_personas")}
+            assert {"avatar", "tags"} <= columns
+            avatar = {"data_url": "data:image/png;base64,AAAA"}
+            tags = [{"label": "Focus", "icon": "star"}]
+            with engine.begin() as conn:
+                rows = conn.execute(
+                    sa.text("SELECT avatar, tags FROM ai_personas ORDER BY seed_key")
+                ).all()
+                assert [(row[0], _decode_json(row[1])) for row in rows] == [
+                    (None, []),
+                    (None, []),
+                    (None, []),
+                ]
+                conn.execute(
+                    sa.text(
+                        "UPDATE ai_personas SET avatar = CAST(:avatar AS jsonb), "
+                        "tags = CAST(:tags AS jsonb) WHERE seed_key = 'career-general'"
+                    ),
+                    {"avatar": json.dumps(avatar), "tags": json.dumps(tags)},
+                )
+                persisted = conn.execute(
+                    sa.text(
+                        "SELECT avatar, tags FROM ai_personas WHERE seed_key = 'career-general'"
+                    )
+                ).one()
+                assert _decode_json(persisted[0]) == avatar
+                assert _decode_json(persisted[1]) == tags
+        finally:
+            engine.dispose()
+
+        command.downgrade(config, "0029")
+        engine = sa.create_engine(_sync_url(temp))
+        try:
+            columns = {column["name"] for column in sa.inspect(engine).get_columns("ai_personas")}
+            assert {"avatar", "tags"}.isdisjoint(columns)
+        finally:
+            engine.dispose()
+    finally:
+        asyncio.run(_pg_drop(admin, name))
 
 
 def test_persona_backfills_additive_skill_defaults_and_leaves_ledger_null(tmp_path, monkeypatch):

@@ -19557,6 +19557,19 @@
         "title": "PathUpdateIn",
         "type": "object"
       },
+      "PersonaAvatar": {
+        "properties": {
+          "data_url": {
+            "title": "Data Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data_url"
+        ],
+        "title": "PersonaAvatar",
+        "type": "object"
+      },
       "PersonaBootstrapOut": {
         "properties": {
           "default": {
@@ -19627,6 +19640,16 @@
             "maxLength": 20,
             "title": "Accent",
             "type": "string"
+          },
+          "avatar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonaAvatar"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "copyable": {
             "default": true,
@@ -19706,6 +19729,13 @@
             "title": "Skill Defaults",
             "type": "array"
           },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/PersonaTag"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
           "template_engine": {
             "anyOf": [
               {
@@ -19765,6 +19795,16 @@
           "accent": {
             "title": "Accent",
             "type": "string"
+          },
+          "avatar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonaAvatar"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "copyable": {
             "title": "Copyable",
@@ -19869,6 +19909,13 @@
             "title": "Status",
             "type": "string"
           },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/PersonaTag"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
           "tools": {
             "items": {
               "$ref": "#/components/schemas/ToolRuleOut"
@@ -19910,6 +19957,16 @@
           "accent": {
             "title": "Accent",
             "type": "string"
+          },
+          "avatar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonaAvatar"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "copyable": {
             "title": "Copyable",
@@ -19989,6 +20046,13 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/PersonaTag"
+            },
+            "title": "Tags",
+            "type": "array"
           },
           "updated_at": {
             "format": "date-time",
@@ -20077,6 +20141,41 @@
         "title": "PersonaSwitchOut",
         "type": "object"
       },
+      "PersonaTag": {
+        "properties": {
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "PersonaTag",
+        "type": "object"
+      },
       "PersonaUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -20091,6 +20190,16 @@
               }
             ],
             "title": "Accent"
+          },
+          "avatar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonaAvatar"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "copyable": {
             "anyOf": [
@@ -20227,6 +20336,20 @@
               }
             ],
             "title": "Skill Defaults"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PersonaTag"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
           },
           "template_engine": {
             "anyOf": [

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import uuid
 
 import pytest
@@ -31,6 +32,18 @@ async def _create(client, headers, **overrides):
     return await client.post("/api/v1/personas", json=payload, headers=headers)
 
 
+def _image_bytes(kind: str, payload: bytes = b"") -> bytes:
+    if kind == "png":
+        return b"\x89PNG\r\n\x1a\n" + payload
+    if kind == "jpeg":
+        return b"\xff\xd8\xff" + payload
+    return b"RIFF" + b"\x00" * 4 + b"WEBP" + payload
+
+
+def _data_url(kind: str = "png", payload: bytes = b"\x00" * 16) -> str:
+    return f"data:image/{kind};base64,{base64.b64encode(_image_bytes(kind, payload)).decode()}"
+
+
 async def test_user_scope_is_fixed_and_client_scope_rejected(client, db, auth_headers):
     await _enable(db)
     response = await _create(client, auth_headers, scope="system")
@@ -41,6 +54,8 @@ async def test_user_scope_is_fixed_and_client_scope_rejected(client, db, auth_he
     body = response.json()
     assert body["scope"] == "user"
     assert body["is_mine"] is True
+    assert body["avatar"] is None
+    assert body["tags"] == []
     assert body["dropped_tool_keys"] == []
 
 
@@ -702,6 +717,209 @@ async def test_admin_alias_without_profile_header_matches_canonical(client, db, 
     assert canonical_response.status_code == 200, canonical_response.text
     assert canonical_response.status_code == alias_response.status_code
     assert canonical_response.json() == alias_response.json()
+
+
+async def test_persona_media_create_read_list_bootstrap_and_normalization(client, db, auth_headers):
+    await _enable(db)
+    avatar = _data_url("png")
+    tag_logo = _data_url("webp")
+    created = await _create(
+        client,
+        auth_headers,
+        name="Media guide",
+        avatar={"data_url": avatar},
+        tags=[
+            {"label": " Focus ", "icon": "  star  "},
+            {"label": "Coach", "icon": "   ", "image_url": tag_logo},
+            {"label": "Empty", "image_url": "   "},
+        ],
+    )
+    assert created.status_code == 201, created.text
+    body = created.json()
+    expected_tags = [
+        {"label": "Focus", "icon": "star", "image_url": None},
+        {"label": "Coach", "icon": None, "image_url": tag_logo},
+        {"label": "Empty", "icon": None, "image_url": None},
+    ]
+    assert body["avatar"] == {"data_url": avatar}
+    assert body["tags"] == expected_tags
+    persona_id = body["id"]
+
+    detail = await client.get(f"/api/v1/personas/{persona_id}", headers=auth_headers)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["avatar"] == {"data_url": avatar}
+    assert detail.json()["tags"] == expected_tags
+
+    listed = (await client.get("/api/v1/personas", headers=auth_headers)).json()
+    row = next(item for item in listed if item["id"] == persona_id)
+    assert row["avatar"] == {"data_url": avatar}
+    assert row["tags"] == expected_tags
+
+    boot = (await client.get("/api/v1/personas/bootstrap", headers=auth_headers)).json()
+    boot_row = next(item for item in boot["personas"] if item["id"] == persona_id)
+    assert boot_row["avatar"] == {"data_url": avatar}
+    assert boot_row["tags"] == expected_tags
+
+
+async def test_persona_media_update_clear_replace_and_duplicate(client, db, auth_headers):
+    await _enable(db)
+    avatar_one = _data_url("png")
+    avatar_two = _data_url("jpeg")
+    created = (
+        await _create(
+            client,
+            auth_headers,
+            name="Editable media",
+            avatar={"data_url": avatar_one},
+            tags=[{"label": "One"}],
+        )
+    ).json()
+    persona_id = created["id"]
+
+    omitted = await client.patch(
+        f"/api/v1/personas/{persona_id}",
+        json={"description": "Changed"},
+        headers=auth_headers,
+    )
+    assert omitted.status_code == 200, omitted.text
+    assert omitted.json()["avatar"] == {"data_url": avatar_one}
+    assert omitted.json()["tags"] == [{"label": "One", "icon": None, "image_url": None}]
+
+    replaced = await client.patch(
+        f"/api/v1/personas/{persona_id}",
+        json={
+            "avatar": {"data_url": avatar_two},
+            "tags": [{"label": "Two", "icon": "bolt"}, {"label": "Three"}],
+        },
+        headers=auth_headers,
+    )
+    assert replaced.status_code == 200, replaced.text
+    new_tags = [
+        {"label": "Two", "icon": "bolt", "image_url": None},
+        {"label": "Three", "icon": None, "image_url": None},
+    ]
+    assert replaced.json()["avatar"] == {"data_url": avatar_two}
+    assert replaced.json()["tags"] == new_tags
+
+    copied = await client.post(f"/api/v1/personas/{persona_id}/duplicate", headers=auth_headers)
+    assert copied.status_code == 201, copied.text
+    copied_body = copied.json()
+    assert copied_body["id"] != persona_id
+    assert copied_body["avatar"] == {"data_url": avatar_two}
+    assert copied_body["tags"] == new_tags
+
+    untouched = await client.patch(
+        f"/api/v1/personas/{persona_id}",
+        json={"icon": "compass"},
+        headers=auth_headers,
+    )
+    assert untouched.status_code == 200, untouched.text
+    assert untouched.json()["avatar"] == {"data_url": avatar_two}
+    assert untouched.json()["tags"] == new_tags
+
+    cleared = await client.patch(
+        f"/api/v1/personas/{persona_id}",
+        json={"avatar": None},
+        headers=auth_headers,
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["avatar"] is None
+    assert cleared.json()["tags"] == new_tags
+
+
+async def test_persona_media_validation_is_422(client, db, auth_headers):
+    await _enable(db)
+    png = _data_url("png")
+    jpeg = _data_url("jpeg")
+    huge_avatar = _data_url("png", b"\x00" * (96 * 1024))
+    huge_tag = _data_url("png", b"\x00" * (32 * 1024))
+    cases = [
+        (
+            {"avatar": {"data_url": f"data:image/gif;base64,{png.split(',', 1)[1]}"}},
+            "invalid_avatar",
+        ),
+        ({"avatar": {"data_url": "data:image/png;base64,A"}}, "invalid_avatar"),
+        ({"avatar": {"data_url": huge_avatar}}, "invalid_avatar"),
+        (
+            {"avatar": {"data_url": f"data:image/png;base64,{jpeg.split(',', 1)[1]}"}},
+            "invalid_avatar",
+        ),
+        ({"tags": [{"label": "   "}]}, "invalid_tags"),
+        ({"tags": [{"label": "x" * 33}]}, "invalid_tags"),
+        ({"tags": [{"label": "Focus"}, {"label": " focus "}]}, "duplicate_tag"),
+        ({"tags": [{"label": f"Tag {index}"} for index in range(9)]}, "invalid_tags"),
+        ({"tags": [{"label": "Focus", "icon": "x" * 17}]}, "invalid_tags"),
+        (
+            {
+                "tags": [
+                    {
+                        "label": "Focus",
+                        "image_url": f"data:image/gif;base64,{png.split(',', 1)[1]}",
+                    }
+                ]
+            },
+            "invalid_tags",
+        ),
+        (
+            {"tags": [{"label": "Focus", "image_url": "data:image/png;base64,A"}]},
+            "invalid_tags",
+        ),
+        ({"tags": [{"label": "Focus", "image_url": huge_tag}]}, "invalid_tags"),
+        (
+            {
+                "tags": [
+                    {
+                        "label": "Focus",
+                        "image_url": f"data:image/png;base64,{jpeg.split(',', 1)[1]}",
+                    }
+                ]
+            },
+            "invalid_tags",
+        ),
+    ]
+    for index, (payload, code) in enumerate(cases):
+        response = await _create(client, auth_headers, name=f"Invalid media {index}", **payload)
+        assert response.status_code == 422, (payload, response.text)
+        assert response.json()["detail"]["code"] == code, (payload, response.text)
+
+
+async def test_admin_persona_media_roundtrip(client, db, auth_headers):
+    await _enable(db)
+    avatar = _data_url("webp")
+    created_response = await client.post(
+        "/api/v1/admin/personas",
+        json={
+            "name": "Admin media",
+            "prompt_template": "Be warm.",
+            "avatar": {"data_url": avatar},
+            "tags": [{"label": "Ops", "icon": "star"}],
+        },
+        headers=auth_headers,
+    )
+    assert created_response.status_code == 201, created_response.text
+    created = created_response.json()
+    persona_id = created["id"]
+    assert created["avatar"] == {"data_url": avatar}
+    assert created["tags"] == [{"label": "Ops", "icon": "star", "image_url": None}]
+
+    patched = await client.patch(
+        f"/api/v1/admin/personas/{persona_id}",
+        json={"avatar": None, "tags": [{"label": "Ops2"}]},
+        headers=auth_headers,
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["avatar"] is None
+    assert patched.json()["tags"] == [{"label": "Ops2", "icon": None, "image_url": None}]
+
+    detail = await client.get(f"/api/v1/admin/personas/{persona_id}", headers=auth_headers)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["avatar"] is None
+    assert detail.json()["tags"] == [{"label": "Ops2", "icon": None, "image_url": None}]
+
+    listed = (await client.get("/api/v1/admin/personas", headers=auth_headers)).json()
+    row = next(item for item in listed if item["id"] == persona_id)
+    assert row["avatar"] is None
+    assert row["tags"] == [{"label": "Ops2", "icon": None, "image_url": None}]
 
 
 async def test_canonical_and_alias_defaults_match(client, db, auth_headers):

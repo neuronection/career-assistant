@@ -29,6 +29,18 @@ The canonical API paths are resource-first: user rows at
 registered `2027-06-30` window closes; they return the same handler and
 dependencies plus `Deprecation`/`Sunset` headers.
 
+## Avatar and tag media validation
+
+Personas may carry an optional `avatar` (`{data_url}`) and up to eight authored
+`tags` (`{label, icon?, image_url?}`), stored on the identity row (migration
+`0030`) and returned by list/bootstrap/detail. The server validates the shared
+`data:image/(png|jpeg|webp);base64,...` shape, decodes with base64 strictness,
+checks magic bytes against the declared type and enforces decoded caps: 96 KiB
+for the avatar and 32 KiB for a tag logo. Labels are trimmed to 1–32 chars and
+must be unique case-insensitively per persona; optional icons are trimmed to at
+most 16 chars, and empty optional icon/image values are dropped. Invalid
+payloads fail with typed 422 errors; icon/accent behaviour is unchanged.
+
 ## Editor contract
 
 `components/settings/personas/PersonaEditor.tsx` is the single editor for both
