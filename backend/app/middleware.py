@@ -167,13 +167,25 @@ PROFILE_BIND_EXEMPT_PREFIXES = (
 )
 
 
-def _profile_bind_exempt(path: str) -> bool:
+_PERSONA_MEDIA_GET_PREFIXES = (
+    "/api/v1/personas/media/",
+    "/api/v1/ai/personas/media/",
+)
+
+
+def _profile_bind_exempt(path: str, method: str = "") -> bool:
     """Prefix match on path-segment boundaries — `/api/v1/me` must never
     swallow `/api/v1/metrics`."""
     # URL-addressable rendered images (`<img>`/`<link>` cannot send the
-    # profile header): preview.png thumbnails are user-scoped GETs whose
-    # handlers do their own ownership checks, so they skip the bind.
+    # profile header): preview.png thumbnails and persona media GETs are
+    # user-scoped GETs whose handlers do their own authentication and
+    # visibility/ownership checks, so they skip the bind. Writes (including
+    # persona media upload) still require the profile binding.
     if path.endswith("/preview.png"):
+        return True
+    if method.upper() in {"GET", "HEAD"} and any(
+        path.startswith(prefix) for prefix in _PERSONA_MEDIA_GET_PREFIXES
+    ):
         return True
     for prefix in PROFILE_BIND_EXEMPT_PREFIXES:
         if path == prefix or path.startswith(prefix + "/"):
@@ -232,7 +244,7 @@ class ProfileBindingMiddleware:
         principal = scope.get("state", {}).get("nx_principal")
         user_id = principal.user_id if principal is not None else None
         raw = headers.get("x-profile-id")
-        exempt = _profile_bind_exempt(path)
+        exempt = _profile_bind_exempt(path, str(scope.get("method") or "GET"))
         profile_id = None
         factory = getattr(scope["app"].state, "profile_sessions", None) or (self.session_factory)
         if factory is None:

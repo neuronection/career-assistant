@@ -5032,7 +5032,7 @@
       },
       "previewJson": {
         "title": "JSON-Vorschau",
-        "description": "Schreibgeschützte Vertragsnutzlast für den aktuellen Entwurf. Nur Vertragsfelder — keine Geheimnisse oder internen Daten.",
+        "description": "Schreibgeschützte Persona-Pack-Vertragsvorschau für den aktuellen Entwurf (deterministischer Entwurfsschlüssel und Platzhalter für serververgebene Felder; die Servervalidierung gilt weiterhin). Keine Geheimnisse oder internen Daten.",
         "show": "Anzeigen",
         "hide": "Ausblenden",
         "copy": "Kopieren",

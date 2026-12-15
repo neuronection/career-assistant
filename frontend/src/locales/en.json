@@ -5033,7 +5033,7 @@
       },
       "previewJson": {
         "title": "Preview JSON",
-        "description": "Read-only contract payload for the current draft. Only contract fields — no secrets or internal data.",
+        "description": "Read-only persona-pack contract preview for the current draft (deterministic draft key and placeholders for server-assigned fields; server validation still applies). No secrets or internal data.",
         "show": "Show",
         "hide": "Hide",
         "copy": "Copy",

@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 import { PersonaEditor } from "@/components/settings/personas/PersonaEditor";
 import { useAuthStore } from "@/stores/authStore";
 import { expectNoA11yViolations } from "@/tests/a11y";
+import { personaPackSchemaErrors } from "@/tests/personaSchema";
 
 const personaApi = vi.hoisted(() => ({
   fetchSkillPacks: vi.fn(),
@@ -1132,7 +1133,17 @@ describe("persona editor", () => {
     const user = userEvent.setup();
     const avatar =
       "data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=";
-    personaApi.uploadPersonaMedia.mockRejectedValue(new Error("uploads disabled"));
+    const disabled = new Error("uploads disabled");
+    personaApi.asPersonaApiError.mockImplementation((error: unknown) => {
+      if (error === disabled) {
+        return { status: 503, code: "media_upload_disabled", message: "Uploads disabled" };
+      }
+      if (error instanceof Error) {
+        return { status: 500, code: null, message: error.message };
+      }
+      return { status: 500, code: null, message: String(error) };
+    });
+    personaApi.uploadPersonaMedia.mockRejectedValue(disabled);
     const originalImage = global.Image;
     const originalGetContext = HTMLCanvasElement.prototype.getContext;
     const originalToDataUrl = HTMLCanvasElement.prototype.toDataURL;
@@ -1212,6 +1223,51 @@ describe("persona editor", () => {
         value: originalToDataUrl,
       });
     }
+  });
+
+  it("surfaces validation and rate-limit upload errors without data_url fallback", async () => {
+    const user = userEvent.setup();
+    const rejected = new Error("upload rejected");
+    personaApi.asPersonaApiError.mockImplementation((error: unknown) => {
+      if (error === rejected) {
+        return {
+          status: 429,
+          code: "rate_limited",
+          message: "Too many persona writes; try again later",
+        };
+      }
+      if (error instanceof Error) {
+        return { status: 500, code: null, message: error.message };
+      }
+      return { status: 500, code: null, message: String(error) };
+    });
+    personaApi.uploadPersonaMedia.mockRejectedValue(rejected);
+    const pngBytes = Uint8Array.from(
+      atob(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      ),
+      (char) => char.charCodeAt(0),
+    );
+    await loadEditor();
+    const input = document.querySelector(
+      '[data-as="persona-avatar-picker"] input[type="file"]',
+    ) as HTMLInputElement;
+    await user.upload(
+      input,
+      new File([pngBytes], "avatar.png", { type: "image/png" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Crop image" });
+    await user.click(within(dialog).getByRole("button", { name: "Use image" }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("persona-media-error")).toHaveTextContent(
+        "Too many persona writes; try again later",
+      ),
+    );
+    expect(
+      document.querySelector('[data-as="persona-avatar-preview"] img'),
+    ).toBeNull();
+    expect(personaApi.updatePersona).not.toHaveBeenCalled();
   });
 
   it("round-trips saved asset avatar and tag references and clears on remove", async () => {
@@ -1354,16 +1410,137 @@ describe("persona editor", () => {
     expect(localesToggle).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("deep-links an expandable section hash", async () => {
-    renderEditor("/settings/personas/p-mine#locales");
+  it("deep-links an expandable section hash, exposes ids and scrolls into view", async () => {
+    const scrollSpy = vi.spyOn(Element.prototype, "scrollIntoView");
+    try {
+      renderEditor("/settings/personas/p-mine#locales");
+      await screen.findByDisplayValue("My coach");
+      const localesSection = screen.getByTestId("settings-section-locales");
+      expect(localesSection).toHaveAttribute("id", "locales");
+      expect(document.getElementById("locales")).toBe(localesSection);
+      expect(document.getElementById("locales-anchor")).not.toBeNull();
+      expect(document.getElementById("history")).not.toBeNull();
+      expect(screen.getByTestId("settings-section-locales-toggle")).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      await waitFor(() => expect(scrollSpy).toHaveBeenCalled());
+      expect(scrollSpy.mock.contexts).toContain(localesSection);
+      expect(scrollSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ block: "start" }),
+      );
+    } finally {
+      scrollSpy.mockRestore();
+    }
+  });
+
+  it("opens and scrolls on hashchange and keeps skills collapsible", async () => {
+    const user = userEvent.setup();
+    const scrollSpy = vi.spyOn(Element.prototype, "scrollIntoView");
+    personaApi.fetchPersona.mockResolvedValue(
+      detail({
+        skills: [
+          {
+            skill_key: "interview",
+            skill_version_id: null,
+            activation: "off",
+            variables: {},
+            priority: 0,
+            title: "Interview",
+            available: true,
+          },
+        ],
+      }),
+    );
+    try {
+      await loadEditor();
+      const skillsToggle = screen.getByTestId("settings-section-skills-toggle");
+      expect(skillsToggle).toHaveAttribute("aria-expanded", "false");
+      act(() => {
+        window.location.hash = "#skills";
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      await waitFor(() =>
+        expect(skillsToggle).toHaveAttribute("aria-expanded", "true"),
+      );
+      await waitFor(() => expect(scrollSpy).toHaveBeenCalled());
+      expect(scrollSpy.mock.contexts).toContain(document.getElementById("skills"));
+    } finally {
+      await user.click(screen.getByTestId("settings-section-skills-toggle"));
+      window.location.hash = "";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+      scrollSpy.mockRestore();
+    }
+  });
+
+  it("re-opens a collapsed section when its hash target rises again", async () => {
+    const user = userEvent.setup();
+    await loadEditor();
+    const toolsToggle = screen.getByTestId("settings-section-tools-toggle");
+    expect(toolsToggle).toHaveAttribute("aria-expanded", "true");
+    await user.click(toolsToggle);
+    expect(toolsToggle).toHaveAttribute("aria-expanded", "false");
+    try {
+      act(() => {
+        window.location.hash = "#tools";
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      await waitFor(() =>
+        expect(toolsToggle).toHaveAttribute("aria-expanded", "true"),
+      );
+    } finally {
+      window.location.hash = "";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    }
+  });
+
+  it("syncs section toggles to the route hash without dropping path or search", async () => {
+    const user = userEvent.setup();
+    function LocationProbe() {
+      const location = useLocation();
+      return (
+        <span data-testid="route-location">
+          {location.pathname}
+          {location.search}
+          {location.hash}
+        </span>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={["/settings/personas/p-mine?view=compact"]}>
+        <Routes>
+          <Route
+            path="/settings/personas/:id"
+            element={
+              <>
+                <PersonaEditor scope="user" />
+                <LocationProbe />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
     await screen.findByDisplayValue("My coach");
-    expect(screen.getByTestId("settings-section-locales-toggle")).toHaveAttribute(
-      "aria-expanded",
-      "true",
+    expect(screen.getByTestId("route-location")).toHaveTextContent(
+      "/settings/personas/p-mine?view=compact",
+    );
+    const toggle = screen.getByTestId("settings-section-locales-toggle");
+    await user.click(toggle);
+    await waitFor(() =>
+      expect(screen.getByTestId("route-location")).toHaveTextContent(
+        "/settings/personas/p-mine?view=compact#locales",
+      ),
+    );
+    await user.click(toggle);
+    await waitFor(() =>
+      expect(screen.getByTestId("route-location")).toHaveTextContent(
+        "/settings/personas/p-mine?view=compact",
+      ),
     );
   });
 
-  it("previews contract-only JSON and copies it with an announcement", async () => {
+  it("previews and copies the contract persona-pack JSON validated by the vendored schema", async () => {
     const user = userEvent.setup();
     const assetId = "f".repeat(64);
     const full = `/api/v1/personas/media/${assetId}`;
@@ -1384,41 +1561,80 @@ describe("persona editor", () => {
       expect(screen.queryByTestId("persona-json-preview")).not.toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "Show" }));
       const preview = screen.getByTestId("persona-json-preview");
-      const parsed = JSON.parse(preview.textContent ?? "{}") as Record<string, unknown>;
-      expect(Object.keys(parsed).sort()).toEqual(
-        [
-          "accent",
-          "avatar",
-          "copyable",
-          "default_locale",
-          "description",
-          "generation_config",
-          "icon",
-          "language_notes",
-          "locales",
-          "name",
-          "prompt_template",
-          "response_language",
-          "skill_defaults",
-          "tags",
-          "tool_rules",
-        ].sort(),
-      );
-      for (const forbidden of [
-        "id",
-        "key",
-        "scope",
-        "status",
-        "is_default",
-        "expected_revision",
-        "user_id",
-        "secrets",
-      ]) {
-        expect(parsed).not.toHaveProperty(forbidden);
+      const parsed = JSON.parse(preview.textContent ?? "{}") as {
+        schema_version: number;
+        kind: string;
+        persona: Record<string, unknown>;
+        version: Record<string, unknown>;
+      };
+      expect(personaPackSchemaErrors(parsed)).toEqual([]);
+      expect(parsed.schema_version).toBe(1);
+      expect(parsed.kind).toBe("persona-pack");
+      expect(parsed).not.toHaveProperty("prompt_template");
+      expect(parsed.persona).toMatchObject({
+        key: "my-coach",
+        name: "My coach",
+        description: "Blunt interview practice.",
+        scope: "user",
+        tenant_ref: null,
+        user_ref: "current-user",
+        scope_ref: null,
+        forked_from: null,
+        copyable: true,
+        status: "draft",
+        created_by: null,
+        archived_at: null,
+        deleted_at: null,
+        avatar: { asset_id: assetId, url: full },
+        tags: [{ label: "Career", icon: "🎯", asset_id: assetId, url: full }],
+      });
+      for (const forbidden of ["id", "is_default", "expected_revision", "secrets"]) {
+        expect(parsed.persona).not.toHaveProperty(forbidden);
       }
-      expect(parsed.avatar).toEqual({ asset_id: assetId, url: full });
-      expect(parsed.tags).toEqual([
-        { label: "Career", icon: "🎯", asset_id: assetId, url: full },
+      expect(parsed.version).toMatchObject({
+        version: 2,
+        default_locale: "en",
+        template_engine: "restricted",
+        response_language: "auto",
+        language_notes: "Keep answers short.",
+        published_at: null,
+        change_note: "",
+      });
+      expect(parsed.version.prompt_template).toContain("blunt interview coach");
+      expect(parsed.version.content_hash).toMatch(/^[0-9a-f]{64}$/);
+      expect(parsed.version.variables_schema).toMatchObject({
+        "user.first_name": { type: "string", required: false, description: "" },
+      });
+      expect(parsed.version.generation).toEqual({
+        temperature: 0.7,
+        top_p: 1,
+        max_tokens: 2048,
+        stop: [],
+      });
+      expect(parsed.version.tool_rules).toEqual([
+        { tool_key: "read_profile", mode: "allow" },
+      ]);
+      expect(parsed.version.skill_defaults).toEqual([
+        {
+          skill_key: "interview",
+          skill_version_id: null,
+          activation: "available",
+          variables: { tone: "direct" },
+          priority: 0,
+        },
+      ]);
+      expect(parsed.version.locale_variants).toEqual([
+        expect.objectContaining({
+          locale: "de",
+          revision: 1,
+          name: "Mein Coach",
+          description: "Direkte Übung.",
+          status: "published",
+          source: "authored",
+          source_hash: expect.stringMatching(/^[0-9a-f]{64}$/),
+          reviewed_by: null,
+          reviewed_at: null,
+        }),
       ]);
 
       await user.click(screen.getByRole("button", { name: "Copy" }));

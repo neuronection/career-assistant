@@ -6408,7 +6408,7 @@
       },
       "previewJson": {
         "title": "Vista previa JSON",
-        "description": "Carga de contrato de solo lectura para el borrador actual. Solo campos del contrato — sin secretos ni datos internos.",
+        "description": "Vista previa de solo lectura del contrato persona-pack para el borrador actual (clave determinista del borrador y marcadores para campos asignados por el servidor; la validación del servidor sigue aplicándose). Sin secretos ni datos internos.",
         "show": "Mostrar",
         "hide": "Ocultar",
         "copy": "Copiar",

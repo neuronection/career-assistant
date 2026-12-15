@@ -109,6 +109,7 @@ import {
   apiTagsToLibrary,
   libraryTagsToApi,
 } from "@/components/settings/personas/personaAdapter";
+import { buildPersonaPack } from "@/components/settings/personas/personaPack";
 import {
   personaAccent,
   personaIcon,
@@ -193,6 +194,7 @@ interface LocaleDraft {
   language_notes: string;
   status?: string;
   source?: string;
+  revision?: number;
   reviewed_at?: string | null;
   reviewed_by?: string | null;
 }
@@ -296,6 +298,7 @@ function draftFromDetail(detail: PersonaDetail): EditorDraft {
       language_notes: row.language_notes,
       status: row.status,
       source: row.source,
+      revision: row.revision,
       reviewed_at: row.reviewed_at,
       reviewed_by: row.reviewed_by,
     })),
@@ -390,8 +393,13 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
   const params = useParams<{ id?: string }>();
   const personaId = personaIdProp ?? params.id;
   const admin = scope === "system";
-  const isAdmin = useAuthStore((state) => Boolean(state.user?.is_admin));
+  const authUser = useAuthStore((state) => state.user);
+  const isAdmin = Boolean(authUser?.is_admin);
   const listHref = admin ? "/settings/personas-admin" : "/settings/personas";
+  const routeHash = location.hash;
+  const [hash, setHash] = useState<string>(
+    () => routeHash || (typeof window === "undefined" ? "" : window.location.hash),
+  );
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -407,11 +415,12 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
   const [userDefault, setUserDefault] = useState<PersonaDefault | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [mediaError, setMediaError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [errors, setErrors] = useState<EditorErrors>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [compareOpen, setCompareOpen] = useState(false);
-  const [jsonOpen, setJsonOpen] = useState(location.hash === "#preview-json");
+  const [jsonOpen, setJsonOpen] = useState(hash === "#preview-json");
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -506,10 +515,39 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
     void load();
   }, [admin, isAdmin, load]);
 
+  useEffect(() => {
+    setHash(routeHash || window.location.hash);
+  }, [routeHash]);
+
+  useEffect(() => {
+    const onHashChange = () => setHash(window.location.hash);
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (loading) return;
+    const targetId = hash.replace(/^#/, "");
+    if (!targetId) return;
+    if (targetId === "preview-json") setJsonOpen(true);
+    const target =
+      document.getElementById(targetId) ??
+      document.getElementById(`settings-section-${targetId}`);
+    if (!target) return;
+    const reduced =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({
+      behavior: reduced ? "auto" : "smooth",
+      block: "start",
+    });
+  }, [hash, loading]);
+
   const setField = useCallback(<K extends keyof EditorDraft>(key: K, value: EditorDraft[K]) => {
     setDraft((prev) => ({ ...prev, [key]: value }));
     setSaveState("idle");
     setSaveError(null);
+    setMediaError(null);
     setConflict(false);
     setErrors({});
   }, []);
@@ -1079,6 +1117,7 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
           : null;
 
   const handleUpload = useCallback<PersonaUploadHandler>(async (file, context) => {
+    setMediaError(null);
     if (file.size > PERSONA_MEDIA_UPLOAD_MAX_BYTES) {
       throw new PersonaImageError("too-large");
     }
@@ -1094,11 +1133,21 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
       if (personaError.status === 413 || personaError.code === "payload_too_large") {
         throw new PersonaImageError("too-large");
       }
-      // Upload failures (including the media-upload rollback flag 503) fall
-      // through to the library's client data_url encode path.
-      throw personaError;
+      const fallbackAllowed =
+        personaError.status === 0 ||
+        personaError.status === 404 ||
+        (personaError.status === 503 && personaError.code === "media_upload_disabled");
+      if (fallbackAllowed) {
+        // Offline/missing endpoint or the rollback kill-switch: fall through
+        // to the library's client data_url encode path.
+        throw personaError;
+      }
+      // Validation (403/413/422), rate-limit (429) and server (5xx) errors
+      // must surface instead of silently bypassing server validation/limits.
+      setMediaError(personaError.message || t("personas.fields.uploadFailed"));
+      throw new PersonaImageError("decode");
     }
-  }, []);
+  }, [t]);
 
   const mediaUploadLabels = useMemo(
     () => ({
@@ -1177,9 +1226,20 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
     return overflowSummary(keys, 2, overflowLabel);
   }, [draft.generationConfig, overflowLabel, t]);
 
+  const personaPack = useMemo(
+    () =>
+      buildPersonaPack({
+        draft,
+        detail,
+        scope: admin ? "system" : "user",
+        userRef: authUser?.id,
+        variables: PERSONA_VARIABLES,
+      }),
+    [admin, authUser?.id, detail, draft],
+  );
   const payloadJsonPretty = useMemo(
-    () => JSON.stringify(draftPayload(draft), null, 2),
-    [draft],
+    () => JSON.stringify(personaPack, null, 2),
+    [personaPack],
   );
 
   const copyJson = useCallback(async () => {
@@ -1202,10 +1262,27 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
     return notes ? `${draft.promptTemplate}\n\n${notes}` : draft.promptTemplate;
   }, [draft.languageNotes, draft.promptTemplate]);
   const compareChanged = compareOriginal !== compareSuggested;
-  const sectionHashOpen = useCallback(
-    (name: string) => location.hash === `#${name}`,
-    [location.hash],
+  const sectionHashOpen = useCallback((name: string) => hash === `#${name}`, [hash]);
+  const syncSectionHash = useCallback(
+    (name: string, open: boolean) => {
+      const nextHash = open ? `#${name}` : hash === `#${name}` ? "" : hash;
+      if (nextHash === hash) return;
+      navigate(
+        {
+          pathname: location.pathname,
+          search: location.search,
+          hash: nextHash,
+        },
+        { replace: true },
+      );
+    },
+    [hash, location.pathname, location.search, navigate],
   );
+  const toggleJson = useCallback(() => {
+    const next = !jsonOpen;
+    setJsonOpen(next);
+    syncSectionHash("preview-json", next);
+  }, [jsonOpen, syncSectionHash]);
 
   const libraryLocales = useMemo(
     () =>
@@ -1290,6 +1367,7 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
         name: draft.name,
         description: draft.description,
         language_notes: "",
+        revision: 1,
       },
     ]);
     setActiveLocale(nextLocale);
@@ -1512,6 +1590,15 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
       {notice ? (
         <p role="status" className="mb-3 rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-muted)] px-3 py-2 text-sm">
           {notice}
+        </p>
+      ) : null}
+      {mediaError ? (
+        <p
+          role="alert"
+          data-testid="persona-media-error"
+          className="mb-3 rounded-[var(--as-radius)] border border-[var(--as-border)] px-3 py-2 text-sm text-[var(--as-danger)]"
+        >
+          {mediaError}
         </p>
       ) : null}
 
@@ -1965,6 +2052,8 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
           icon={Sparkles}
           collapsible
           defaultOpen={sectionHashOpen("tools") || !draft.inheritTools}
+          openRequest={sectionHashOpen("tools")}
+          onOpenChange={(open) => syncSectionHash("tools", open)}
           summaryValue={toolsSummary}
         >
           <div className="mb-2">
@@ -2020,6 +2109,8 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
           icon={Sparkles}
           collapsible
           defaultOpen={sectionHashOpen("tool-rules") || !draft.inheritTools}
+          openRequest={sectionHashOpen("tool-rules")}
+          onOpenChange={(open) => syncSectionHash("tool-rules", open)}
           summaryValue={toolRulesSummary}
         >
           {!draft.inheritTools ? (
@@ -2050,7 +2141,12 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
             description={t("personas.editor.skills.hint")}
             icon={Sparkles}
             collapsible
-            defaultOpen
+            defaultOpen={
+              sectionHashOpen("skills") ||
+              draft.skills.some((entry) => entry.activation !== "off")
+            }
+            openRequest={sectionHashOpen("skills")}
+            onOpenChange={(open) => syncSectionHash("skills", open)}
             summaryValue={skillsSummary}
           >
             <p className="mb-3 text-xs text-[var(--as-muted-fg)]">
@@ -2222,6 +2318,8 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
           icon={Braces}
           collapsible
           defaultOpen={sectionHashOpen("generation")}
+          openRequest={sectionHashOpen("generation")}
+          onOpenChange={(open) => syncSectionHash("generation", open)}
           summaryValue={generationSummary}
         >
           {Object.keys(draft.generationConfig).length > 0 ? (
@@ -2247,6 +2345,8 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
           icon={Sparkles}
           collapsible
           defaultOpen={sectionHashOpen("locales")}
+          openRequest={sectionHashOpen("locales")}
+          onOpenChange={(open) => syncSectionHash("locales", open)}
           summaryValue={localeSummary}
         >
           <PersonaLocalesEditor
@@ -2394,8 +2494,9 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
           id="preview-json"
           data-testid="persona-json-section"
           aria-labelledby="persona-json-title"
-          className="rounded-xl border border-[var(--as-border)] bg-[var(--as-surface)] px-4 py-3 sm:px-5"
+          className="scroll-mt-4 rounded-xl border border-[var(--as-border)] bg-[var(--as-surface)] px-4 py-3 sm:px-5"
         >
+          <span id="preview-json-anchor" className="sr-only" aria-hidden="true" />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
               <h3
@@ -2416,7 +2517,7 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
                 className="max-sm:min-h-11"
                 aria-expanded={jsonOpen}
                 aria-controls="persona-json-preview"
-                onClick={() => setJsonOpen((prev) => !prev)}
+                onClick={toggleJson}
               >
                 {jsonOpen ? (
                   <EyeOff className="h-4 w-4" aria-hidden />
@@ -2469,7 +2570,9 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
             description={t("personas.editor.history.hint")}
             icon={History}
             collapsible
-            defaultOpen={location.hash === "#history"}
+            defaultOpen={sectionHashOpen("history")}
+            openRequest={sectionHashOpen("history")}
+            onOpenChange={(open) => syncSectionHash("history", open)}
           >
             <PersonaVersionHistory
               versions={libraryVersions}

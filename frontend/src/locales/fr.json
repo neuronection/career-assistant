@@ -6408,7 +6408,7 @@
       },
       "previewJson": {
         "title": "Aperçu JSON",
-        "description": "Charge de contrat en lecture seule pour le brouillon actuel. Champs du contrat uniquement — sans secrets ni données internes.",
+        "description": "Aperçu en lecture seule du contrat persona-pack pour le brouillon actuel (clé de brouillon déterministe et espaces réservés pour les champs assignés par le serveur ; la validation serveur s’applique toujours). Sans secrets ni données internes.",
         "show": "Afficher",
         "hide": "Masquer",
         "copy": "Copier",
