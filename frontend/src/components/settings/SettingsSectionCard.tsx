@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, type LucideIcon } from "lucide-react";
 
@@ -27,6 +27,8 @@ export function SettingsSectionCard({
   footer,
   collapsible = false,
   defaultOpen = true,
+  openRequest = false,
+  onOpenChange,
   children,
 }: {
   name: string;
@@ -46,10 +48,21 @@ export function SettingsSectionCard({
   footer?: ReactNode;
   collapsible?: boolean;
   defaultOpen?: boolean;
+  /** Rising edge opens the body (e.g. a hash deep link targeting this section). */
+  openRequest?: boolean;
+  onOpenChange?: (open: boolean) => void;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(defaultOpen);
+  const previousOpenRequest = useRef(openRequest);
+  useEffect(() => {
+    if (defaultOpen) setOpen(true);
+  }, [defaultOpen]);
+  useEffect(() => {
+    if (openRequest && !previousOpenRequest.current) setOpen(true);
+    previousOpenRequest.current = openRequest;
+  }, [openRequest]);
   const danger = variant === "danger";
   const body = (
     <div
@@ -63,7 +76,8 @@ export function SettingsSectionCard({
   );
   return (
     <section
-      className={`rounded-xl border bg-[var(--as-surface)] p-4 sm:p-5 ${
+      id={name}
+      className={`scroll-mt-4 rounded-xl border bg-[var(--as-surface)] p-4 sm:p-5 ${
         danger
           ? "border-[color-mix(in_srgb,var(--as-danger)_38%,var(--as-border))]"
           : "border-[var(--as-border)]"
@@ -71,6 +85,7 @@ export function SettingsSectionCard({
       data-testid={`settings-section-${name}`}
       aria-labelledby={`settings-section-${name}-title`}
     >
+      <span id={`${name}-anchor`} className="sr-only" aria-hidden="true" />
       <div className="flex flex-wrap items-start gap-3">
         {Icon ? (
           <span
@@ -89,7 +104,11 @@ export function SettingsSectionCard({
             {collapsible ? (
               <button
                 type="button"
-                onClick={() => setOpen((prev) => !prev)}
+                onClick={() => {
+                  const next = !open;
+                  setOpen(next);
+                  onOpenChange?.(next);
+                }}
                 aria-expanded={open}
                 aria-controls={`settings-section-${name}-body`}
                 data-testid={`settings-section-${name}-toggle`}

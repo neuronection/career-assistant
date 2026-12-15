@@ -19,8 +19,9 @@ from functools import partial
 from typing import Any
 
 import anyio
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, event, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
 from app.models.persona_model import AIPersona, AIPersonaDraft, AIPersonaMediaAsset
 from app.models.user_model import User
@@ -91,13 +92,46 @@ def delete_asset_objects_sync(
                 logger.warning("Persona media object erase failed: %s", type(exc).__name__)
 
 
-async def _delete_rows_objects(
-    rows: Sequence[AIPersonaMediaAsset], store: ObjectStore | None = None
+_PENDING_CLEANUP_KEY = "_persona_media_pending_cleanup"
+
+
+def _queue_object_cleanup(
+    db: AsyncSession,
+    rows: Sequence[AIPersonaMediaAsset],
+    store: ObjectStore | None = None,
 ) -> None:
-    if not rows:
+    """Remember object keys until the metadata transaction commits.
+
+    Deleting bytes inside an open transaction would leave dangling metadata
+    references if the transaction rolled back (for example a failed audit or
+    commit). The session ``after_commit`` hook performs the best-effort delete
+    only once the row removal is durable; ``after_rollback`` discards it.
+    """
+    queues: list[tuple[list[AIPersonaMediaAsset], ObjectStore | None]] = db.info.setdefault(
+        _PENDING_CLEANUP_KEY, []
+    )
+    queues.append((list(rows), store))
+
+
+def _run_pending_cleanup(info: dict[str, Any]) -> None:
+    queued = info.pop(_PENDING_CLEANUP_KEY, None)
+    if not queued:
         return
-    obj_store = _store_or_current(store)
-    await anyio.to_thread.run_sync(partial(delete_asset_objects_sync, rows, store=obj_store))
+    for rows, store in queued:
+        try:
+            obj_store = _store_or_current(store)
+        except Exception as exc:
+            logger.warning("Persona media store unavailable during cleanup: %s", type(exc).__name__)
+            continue
+        delete_asset_objects_sync(rows, store=obj_store)
+
+
+def _discard_pending_cleanup(info: dict[str, Any]) -> None:
+    info.pop(_PENDING_CLEANUP_KEY, None)
+
+
+event.listen(Session, "after_commit", lambda session: _run_pending_cleanup(session.info))
+event.listen(Session, "after_rollback", lambda session: _discard_pending_cleanup(session.info))
 
 
 async def store_asset(
@@ -191,9 +225,35 @@ async def _visible_persona_rows(db: AsyncSession, user: User) -> list[AIPersona]
     return list((await db.execute(query)).scalars().all())
 
 
+async def _visible_draft_rows(db: AsyncSession, user: User) -> list[AIPersonaDraft]:
+    """Admin-visible staged drafts for reference visibility.
+
+    Drafts are admin working copies of system personas; non-admin callers
+    never see them here, so unpublished draft media stays admin-only while
+    every admin can open/save the same system draft.
+    """
+    if not user.is_admin:
+        return []
+    query = (
+        select(AIPersonaDraft)
+        .join(AIPersona, AIPersona.id == AIPersonaDraft.persona_id)
+        .where(
+            AIPersona.deleted_at.is_(None),
+            or_(
+                AIPersona.scope == "system",
+                (AIPersona.scope == "user") & (AIPersona.user_id == user.id),
+            ),
+        )
+    )
+    return list((await db.execute(query)).scalars().all())
+
+
 async def asset_referenced_by_visible_persona(db: AsyncSession, user: User, asset_id: str) -> bool:
     for persona in await _visible_persona_rows(db, user):
         if asset_id in identity_asset_ids(persona.avatar, persona.tags):
+            return True
+    for draft in await _visible_draft_rows(db, user):
+        if asset_id in identity_asset_ids(draft.avatar, draft.tags):
             return True
     return False
 
@@ -340,7 +400,7 @@ async def reclaim_unreferenced_assets(
     rows = list((await db.execute(rows_query)).scalars().all())
     if not rows:
         return 0
-    await _delete_rows_objects(rows, store=store)
+    _queue_object_cleanup(db, rows, store=store)
     ids = [row.id for row in rows]
     result = await db.execute(delete(AIPersonaMediaAsset).where(AIPersonaMediaAsset.id.in_(ids)))
     return int(getattr(result, "rowcount", len(rows)) or len(rows))
@@ -352,7 +412,12 @@ async def purge_owner_assets(
     *,
     store: ObjectStore | None = None,
 ) -> int:
-    """Explicit erasure helper: remove every owned object and metadata row."""
+    """Explicit test/admin erasure helper: remove every owned object and row.
+
+    Not wired into a public route (account deletion uses the auth-store
+    erasure hook); object bytes are deleted only after the caller's metadata
+    transaction commits.
+    """
     rows = list(
         (
             await db.execute(
@@ -366,7 +431,7 @@ async def purge_owner_assets(
     )
     if not rows:
         return 0
-    await _delete_rows_objects(rows, store=store)
+    _queue_object_cleanup(db, rows, store=store)
     ids = [row.id for row in rows]
     result = await db.execute(delete(AIPersonaMediaAsset).where(AIPersonaMediaAsset.id.in_(ids)))
     return int(getattr(result, "rowcount", len(rows)) or len(rows))

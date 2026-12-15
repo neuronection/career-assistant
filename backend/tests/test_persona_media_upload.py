@@ -851,7 +851,10 @@ async def test_purge_owner_assets_erases_uploaded_media(client, db, auth_headers
     user = await db.get(User, user_id)
     assert user is not None
     assert await purge_owner_assets(db, user.id) >= 1
-    await db.flush()
+    # Object bytes are removed only after the metadata transaction commits.
+    assert store.get(row_object_key) is not None
+    assert store.get(row_thumb_key) is not None
+    await db.commit()
     assert await _asset_count(db, asset["asset_id"]) == 0
     assert store.get(row_object_key) is None
     assert store.get(row_thumb_key) is None
@@ -1030,8 +1033,190 @@ async def test_fake_object_store_cross_mode_and_partial_put_cleanup(db):
         )
         == 1
     )
+    # Pending cleanup waits for commit so a rollback cannot orphan the row.
+    assert fake.objects != {}
+    await db.commit()
     assert fake.objects == {}
     assert await _asset_count(db, first_asset_id) == 0
+
+
+async def test_media_get_skips_profile_header_but_writes_stay_profile_bound(
+    client, db, auth_headers
+):
+    await _enable(db)
+    owner = await _register(client, "media-cookie-owner@example.com")
+    asset = (
+        await _upload(
+            client,
+            owner,
+            _image_bytes("png", size=(64, 64)),
+            kind="avatar",
+            filename="avatar.png",
+            content_type="image/png",
+        )
+    ).json()
+    cookie_only = {k: v for k, v in owner.items() if k.lower() == "cookie"}
+    served = await client.get(asset["url"], headers=cookie_only)
+    assert served.status_code == 200, served.text
+    thumb = await client.get(asset["thumb_url"], headers=cookie_only)
+    assert thumb.status_code == 200, thumb.text
+    alias_url = asset["url"].replace("/api/v1/personas/media/", "/api/v1/ai/personas/media/")
+    assert (await client.get(alias_url, headers=cookie_only)).status_code == 200
+
+    foreign = await _register(client, "media-cookie-foreign@example.com")
+    foreign_cookie = {k: v for k, v in foreign.items() if k.lower() == "cookie"}
+    assert (await client.get(asset["url"], headers=foreign_cookie)).status_code == 404
+    assert (await client.get(asset["thumb_url"], headers=foreign_cookie)).status_code == 404
+
+    # Exemption is GET/HEAD-only: writes (including media upload) still need
+    # the X-Profile-Id binding in server mode.
+    stripped = {k: v for k, v in owner.items() if k.lower() != "x-profile-id"}
+    blocked = await client.post(
+        "/api/v1/personas",
+        json={"name": "No profile header", "prompt_template": "Hi."},
+        headers=stripped,
+    )
+    assert blocked.status_code == 400
+    assert blocked.json()["detail"] == "X-Profile-Id required"
+    blocked_upload = await _upload(
+        client, stripped, _image_bytes("png", size=(32, 32)), filename="blocked.png"
+    )
+    assert blocked_upload.status_code == 400
+    assert blocked_upload.json()["detail"] == "X-Profile-Id required"
+
+
+async def test_second_admin_reads_and_saves_draft_only_asset(client, db, auth_headers):
+    from tests.conftest import mint_session_headers
+
+    await _enable(db)
+    admin_b = mint_session_headers(email="media-admin-b@example.com", is_admin=True)
+    asset = (
+        await _upload(
+            client,
+            auth_headers,
+            _image_bytes("png", size=(96, 96)),
+            kind="avatar",
+            filename="draft.png",
+            content_type="image/png",
+        )
+    ).json()
+    created = await client.post(
+        "/api/v1/admin/personas",
+        json={"name": "Shared draft media", "prompt_template": "Original."},
+        headers=auth_headers,
+    )
+    assert created.status_code == 201, created.text
+    persona_id = created.json()["id"]
+    staged = await client.patch(
+        f"/api/v1/admin/personas/{persona_id}",
+        json={
+            "avatar": {"asset_id": asset["asset_id"], "url": asset["url"]},
+            "expected_revision": 0,
+        },
+        headers=auth_headers,
+    )
+    assert staged.status_code == 200, staged.text
+
+    # The asset is referenced only by the staged draft; another admin can
+    # read it and save the same draft, while a non-admin still cannot.
+    assert (await client.get(asset["url"], headers=admin_b)).status_code == 200
+    assert (await client.get(asset["thumb_url"], headers=admin_b)).status_code == 200
+    seen = await client.get(f"/api/v1/admin/personas/{persona_id}", headers=admin_b)
+    assert seen.status_code == 200, seen.text
+    assert seen.json()["avatar"]["asset_id"] == asset["asset_id"]
+
+    saved = await client.patch(
+        f"/api/v1/admin/personas/{persona_id}",
+        json={
+            "name": "Shared draft media B",
+            "avatar": {"asset_id": asset["asset_id"], "url": asset["url"]},
+            "expected_revision": 1,
+        },
+        headers=admin_b,
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["avatar"]["asset_id"] == asset["asset_id"]
+
+    other = await _register(client, "media-draft-nonadmin@example.com")
+    assert (await client.get(asset["url"], headers=other)).status_code == 404
+    assert (await client.get(asset["thumb_url"], headers=other)).status_code == 404
+    refused = await client.post(
+        "/api/v1/personas",
+        json={
+            "name": "Borrowed draft asset",
+            "prompt_template": "Hi.",
+            "avatar": {"asset_id": asset["asset_id"]},
+        },
+        headers=other,
+    )
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["detail"]["code"] == "invalid_avatar"
+
+
+async def test_reclaim_keeps_bytes_on_audit_rollback_and_removes_after_commit(
+    client, db, auth_headers, monkeypatch
+):
+    from app.services import personas as persona_service
+
+    await _enable(db)
+    asset = (
+        await _upload(
+            client,
+            auth_headers,
+            _image_bytes("png", size=(88, 88)),
+            kind="avatar",
+            filename="rollback.png",
+            content_type="image/png",
+        )
+    ).json()
+    row = (await _asset_rows(db, asset["asset_id"]))[0]
+    object_key = row.object_key
+    thumb_key = row.thumb_object_key
+    store = _current_store()
+    created = await client.post(
+        "/api/v1/admin/personas",
+        json={
+            "name": "Rollback media",
+            "prompt_template": "Hi.",
+            "avatar": {"asset_id": asset["asset_id"], "url": asset["url"]},
+        },
+        headers=auth_headers,
+    )
+    assert created.status_code == 201, created.text
+    persona_id = created.json()["id"]
+    assert store.get(object_key) is not None
+    assert store.get(thumb_key) is not None
+
+    real_emit = persona_service.admin_audit.emit
+
+    async def broken(*args, **kwargs):
+        raise RuntimeError("audit lane down")
+
+    monkeypatch.setattr(persona_service.admin_audit, "emit", broken)
+    with pytest.raises(RuntimeError):
+        await client.post(f"/api/v1/admin/personas/{persona_id}/archive", headers=auth_headers)
+
+    # The failed transaction rolled back: metadata and object bytes remain,
+    # and the old persona reference still serves the asset.
+    assert await _asset_count(db, asset["asset_id"]) == 1
+    assert store.get(object_key) is not None
+    assert store.get(thumb_key) is not None
+    still_served = await client.get(asset["url"], headers=auth_headers)
+    assert still_served.status_code == 200, still_served.text
+    detail = await client.get(f"/api/v1/admin/personas/{persona_id}", headers=auth_headers)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["status"] == "published"
+    assert detail.json()["avatar"]["asset_id"] == asset["asset_id"]
+
+    monkeypatch.setattr(persona_service.admin_audit, "emit", real_emit)
+    archived = await client.post(
+        f"/api/v1/admin/personas/{persona_id}/archive", headers=auth_headers
+    )
+    assert archived.status_code == 200, archived.text
+    assert await _asset_count(db, asset["asset_id"]) == 0
+    assert store.get(object_key) is None
+    assert store.get(thumb_key) is None
+    assert (await client.get(asset["url"], headers=auth_headers)).status_code == 404
 
 
 async def test_serve_missing_object_404_and_storage_errors_are_clean(

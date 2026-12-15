@@ -38,10 +38,12 @@ The editor covers:
   one-line description with a live character counter and Source/Custom reset
   control, the full contract icon and accent vocabulary, and up to eight tags
   with an optional short icon/emoji or small uploaded logo. Uploaded images are
-  stored as authenticated content-addressed assets with thumbnails; if the
-  upload endpoint is unavailable or disabled (the `ai.personas_media_upload_enabled`
-  rollback flag) the editor transparently falls back to the portable inline
-  image format, and existing inline images keep working.
+  stored as authenticated content-addressed assets with thumbnails; only when
+  the upload endpoint is unavailable/offline or disabled (the
+  `ai.personas_media_upload_enabled` rollback flag) does the editor fall back to
+  the portable inline image format. Validation, permission and rate-limit
+  errors are shown instead of silently bypassing the server, and existing
+  inline images keep working.
 - **Model & runtime** — read-only info explaining that the persona uses your
   configured chat model and task assignment (a persona never chooses an LLM),
   with a link to AI settings.
@@ -67,16 +69,22 @@ The editor covers:
   preserved and can be added with the custom locale field. Instructions stay
   in the source language in v1. Locale names, descriptions and notes are
   length-checked with inline errors.
-- **Preview JSON** — Show/Hide and Copy for the read-only contract payload of
-  the current draft (contract fields only, no secrets or internal data).
+- **Preview JSON** — Show/Hide and Copy for the read-only schema version 1
+  `persona-pack` contract preview of the current draft (persona + version
+  with deterministic draft key/placeholders for server-assigned fields and a
+  canonical content hash; server validation still applies on save). It uses
+  only contract fields — no secrets or internal data.
 - **Version history** — compare any version in a side-by-side diff (personal
   versions use your own diff route); the version list/labels remain available
-  while comparing. Restoring is an admin action.
+  while comparing. Restoring is an admin action; `#history` links open and
+  scroll directly to this section.
 - **Default** — make this persona the one new conversations start with.
 
 Tools, tool rules, skills, generation and locales are compact expandable rows
 with a current-value summary (`+N` when long) that expand inline from the
-keyboard and can be deep-linked. Save with the sticky footer button (`Save &
+keyboard, expose stable section anchors (`#tools`, `#skills`, `#locales`,
+`#history`, …), scroll to hash targets and keep the URL hash in sync when
+toggled. Save with the sticky footer button (`Save &
 Create` on new personas, `Save` on edits) or `Cmd`/`Ctrl`+`S`. The save button
 is disabled with an explanation while the form is invalid, saving or in
 conflict; the footer also carries admin Publish. Unsaved changes guard

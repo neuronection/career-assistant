@@ -15,7 +15,7 @@ under `/settings/personas`, instance rows under `/settings/personas-admin`
   scope/status/tag Combobox filters, pagination footer and per-card lifecycle
   actions; there is no persona `AdminResourceTable` list. Cards open the
   full-page `/settings/personas/:id` or `/settings/personas-admin/:id` routes;
-  `#history` deep-links open version history.
+  `#history` deep-links open and scroll to version history.
 - The editor (`components/settings/personas/PersonaEditor.tsx`) composes
   `PersonaAvatarPicker`, `PersonaTagEditor`, `PersonaIconPicker`,
   `PersonaAccentPicker`, `PersonaLocalesEditor`, `PersonaResponseLanguageField`,
@@ -32,10 +32,22 @@ under `/settings/personas`, instance rows under `/settings/personas-admin`
   `TextDiffView`) and a clear Unsaved changes badge; advanced groups
   (`Tools`, `Tool rules`, `Skills`, `Generation`, `Languages & locales`) are
   compact expandable rows with current-value summaries, `+N` overflow,
-  `aria-expanded` keyboard toggles and `#section` deep-link initial state.
-  **Preview JSON** shows a collapsed Show/Hide + Copy contract payload for the
-  current draft (contract fields only, no internal fields; copy success is
-  announced). The sticky footer uses `Save & Create` on create and `Save` on
+  `aria-expanded` keyboard toggles, stable section DOM ids (`id="<section>"`
+  plus `<section>-anchor`), scroll-to-target on mount/hashchange, and
+  `#section` hash sync on toggle (preserving path/search). Skills defaults to
+  expanded only when it has enabled entries or is hash-targeted. **Preview
+  JSON** shows a collapsed Show/Hide + Copy schema version 1 `persona-pack`
+  document (`{schema_version, kind: "persona-pack", persona, version}`) derived
+  from the current draft/detail state: server-owned placeholders for unsaved
+  drafts (deterministic draft key, null `scope_ref`/`forked_from`/`created_by`,
+  current user ref for user scope), the server-assigned `restricted` template
+  engine, the allowlist `variables_schema` projection, contract generation
+  defaults for omitted bounds, sorted tool/skill/locale arrays and a canonical
+  SHA-256 `content_hash`; locale `source_hash` values are canonical too. The
+  copied/shown JSON is validated against the vendored
+  `contracts/personas/persona.schema.json` in tests; copy success is
+  announced. Save requests still use the separate `PersonaCreate`/`PersonaUpdate`
+  request payload. The sticky footer uses `Save & Create` on create and `Save` on
   edit, keeps admin `Publish`, disables save while invalid/submitting/conflict
   with an explanation, and keeps reset/leave/discard/archive confirmations.
   Tool rules model the full `{tool_key, mode}` `inherit|allow|deny` enum
@@ -54,10 +66,12 @@ under `/settings/personas`, instance rows under `/settings/personas-admin`
   `api/personas.ts`; 5 MiB pre-check). The picker maps the returned
   `{asset_id,url,thumb_url}` to draft asset references and pre-fills the
   thumbnail; the library handles crop/zoom, drag/drop, paste, progress and
-  removal. Any upload failure (including the `media_upload_disabled` 503
-  rollback flag, network/unavailable endpoint or validation failure) falls back
-  seamlessly to the existing client `data_url` encode path, so existing
-  `data_url` rows and import/export keep working.
+  removal. Only unavailable-transport failures — network/offline status 0,
+  endpoint 404, or the `media_upload_disabled` 503 rollback kill-switch — fall
+  back to the client `data_url` encode path; validation (413/422/403),
+  rate-limit (429) and server (5xx) errors are surfaced and do not silently
+  produce a `data_url` bypass. Existing `data_url` rows and import/export keep
+  working.
 - `personaAdapter.ts` is the single API↔library boundary: it uses the shared
   library contract helpers to carry `avatar.data_url` and
   `avatar.{asset_id,url}` / `tags[].image_url` / `tags[].{asset_id,url}` through
@@ -240,19 +254,25 @@ metadata row is inserted only after both puts succeed and partial put/flush
 failures delete any already-written object. The same content id re-uploads
 idempotently. Persona create/update/admin/draft writes accept
 `{asset_id, url?}` references after verifying the asset exists for the caller
-(owned or referenced by a visible published system persona), matches the media
-kind (avatar vs tag), and the URL is canonical; unknown/mismatched references
-are typed 422s. Draft staging, publish promotion, restore and duplicate all
-preserve references; duplicate copies share the content-addressed asset row and
-objects.
+(owned, referenced by a visible published system persona, or — for admins — by
+an admin-visible staged system/own draft), matches the media kind (avatar vs
+tag), and the URL is canonical; unknown/mismatched references are typed 422s.
+All admins share system-draft asset visibility (two-admin draft open/save),
+while non-admin callers never see draft-only assets. Draft staging, publish
+promotion, restore and duplicate all preserve references; duplicate copies
+share the content-addressed asset row and objects.
 
-`GET /api/v1/personas/media/{asset_id}` and `/thumb` require the current user,
-read the object from the configured store for owned assets or assets referenced
-by a persona visible to that user (cross-user/cross-tenant and
-unknown/malformed ids or missing objects are 404), map provider storage errors
-to clean 503s without leaking provider detail, and return the stored canonical
+`GET /api/v1/personas/media/{asset_id}` and `/thumb` (canonical and the
+`/api/v1/ai/personas/media/...` alias) are profile-binding-exempt **GET/HEAD
+only** because browser `<img>` tags cannot send `X-Profile-Id`: the route still
+requires the current authenticated session, resolves owned assets or assets
+referenced by a persona/draft visible to that user (cross-user/cross-tenant and
+unknown/malformed ids or missing objects are 404), maps provider storage errors
+to clean 503s without leaking provider detail, and returns the stored canonical
 content type with `Cache-Control: private, max-age=31536000, immutable`, a
-content-address `ETag` and `X-Content-Type-Options: nosniff`.
+content-address `ETag` and `X-Content-Type-Options: nosniff`. All other API
+paths (including persona writes and the media upload POST) keep the
+`X-Profile-Id` binding.
 Reference shapes carry `asset_id` + canonical `url` with no base64 payload:
 detail/editor responses use the full media path, while list/bootstrap responses
 use the `/thumb` path. Existing `data_url` rows remain validated and served
@@ -260,13 +280,18 @@ unchanged, and list/bootstrap apply the 512 KiB aggregate data-URL budget plus
 `limit`/`offset` paging.
 
 Replacing media, deleting a persona, archiving a system persona, discarding a
-draft or publishing over an old identity reclaims object bytes (canonical +
-thumb) and metadata rows whose content id no live persona or draft references;
-assets still shared by another persona (for example a duplicate) are kept.
+draft or publishing over an old identity reclaims metadata rows whose content
+id no live persona or draft references; assets still shared by another persona
+(for example a duplicate) are kept. Object bytes (canonical + thumb) are deleted
+only **after the metadata transaction commits** through a session `after_commit`
+hook (rollback/audit failure discards pending cleanup, so bytes and old
+references stay intact); the orphan sweep shares the same post-commit rule.
 Account deletion cascades metadata through the uploader foreign key and the
-auth-store erasure hook removes owned objects; `purge_owner_assets` deletes both
-owned objects and rows. The user export archive reads media bytes from object
-storage and includes `persona_media.json` + `persona_media/` files; desktop
+auth-store erasure hook removes owned objects; `purge_owner_assets` is a
+test/admin helper (not wired to a public route) that deletes owned rows and
+defers object erasure until commit. The user export archive reads media bytes
+from object storage and includes `persona_media.json` + `persona_media/` files;
+desktop
 SQLite backup/restore carries the local object-store root under `uploads/`
 (cloud deployments rely on the configured object provider for blob durability). The operator kill-switch is the instance setting
 `ai.personas_media_upload_enabled` (default true; `CAREER_PERSONAS_MEDIA_UPLOAD_ENABLED`
@@ -362,10 +387,13 @@ Tests cover audit/error redaction and injected audit-failure rollback.
   tenant-scoped object keys + bytes in the configured store, asset-reference
   detail/list/bootstrap shapes and 422 validation, admin draft/publish
   preservation, duplicate sharing with replace/delete/archive/draft reclaim,
-  cross-user/identical-content authz/unknown/malformed paths, missing-object
-  404 + clean storage-error 503s, purge/account-erasure cascade, fake
-  non-local object-store/partial-put cleanup, export and desktop local
-  object-root backup/restore media inclusion.
+  cross-user/identical-content authz/unknown/malformed paths, cookie-only
+  browser media GET profile-binding exemption (writes still bound), two-admin
+  draft-only asset read/save with non-admin isolation, post-commit object
+  cleanup with audit-failure rollback proof, missing-object 404 + clean
+  storage-error 503s, purge/account-erasure cascade, fake non-local
+  object-store/partial-put cleanup, export and desktop local object-root
+  backup/restore media inclusion.
 - `backend/tests/test_persona_migration.py` — 0027–0032 upgrade/downgrade on
   SQLite + Postgres, legacy normalization/backfill, seeds, inventories.
 - `backend/tests/test_openapi_contract.py` / `test_api_surface.py` — OpenAPI
@@ -376,4 +404,10 @@ Tests cover audit/error redaction and injected audit-failure rollback.
   `settingsMap.test.ts` — editor/list/admin contract and interaction coverage
   (deny/inherit tool rules, review-then-save CAS, stale-hash retry,
   identity-only publish diffs, cross-scope Unicode names, non-six BCP-47
-  locales, restore/archive confirmations, manual-skill explanation).
+  locales, restore/archive confirmations, manual-skill explanation, section
+  ids/scroll/hashchange/toggle hash sync, persona-pack Preview JSON validated
+  against the vendored schema, and upload fallback-vs-error surfacing).
+- `e2e/test_persona_media.py` — real-browser upload/crop/remove/fallback,
+  browser `<img>` media GET without `X-Profile-Id`, Preview JSON persona-pack,
+  section anchors and `#history` deep link (`./scripts/run-e2e.sh
+  e2e/test_persona_media.py`).
