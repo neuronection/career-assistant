@@ -79,6 +79,51 @@ def test_persona_routes_are_in_the_contract():
     assert "/api/v1/chat/sessions/{session_id}/persona" in paths
 
 
+def test_persona_schema_contract_limits_and_provenance_fields():
+    schema = _schema()
+    schemas = schema["components"]["schemas"]
+    locale_in = schemas["LocaleVariantIn"]["properties"]
+    assert locale_in["locale"]["maxLength"] == 35
+    assert locale_in["locale"]["pattern"] == "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"
+    assert "source" in locale_in
+    assert "reviewed_by" not in locale_in and "reviewed_at" not in locale_in
+    locale_out = schemas["LocaleVariantOut"]["properties"]
+    assert {"source_hash", "reviewed_by", "reviewed_at"} <= set(locale_out)
+    persona_out = schemas["PersonaOut"]["properties"]
+    assert {"default_locked", "has_draft", "draft_revision"} <= set(persona_out)
+    diff_out = schemas["VersionDiffOut"]["properties"]
+    assert {"identity_diff", "locale_diff", "diff_hash"} <= set(diff_out)
+    assert set(schemas["PersonaCreate"]["properties"]["icon"]["enum"]) == {
+        "sparkles",
+        "compass",
+        "briefcase",
+        "graduation-cap",
+        "heart-pulse",
+        "search",
+        "focus",
+        "book-open",
+        "message-circle",
+        "wand",
+    }
+    assert "expected_revision" in schemas["PersonaUpdate"]["properties"]
+    assert "expected_revision" in schemas["PublishIn"]["properties"]
+
+    paths = schema["paths"]
+    for path in (
+        "/api/v1/personas/{persona_id}/versions/{version}/diff",
+        "/api/v1/admin/personas/{persona_id}/duplicate",
+        "/api/v1/admin/personas/{persona_id}/draft",
+        "/api/v1/admin/personas/{persona_id}/locales/{locale}/review",
+    ):
+        assert path in paths, path
+    draft_route = paths["/api/v1/admin/personas/{persona_id}/draft"]["delete"]
+    assert draft_route.get("deprecated") is not True
+    assert (
+        paths["/api/v1/ai/personas/{persona_id}/versions/{version}/diff"]["get"]["deprecated"]
+        is True
+    )
+
+
 def test_tool_routes_are_in_the_contract():
     paths = _schema()["paths"]
     # Canonical paths (ADR-0084 / plan 89-3).

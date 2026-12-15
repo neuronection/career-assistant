@@ -24,6 +24,7 @@ from app.core.errors import (
     PermissionDeniedError,
 )
 from app.middleware import (
+    PersonaBodyLimitMiddleware,
     ProfileBindingMiddleware,
     SpaStaticFiles,
     mount_rate_limiting,
@@ -205,6 +206,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # as the product-local middlewares they replaced — headers wrap the
     # limiter so a 429 still carries the hardened header set.
     mount_rate_limiting(application)
+    application.add_middleware(PersonaBodyLimitMiddleware)
 
     # §15 binding runs INSIDE session enforcement: the auth kit mounts
     # after this line, so its middleware wraps the binding one and the

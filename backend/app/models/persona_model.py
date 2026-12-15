@@ -38,18 +38,34 @@ from app.models.base import (
     UUIDPrimaryKeyMixin,
 )
 
+PERSONA_ICONS = (
+    "sparkles",
+    "compass",
+    "briefcase",
+    "graduation-cap",
+    "heart-pulse",
+    "search",
+    "focus",
+    "book-open",
+    "message-circle",
+    "wand",
+)
+PERSONA_ACCENTS = ("primary", "ai", "success", "warning", "neutral")
+
 _SCOPE_ALLOWED = "scope IN ('system', 'user')"
 _SCOPE_OWNER_ALLOWED = (
     "(scope = 'system' AND user_id IS NULL) OR (scope = 'user' AND user_id IS NOT NULL)"
 )
 _TEMPLATE_ENGINE_ALLOWED = "template_engine IN ('restricted', 'jinja_sandboxed')"
 _RESPONSE_LANGUAGE_ALLOWED = (
-    "response_language = 'auto' OR length(response_language) BETWEEN 2 AND 20"
+    "response_language = 'auto' OR length(response_language) BETWEEN 2 AND 35"
 )
 _LOCALE_SOURCE_ALLOWED = "source IN ('authored', 'machine')"
 _LOCALE_STATUS_ALLOWED = "status IN ('draft', 'published', 'superseded')"
 _TOOL_MODE_ALLOWED = "mode IN ('inherit', 'allow', 'deny')"
 _ACTIVATION_ALLOWED = "activation IN ('always', 'available', 'manual', 'off')"
+_ICON_ALLOWED = "icon IN (" + ", ".join(repr(value) for value in PERSONA_ICONS) + ")"
+_ACCENT_ALLOWED = "accent IN (" + ", ".join(repr(value) for value in PERSONA_ACCENTS) + ")"
 
 
 def _utcnow() -> datetime:
@@ -64,6 +80,11 @@ class AIPersona(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint(_SCOPE_ALLOWED, name="scope_allowed"),
         CheckConstraint(_SCOPE_OWNER_ALLOWED, name="scope_owner_allowed"),
         CheckConstraint("key <> '' AND name_normalized <> ''", name="key_name_nonempty"),
+        CheckConstraint("length(key) BETWEEN 2 AND 64", name="key_length"),
+        CheckConstraint("length(name) BETWEEN 1 AND 40", name="name_length"),
+        CheckConstraint("length(description) <= 120", name="description_length"),
+        CheckConstraint(_ICON_ALLOWED, name="icon_allowed"),
+        CheckConstraint(_ACCENT_ALLOWED, name="accent_allowed"),
         Index(
             "uq_ai_personas_user_key",
             "user_id",
@@ -105,16 +126,16 @@ class AIPersona(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         Index("ix_ai_personas_scope_status", "scope", "status"),
     )
 
-    key: Mapped[str] = mapped_column(String(80), nullable=False)
+    key: Mapped[str] = mapped_column(String(64), nullable=False)
     seed_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
     scope: Mapped[str] = mapped_column(String(10), nullable=False)
     user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=True
     )
-    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    name: Mapped[str] = mapped_column(String(40), nullable=False)
     name_normalized: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str] = mapped_column(
-        String(160), nullable=False, default="", server_default=""
+        String(120), nullable=False, default="", server_default=""
     )
     icon: Mapped[str] = mapped_column(
         String(40), nullable=False, default="sparkles", server_default="sparkles"
@@ -152,6 +173,11 @@ class AIPersona(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         back_populates="persona",
         cascade="all, delete-orphan",
     )
+    draft: Mapped["AIPersonaDraft | None"] = relationship(
+        back_populates="persona",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
 
 
 class AIPersonaVersion(UUIDPrimaryKeyMixin, Base):
@@ -163,6 +189,9 @@ class AIPersonaVersion(UUIDPrimaryKeyMixin, Base):
         CheckConstraint("version >= 1", name="version_positive"),
         CheckConstraint(_TEMPLATE_ENGINE_ALLOWED, name="template_engine_allowed"),
         CheckConstraint(_RESPONSE_LANGUAGE_ALLOWED, name="response_language_allowed"),
+        CheckConstraint("length(default_locale) BETWEEN 2 AND 35", name="default_locale_length"),
+        CheckConstraint("length(prompt_template) <= 8192", name="prompt_length"),
+        CheckConstraint("length(language_notes) <= 500", name="language_notes_length"),
     )
 
     persona_id: Mapped[uuid.UUID] = mapped_column(
@@ -170,7 +199,7 @@ class AIPersonaVersion(UUIDPrimaryKeyMixin, Base):
     )
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     default_locale: Mapped[str] = mapped_column(
-        String(20), nullable=False, default="en", server_default="en"
+        String(35), nullable=False, default="en", server_default="en"
     )
     prompt_template: Mapped[str] = mapped_column(
         Text, nullable=False, default="", server_default=""
@@ -182,7 +211,7 @@ class AIPersonaVersion(UUIDPrimaryKeyMixin, Base):
         StructuredJSON, nullable=False, default=dict, server_default=text("'{}'")
     )
     response_language: Mapped[str] = mapped_column(
-        String(20), nullable=False, default="auto", server_default="auto"
+        String(35), nullable=False, default="auto", server_default="auto"
     )
     language_notes: Mapped[str] = mapped_column(
         String(500), nullable=False, default="", server_default=""
@@ -229,17 +258,21 @@ class AIPersonaLocale(UUIDPrimaryKeyMixin, Base):
         CheckConstraint("revision >= 1", name="revision_positive"),
         CheckConstraint(_LOCALE_SOURCE_ALLOWED, name="source_allowed"),
         CheckConstraint(_LOCALE_STATUS_ALLOWED, name="status_allowed"),
+        CheckConstraint("length(locale) BETWEEN 2 AND 35", name="locale_length"),
+        CheckConstraint("length(name) BETWEEN 1 AND 40", name="name_length"),
+        CheckConstraint("length(description) <= 120", name="description_length"),
+        CheckConstraint("length(language_notes) <= 500", name="language_notes_length"),
         Index("ix_ai_persona_locales_version_locale", "version_id", "locale"),
     )
 
     version_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("ai_persona_versions.id", ondelete="CASCADE"), nullable=False
     )
-    locale: Mapped[str] = mapped_column(String(20), nullable=False)
+    locale: Mapped[str] = mapped_column(String(35), nullable=False)
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
-    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    name: Mapped[str] = mapped_column(String(40), nullable=False)
     description: Mapped[str] = mapped_column(
-        String(160), nullable=False, default="", server_default=""
+        String(120), nullable=False, default="", server_default=""
     )
     language_notes: Mapped[str] = mapped_column(
         String(500), nullable=False, default="", server_default=""
@@ -310,6 +343,55 @@ class AIPersonaSkillDefault(UUIDPrimaryKeyMixin, Base):
     priority: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     version: Mapped[AIPersonaVersion] = relationship(back_populates="skill_defaults")
+
+
+class AIPersonaDraft(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Per-persona admin working copy (identity/media + staged version).
+
+    The published persona row and its immutable versions stay user-visible
+    and unchanged until one atomic publish promotes this draft. Draft rows
+    are system-scope only; user-scope edits publish directly. ``revision``
+    is the compare-and-swap counter for PATCH/publish concurrency.
+    """
+
+    __tablename__ = "ai_persona_drafts"
+    __table_args__ = (
+        UniqueConstraint("persona_id", name="uq_ai_persona_drafts_persona_id"),
+        CheckConstraint("revision >= 1", name="revision_positive"),
+        CheckConstraint("name <> '' AND name_normalized <> ''", name="name_nonempty"),
+        CheckConstraint("length(name) BETWEEN 1 AND 40", name="name_length"),
+        CheckConstraint("length(description) <= 120", name="description_length"),
+        CheckConstraint(_ICON_ALLOWED, name="icon_allowed"),
+        CheckConstraint(_ACCENT_ALLOWED, name="accent_allowed"),
+    )
+
+    persona_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("ai_personas.id", ondelete="CASCADE"), nullable=False
+    )
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    name: Mapped[str] = mapped_column(String(40), nullable=False)
+    name_normalized: Mapped[str] = mapped_column(String(120), nullable=False)
+    description: Mapped[str] = mapped_column(
+        String(120), nullable=False, default="", server_default=""
+    )
+    icon: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="sparkles", server_default="sparkles"
+    )
+    accent: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="neutral", server_default="neutral"
+    )
+    avatar: Mapped[dict | None] = mapped_column(StructuredJSON, nullable=True)
+    tags: Mapped[list] = mapped_column(
+        StructuredJSON, nullable=False, default=list, server_default=text("'[]'")
+    )
+    version_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("ai_persona_versions.id", ondelete="SET NULL"), nullable=True
+    )
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+    persona: Mapped[AIPersona] = relationship(back_populates="draft")
 
 
 class AIPersonaDefault(UUIDPrimaryKeyMixin, Base):

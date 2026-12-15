@@ -282,6 +282,74 @@ class ProfileBindingMiddleware:
             reset_active_user(user_token)
 
 
+PERSONA_MAX_REQUEST_BYTES = 2 * 1024 * 1024
+_PERSONA_BODY_PREFIXES = (
+    "/api/v1/personas",
+    "/api/v1/admin/personas",
+    "/api/v1/persona-defaults",
+    "/api/v1/admin/persona-defaults",
+    "/api/v1/ai/personas",
+    "/api/v1/ai/admin/personas",
+    "/api/v1/ai/persona-defaults",
+    "/api/v1/ai/admin/persona-defaults",
+)
+
+
+class PersonaBodyLimitMiddleware:
+    """Reject oversized persona mutation bodies before JSON parsing."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http" or scope.get("method") not in {
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+        }:
+            await self.app(scope, receive, send)
+            return
+        path = str(scope.get("path") or "")
+        if not any(
+            path == prefix or path.startswith(prefix + "/") for prefix in _PERSONA_BODY_PREFIXES
+        ):
+            await self.app(scope, receive, send)
+            return
+        headers = {
+            key.decode("latin-1").lower(): value.decode("latin-1")
+            for key, value in scope.get("headers", [])
+        }
+        raw = headers.get("content-length")
+        if raw is not None:
+            try:
+                too_large = int(raw) > PERSONA_MAX_REQUEST_BYTES
+            except ValueError:
+                too_large = False
+            if too_large:
+                body = json.dumps(
+                    {
+                        "detail": {
+                            "code": "payload_too_large",
+                            "message": "Persona request body is too large",
+                        }
+                    }
+                ).encode("utf-8")
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": 413,
+                        "headers": [
+                            (b"content-type", b"application/json"),
+                            (b"content-length", str(len(body)).encode("ascii")),
+                        ],
+                    }
+                )
+                await send({"type": "http.response.body", "body": body})
+                return
+        await self.app(scope, receive, send)
+
+
 class SpaStaticFiles(StaticFiles):
     """StaticFiles that serves index.html for client-side SPA routes.
 

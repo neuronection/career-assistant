@@ -273,6 +273,26 @@ JSONB shapes (CV editing contract):
   (`0025_sanitize_cv_documents`) strips legacy override keys/oversized
   context that the renderer never printed or the model caps reject.
 
+## Personas
+
+| Table(s) | Model | Holds |
+|---|---|---|
+| `ai_personas` | `persona_model.py` | Scoped system/user persona identities and published identity/media (`name` ≤40, `name_normalized`, `description` ≤120, closed enum `icon`/`accent`, nullable `avatar` JSONB, bounded `tags` JSONB, slug `key` ≤64); `scope`/`user_id` owner CHECKs and partial unique key/name/seed-key indexes implement career's no-tenant tenancy boundary. `current_version_id` is the published pointer |
+| `ai_persona_drafts` | `persona_model.py` | One admin working row per system persona (unique `persona_id`, FK cascade): staged identity/media, monotonic `revision` CAS counter, `version_id` pointer to the staged immutable version, `updated_by`; JSONB `avatar`/`tags`. Created only by admin draft staging; cleared on publish/discard/archive |
+| `ai_persona_versions` | `persona_model.py` | Immutable content rows (prompt ≤8192, restricted engine, response language/locale ≤35, language notes ≤500, generation JSONB, content hash, `published_at` null for staged drafts) |
+| `ai_persona_locales` | `persona_model.py` | Immutable locale variant children (locale code ≤35, name/description/notes ≤40/120/500, draft/published/superseded status, server-controlled `source`/`source_hash`, `reviewed_by`/`reviewed_at` set only by the audited admin review action, content hash) |
+| `ai_persona_tool_rules` | `persona_model.py` | Per-version tool intent (`inherit`/`allow`/`deny`), unique per version/tool |
+| `ai_persona_skill_defaults` | `persona_model.py` | Per-version skill activation (`always`/`available`/`manual`/`off`), pin and variables |
+| `ai_persona_defaults` | `persona_model.py` | Per-scope default pointer with admin lock; cleared when the referenced persona is archived/deleted (locked system default archive is refused) |
+
+Lifecycle: published persona/version/locale rows are never mutated in place by
+draft edits; one row-locked compare-and-swap publish promotes the draft
+identity/media, version pointer and locale statuses in a single transaction
+with its audit row. Career has no tenant RLS — the scope/owner constraints,
+service ownership checks and partial unique indexes are the tenancy boundary.
+The record/JSONB inventory rows live in `contracts/data-model.lifecycle.txt` and
+`contracts/data-model.jsonb-inventory.txt`.
+
 ## Chat, proposals and AI
 
 | Table(s) | Model | Holds |

@@ -583,7 +583,9 @@ class ChatService:
         if locale is not None:
             import re
 
-            if not re.fullmatch(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*", locale):
+            if not 2 <= len(locale) <= 35 or not re.fullmatch(
+                r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*", locale
+            ):
                 raise PersonaApiError(422, "invalid_locale", "Unsupported locale tag")
         session.persona_id = persona.id
         if locale is not None:

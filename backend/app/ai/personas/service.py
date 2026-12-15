@@ -22,7 +22,6 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai.agents.prompts import CHATBOT
 from app.ai.packs import resolve_pack
 from app.ai.personas import composition
 from app.ai.personas.flags import personas_enabled
@@ -190,6 +189,31 @@ async def _default_persona(
         )
         if persona is not None:
             return persona, "system"
+
+    # Configured local/instance default key, when set.
+    from app.core.config import settings
+
+    configured_key = (settings.default_persona_key or "").strip()
+    if configured_key:
+        query = select(AIPersona).where(
+            AIPersona.key == configured_key,
+            AIPersona.deleted_at.is_(None),
+            AIPersona.status == "published",
+            _visible_clause(user_id),
+        )
+        configured = (
+            (
+                await db.execute(
+                    query.order_by(
+                        (AIPersona.user_id == user_id).desc() if user_id else AIPersona.id
+                    )
+                )
+            )
+            .scalars()
+            .first()
+        )
+        if configured is not None:
+            return configured, configured.scope
 
     # Built-in: the stable seed row, else the oldest published system row.
     builtin = (
@@ -736,15 +760,9 @@ def persona_proposal_snapshot(resolved: ResolvedPersona | None) -> dict[str, Any
     }
 
 
-def base_system_prompt() -> str:
-    """The product base for the flag-off path (byte-identical to today)."""
-    return CHATBOT
-
-
 __all__ = [
     "PersonaUnavailableError",
     "ResolvedPersona",
-    "base_system_prompt",
     "compose_agent_system_for_persona",
     "compose_system_for_persona",
     "persona_attribution",

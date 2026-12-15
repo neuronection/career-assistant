@@ -353,6 +353,14 @@ class Settings(BaseSettings):
     # found the app serves the API only (dev workflow, Vite runs its own server).
     spa_dist: str = ""
 
+    # Local/config fallback persona key (default precedence: PersonaDefault row
+    # → configured key → built-in career-general seed). "" means unset.
+    default_persona_key: str | None = None
+
+    # Persona media writes per user per minute (0 disables the bucket). The
+    # global default bucket still applies; this bounds upload-heavy edits.
+    ratelimit_persona_writes: int = 60
+
     # Local data directory (desktop profile). Empty → platform default
     # (default_data_dir above). Auth keys and per-instance state live in
     # `config_dir` (the family split, plan 20 Phase 4).

@@ -16280,8 +16280,9 @@
             "type": "string"
           },
           "locale": {
-            "maxLength": 20,
+            "maxLength": 35,
             "minLength": 2,
+            "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
             "title": "Locale",
             "type": "string"
           },
@@ -16290,6 +16291,21 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "authored",
+                  "machine"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
           }
         },
         "required": [
@@ -16322,6 +16338,30 @@
             "title": "Name",
             "type": "string"
           },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "reviewed_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed By"
+          },
           "revision": {
             "title": "Revision",
             "type": "integer"
@@ -16329,6 +16369,17 @@
           "source": {
             "title": "Source",
             "type": "string"
+          },
+          "source_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Hash"
           },
           "status": {
             "title": "Status",
@@ -19558,6 +19609,7 @@
         "type": "object"
       },
       "PersonaAvatar": {
+        "additionalProperties": false,
         "properties": {
           "data_url": {
             "title": "Data Url",
@@ -19637,7 +19689,13 @@
         "properties": {
           "accent": {
             "default": "neutral",
-            "maxLength": 20,
+            "enum": [
+              "primary",
+              "ai",
+              "success",
+              "warning",
+              "neutral"
+            ],
             "title": "Accent",
             "type": "string"
           },
@@ -19658,8 +19716,9 @@
           },
           "default_locale": {
             "default": "en",
-            "maxLength": 20,
+            "maxLength": 35,
             "minLength": 2,
+            "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
             "title": "Default Locale",
             "type": "string"
           },
@@ -19676,7 +19735,18 @@
           },
           "icon": {
             "default": "sparkles",
-            "maxLength": 40,
+            "enum": [
+              "sparkles",
+              "compass",
+              "briefcase",
+              "graduation-cap",
+              "heart-pulse",
+              "search",
+              "focus",
+              "book-open",
+              "message-circle",
+              "wand"
+            ],
             "title": "Icon",
             "type": "string"
           },
@@ -19702,6 +19772,7 @@
             "items": {
               "$ref": "#/components/schemas/LocaleVariantIn"
             },
+            "maxItems": 50,
             "title": "Locales",
             "type": "array"
           },
@@ -19718,7 +19789,7 @@
           },
           "response_language": {
             "default": "auto",
-            "maxLength": 20,
+            "maxLength": 35,
             "title": "Response Language",
             "type": "string"
           },
@@ -19726,6 +19797,7 @@
             "items": {
               "$ref": "#/components/schemas/SkillDefaultIn"
             },
+            "maxItems": 20,
             "title": "Skill Defaults",
             "type": "array"
           },
@@ -19751,6 +19823,7 @@
             "items": {
               "$ref": "#/components/schemas/ToolRuleIn"
             },
+            "maxItems": 200,
             "title": "Tool Rules",
             "type": "array"
           }
@@ -19837,9 +19910,25 @@
             ],
             "title": "Current Version Id"
           },
+          "default_locked": {
+            "default": false,
+            "title": "Default Locked",
+            "type": "boolean"
+          },
           "description": {
             "title": "Description",
             "type": "string"
+          },
+          "draft_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Revision"
           },
           "dropped_tool_keys": {
             "items": {
@@ -19859,6 +19948,11 @@
               }
             ],
             "title": "Forked From Id"
+          },
+          "has_draft": {
+            "default": false,
+            "title": "Has Draft",
+            "type": "boolean"
           },
           "icon": {
             "title": "Icon",
@@ -19989,9 +20083,25 @@
             ],
             "title": "Current Version Id"
           },
+          "default_locked": {
+            "default": false,
+            "title": "Default Locked",
+            "type": "boolean"
+          },
           "description": {
             "title": "Description",
             "type": "string"
+          },
+          "draft_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Revision"
           },
           "dropped_tool_keys": {
             "items": {
@@ -20011,6 +20121,11 @@
               }
             ],
             "title": "Forked From Id"
+          },
+          "has_draft": {
+            "default": false,
+            "title": "Has Draft",
+            "type": "boolean"
           },
           "icon": {
             "title": "Icon",
@@ -20082,8 +20197,9 @@
           "locale": {
             "anyOf": [
               {
-                "maxLength": 20,
+                "maxLength": 35,
                 "minLength": 2,
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
                 "type": "string"
               },
               {
@@ -20142,6 +20258,7 @@
         "type": "object"
       },
       "PersonaTag": {
+        "additionalProperties": false,
         "properties": {
           "icon": {
             "anyOf": [
@@ -20182,7 +20299,13 @@
           "accent": {
             "anyOf": [
               {
-                "maxLength": 20,
+                "enum": [
+                  "primary",
+                  "ai",
+                  "success",
+                  "warning",
+                  "neutral"
+                ],
                 "type": "string"
               },
               {
@@ -20215,8 +20338,9 @@
           "default_locale": {
             "anyOf": [
               {
-                "maxLength": 20,
+                "maxLength": 35,
                 "minLength": 2,
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
                 "type": "string"
               },
               {
@@ -20237,6 +20361,18 @@
             ],
             "title": "Description"
           },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
           "generation_config": {
             "anyOf": [
               {
@@ -20252,7 +20388,18 @@
           "icon": {
             "anyOf": [
               {
-                "maxLength": 40,
+                "enum": [
+                  "sparkles",
+                  "compass",
+                  "briefcase",
+                  "graduation-cap",
+                  "heart-pulse",
+                  "search",
+                  "focus",
+                  "book-open",
+                  "message-circle",
+                  "wand"
+                ],
                 "type": "string"
               },
               {
@@ -20279,6 +20426,7 @@
                 "items": {
                   "$ref": "#/components/schemas/LocaleVariantIn"
                 },
+                "maxItems": 50,
                 "type": "array"
               },
               {
@@ -20314,7 +20462,7 @@
           "response_language": {
             "anyOf": [
               {
-                "maxLength": 20,
+                "maxLength": 35,
                 "type": "string"
               },
               {
@@ -20329,6 +20477,7 @@
                 "items": {
                   "$ref": "#/components/schemas/SkillDefaultIn"
                 },
+                "maxItems": 20,
                 "type": "array"
               },
               {
@@ -20368,6 +20517,7 @@
                 "items": {
                   "$ref": "#/components/schemas/ToolRuleIn"
                 },
+                "maxItems": 200,
                 "type": "array"
               },
               {
@@ -25801,6 +25951,18 @@
             "minLength": 1,
             "title": "Confirm Diff Hash",
             "type": "string"
+          },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
           }
         },
         "required": [
@@ -33783,6 +33945,22 @@
             "title": "From Version",
             "type": "integer"
           },
+          "identity_diff": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Identity Diff",
+            "type": "array"
+          },
+          "locale_diff": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Locale Diff",
+            "type": "array"
+          },
           "prompt_diff": {
             "title": "Prompt Diff",
             "type": "string"
@@ -40368,6 +40546,35 @@
               ],
               "title": "Status"
             }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 200,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -40630,6 +40837,22 @@
               "title": "Persona Id",
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "requestBody": {
@@ -40708,6 +40931,211 @@
           }
         },
         "summary": "Archive Persona",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/personas/{persona_id}/draft": {
+      "delete": {
+        "operationId": "discard_draft_api_v1_admin_personas__persona_id__draft_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discard Draft",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/personas/{persona_id}/duplicate": {
+      "post": {
+        "operationId": "duplicate_persona_api_v1_admin_personas__persona_id__duplicate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DuplicateIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Duplicate Persona",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/personas/{persona_id}/locales/{locale}/review": {
+      "delete": {
+        "operationId": "unreview_locale_api_v1_admin_personas__persona_id__locales__locale__review_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "required": true,
+            "schema": {
+              "title": "Locale",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocaleVariantOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unreview Locale",
+        "tags": [
+          "personas-admin"
+        ]
+      },
+      "post": {
+        "operationId": "review_locale_api_v1_admin_personas__persona_id__locales__locale__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "required": true,
+            "schema": {
+              "title": "Locale",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocaleVariantOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Locale",
         "tags": [
           "personas-admin"
         ]
@@ -46883,6 +47311,35 @@
               ],
               "title": "Status"
             }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 200,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -47151,6 +47608,22 @@
               "title": "Persona Id",
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "requestBody": {
@@ -47230,6 +47703,215 @@
           }
         },
         "summary": "Archive Persona",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/ai/admin/personas/{persona_id}/draft": {
+      "delete": {
+        "deprecated": true,
+        "operationId": "discard_draft_api_v1_ai_admin_personas__persona_id__draft_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discard Draft",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/ai/admin/personas/{persona_id}/duplicate": {
+      "post": {
+        "deprecated": true,
+        "operationId": "duplicate_persona_api_v1_ai_admin_personas__persona_id__duplicate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DuplicateIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Duplicate Persona",
+        "tags": [
+          "personas-admin"
+        ]
+      }
+    },
+    "/api/v1/ai/admin/personas/{persona_id}/locales/{locale}/review": {
+      "delete": {
+        "deprecated": true,
+        "operationId": "unreview_locale_api_v1_ai_admin_personas__persona_id__locales__locale__review_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "required": true,
+            "schema": {
+              "title": "Locale",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocaleVariantOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unreview Locale",
+        "tags": [
+          "personas-admin"
+        ]
+      },
+      "post": {
+        "deprecated": true,
+        "operationId": "review_locale_api_v1_ai_admin_personas__persona_id__locales__locale__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "required": true,
+            "schema": {
+              "title": "Locale",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocaleVariantOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Locale",
         "tags": [
           "personas-admin"
         ]
@@ -48513,6 +49195,37 @@
       "get": {
         "deprecated": true,
         "operationId": "list_personas_api_v1_ai_personas_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 200,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -48527,6 +49240,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Personas",
@@ -49254,6 +49977,75 @@
           }
         },
         "summary": "Put Persona Tools",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/ai/personas/{persona_id}/versions/{version}/diff": {
+      "get": {
+        "deprecated": true,
+        "operationId": "diff_version_user_api_v1_ai_personas__persona_id__versions__version__diff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "against",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Against"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionDiffOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Diff Version User",
         "tags": [
           "personas"
         ]
@@ -66516,6 +67308,37 @@
     "/api/v1/personas": {
       "get": {
         "operationId": "list_personas_api_v1_personas_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 200,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -66530,6 +67353,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Personas",
@@ -67242,6 +68075,74 @@
           }
         },
         "summary": "Put Persona Tools",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/personas/{persona_id}/versions/{version}/diff": {
+      "get": {
+        "operationId": "diff_version_user_api_v1_personas__persona_id__versions__version__diff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "persona_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Persona Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "against",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Against"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionDiffOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Diff Version User",
         "tags": [
           "personas"
         ]

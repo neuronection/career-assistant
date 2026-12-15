@@ -33,11 +33,26 @@ async def _create(client, headers, **overrides):
 
 
 def _image_bytes(kind: str, payload: bytes = b"") -> bytes:
+    import io
+    import random
+
+    from PIL import Image
+
+    size = (512, 512) if len(payload) > 1024 else (16, 16)
+    if len(payload) > 1024:
+        rng = random.Random(len(payload))
+        image = Image.frombytes("RGB", size, rng.randbytes(size[0] * size[1] * 3))
+    else:
+        color = tuple(payload[:3]) if len(payload) >= 3 else (16, 32, 48)
+        image = Image.new("RGB", size, color)
+    buffer = io.BytesIO()
     if kind == "png":
-        return b"\x89PNG\r\n\x1a\n" + payload
-    if kind == "jpeg":
-        return b"\xff\xd8\xff" + payload
-    return b"RIFF" + b"\x00" * 4 + b"WEBP" + payload
+        image.save(buffer, format="PNG")
+    elif kind == "jpeg":
+        image.save(buffer, format="JPEG", quality=90)
+    else:
+        image.save(buffer, format="WEBP", quality=90)
+    return buffer.getvalue()
 
 
 def _data_url(kind: str = "png", payload: bytes = b"\x00" * 16) -> str:
@@ -315,7 +330,7 @@ async def test_admin_publish_diff_restore_and_locked_default(client, db, auth_he
     )
     assert restored.status_code == 200
     assert restored.json()["version"] == 3
-    assert restored.json()["published_at"] is None
+    assert restored.json()["published_at"] is not None
 
     default = await client.put(
         "/api/v1/admin/personas/default",
@@ -736,28 +751,32 @@ async def test_persona_media_create_read_list_bootstrap_and_normalization(client
     )
     assert created.status_code == 201, created.text
     body = created.json()
+    avatar_norm = body["avatar"]["data_url"]
+    tag_logo_norm = body["tags"][1]["image_url"]
+    assert avatar_norm.startswith("data:image/png;base64,")
+    assert tag_logo_norm.startswith("data:image/webp;base64,")
     expected_tags = [
         {"label": "Focus", "icon": "star", "image_url": None},
-        {"label": "Coach", "icon": None, "image_url": tag_logo},
+        {"label": "Coach", "icon": None, "image_url": tag_logo_norm},
         {"label": "Empty", "icon": None, "image_url": None},
     ]
-    assert body["avatar"] == {"data_url": avatar}
+    assert body["avatar"] == {"data_url": avatar_norm}
     assert body["tags"] == expected_tags
     persona_id = body["id"]
 
     detail = await client.get(f"/api/v1/personas/{persona_id}", headers=auth_headers)
     assert detail.status_code == 200, detail.text
-    assert detail.json()["avatar"] == {"data_url": avatar}
+    assert detail.json()["avatar"] == {"data_url": avatar_norm}
     assert detail.json()["tags"] == expected_tags
 
     listed = (await client.get("/api/v1/personas", headers=auth_headers)).json()
     row = next(item for item in listed if item["id"] == persona_id)
-    assert row["avatar"] == {"data_url": avatar}
+    assert row["avatar"] == {"data_url": avatar_norm}
     assert row["tags"] == expected_tags
 
     boot = (await client.get("/api/v1/personas/bootstrap", headers=auth_headers)).json()
     boot_row = next(item for item in boot["personas"] if item["id"] == persona_id)
-    assert boot_row["avatar"] == {"data_url": avatar}
+    assert boot_row["avatar"] == {"data_url": avatar_norm}
     assert boot_row["tags"] == expected_tags
 
 
@@ -775,6 +794,7 @@ async def test_persona_media_update_clear_replace_and_duplicate(client, db, auth
         )
     ).json()
     persona_id = created["id"]
+    avatar_one_norm = created["avatar"]["data_url"]
 
     omitted = await client.patch(
         f"/api/v1/personas/{persona_id}",
@@ -782,7 +802,7 @@ async def test_persona_media_update_clear_replace_and_duplicate(client, db, auth
         headers=auth_headers,
     )
     assert omitted.status_code == 200, omitted.text
-    assert omitted.json()["avatar"] == {"data_url": avatar_one}
+    assert omitted.json()["avatar"] == {"data_url": avatar_one_norm}
     assert omitted.json()["tags"] == [{"label": "One", "icon": None, "image_url": None}]
 
     replaced = await client.patch(
@@ -794,18 +814,19 @@ async def test_persona_media_update_clear_replace_and_duplicate(client, db, auth
         headers=auth_headers,
     )
     assert replaced.status_code == 200, replaced.text
+    avatar_two_norm = replaced.json()["avatar"]["data_url"]
     new_tags = [
         {"label": "Two", "icon": "bolt", "image_url": None},
         {"label": "Three", "icon": None, "image_url": None},
     ]
-    assert replaced.json()["avatar"] == {"data_url": avatar_two}
+    assert avatar_two_norm.startswith("data:image/jpeg;base64,")
     assert replaced.json()["tags"] == new_tags
 
     copied = await client.post(f"/api/v1/personas/{persona_id}/duplicate", headers=auth_headers)
     assert copied.status_code == 201, copied.text
     copied_body = copied.json()
     assert copied_body["id"] != persona_id
-    assert copied_body["avatar"] == {"data_url": avatar_two}
+    assert copied_body["avatar"] == {"data_url": avatar_two_norm}
     assert copied_body["tags"] == new_tags
 
     untouched = await client.patch(
@@ -814,7 +835,7 @@ async def test_persona_media_update_clear_replace_and_duplicate(client, db, auth
         headers=auth_headers,
     )
     assert untouched.status_code == 200, untouched.text
-    assert untouched.json()["avatar"] == {"data_url": avatar_two}
+    assert untouched.json()["avatar"] == {"data_url": avatar_two_norm}
     assert untouched.json()["tags"] == new_tags
 
     cleared = await client.patch(
@@ -899,7 +920,8 @@ async def test_admin_persona_media_roundtrip(client, db, auth_headers):
     assert created_response.status_code == 201, created_response.text
     created = created_response.json()
     persona_id = created["id"]
-    assert created["avatar"] == {"data_url": avatar}
+    avatar_norm = created["avatar"]["data_url"]
+    assert avatar_norm.startswith("data:image/webp;base64,")
     assert created["tags"] == [{"label": "Ops", "icon": "star", "image_url": None}]
 
     patched = await client.patch(

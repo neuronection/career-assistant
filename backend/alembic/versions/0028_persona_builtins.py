@@ -52,8 +52,8 @@ PERSONA_SEEDS = (
         "name": "Interview coach",
         "name_normalized": "interview coach",
         "description": "Rehearse answers and sharpen interview stories.",
-        "icon": "mic",
-        "accent": "teal",
+        "icon": "message-circle",
+        "accent": "ai",
         "prompt_template": (
             "Act as an interview coach. Ask one focused question at a time, "
             "then give concrete, encouraging feedback on the answer."
@@ -65,8 +65,8 @@ PERSONA_SEEDS = (
         "name": "CV editor",
         "name_normalized": "cv editor",
         "description": "Tighten CV bullets and keep the document truthful.",
-        "icon": "file-text",
-        "accent": "amber",
+        "icon": "book-open",
+        "accent": "warning",
         "prompt_template": (
             "Act as a CV editor. Prefer concrete verbs and measurable outcomes, "
             "and never invent experience the user has not provided."
