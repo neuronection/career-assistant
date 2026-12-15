@@ -22,6 +22,7 @@ export function SettingsSectionCard({
   saveError,
   onRetrySave,
   summary,
+  summaryValue,
   actions,
   footer,
   collapsible = false,
@@ -39,6 +40,8 @@ export function SettingsSectionCard({
   saveError?: string;
   onRetrySave?: () => void;
   summary?: ReactNode;
+  /** Compact current-value summary rendered inline beside a collapsible title. */
+  summaryValue?: ReactNode;
   actions?: ReactNode;
   footer?: ReactNode;
   collapsible?: boolean;
@@ -90,23 +93,43 @@ export function SettingsSectionCard({
                 aria-expanded={open}
                 aria-controls={`settings-section-${name}-body`}
                 data-testid={`settings-section-${name}-toggle`}
-                className="flex min-w-0 items-center gap-1 text-left text-sm font-semibold text-[var(--as-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--as-focus-ring)]"
+                className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-[var(--as-radius-sm)] text-left text-sm font-semibold text-[var(--as-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--as-focus-ring)]"
               >
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span id={`settings-section-${name}-title`}>{title}</span>
+                  {summaryValue ? (
+                    <span
+                      data-testid={`settings-section-${name}-summary`}
+                      className="truncate text-xs font-normal text-[var(--as-muted-fg)]"
+                    >
+                      {summaryValue}
+                    </span>
+                  ) : null}
+                </span>
                 <ChevronRight
-                  className={`h-3.5 w-3.5 shrink-0 text-[var(--as-muted-fg)] transition-transform motion-reduce:transition-none ${
+                  className={`h-4 w-4 shrink-0 text-[var(--as-muted-fg)] transition-transform motion-reduce:transition-none ${
                     open ? "rotate-90" : ""
                   }`}
                   aria-hidden
                 />
-                <span id={`settings-section-${name}-title`}>{title}</span>
               </button>
             ) : (
-              <h3
-                id={`settings-section-${name}-title`}
-                className={`text-sm font-semibold ${danger ? "text-[var(--as-danger)]" : "text-[var(--as-fg)]"}`}
-              >
-                {title}
-              </h3>
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <h3
+                  id={`settings-section-${name}-title`}
+                  className={`text-sm font-semibold ${danger ? "text-[var(--as-danger)]" : "text-[var(--as-fg)]"}`}
+                >
+                  {title}
+                </h3>
+                {summaryValue ? (
+                  <span
+                    data-testid={`settings-section-${name}-summary`}
+                    className="truncate text-xs text-[var(--as-muted-fg)]"
+                  >
+                    {summaryValue}
+                  </span>
+                ) : null}
+              </div>
             )}
             {adminOnly ? (
               <Badge variant="outline" data-testid={`settings-section-${name}-admin`}>

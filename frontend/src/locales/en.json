@@ -4792,7 +4792,7 @@
       "sourceLanguage": "Source language",
       "languageNotes": "Language notes",
       "languageNotesHint": "Appended as a hint; the reply-language directive still comes first. Up to 500 characters.",
-      "generation": "Generation bounds (read-only)",
+      "generation": "Generation",
       "inheritTools": "Use the product’s default tools",
       "inheritToolsOn": "Until you change this, the persona inherits every tool you can already use.",
       "inheritToolsOff": "Selecting tools makes a closed set. The persona can only narrow your existing tools.",
@@ -4868,7 +4868,7 @@
         "manualUnsupported": "Manual activation isn’t supported yet and is treated as off. Choose Always, Available or Off."
       },
       "locales": {
-        "title": "Localized versions",
+        "title": "Languages & locales",
         "hint": "Name, description and language notes per locale. Instructions stay in the source language in v1.",
         "authored": "Authored",
         "machine": "Machine",
@@ -4997,7 +4997,49 @@
       "discardDraftNotice": "Draft discarded.",
       "restoreTitle": "Restore version {{version}}?",
       "restoreBody": "Restoring version {{version}} publishes it immediately as the new current version and discards any pending unpublished draft. New replies use it from the next message.",
-      "restoreConfirm": "Restore and publish"
+      "restoreConfirm": "Restore and publish",
+      "saveCreate": "Save & Create",
+      "saveDisabledConflict": "Reload the persona before saving again.",
+      "saveDisabledInvalid": "Fix the highlighted fields before saving.",
+      "saveDisabledClean": "No unsaved changes to save.",
+      "reload": "Reload persona",
+      "contextTitle": "Model & runtime",
+      "modelInfo": "Uses your configured chat model and task assignment. Personas never choose an LLM.",
+      "openAiSettings": "Open AI settings",
+      "immutableKey": "Key {{key}} · ID {{id}}",
+      "descriptionCounter": "{{count}} / {{max}} characters",
+      "sourceBadge": "Source",
+      "customBadge": "Custom",
+      "resetDescription": "Reset to source",
+      "compareRevision": "Compare revision",
+      "compareHide": "Hide comparison",
+      "compareTitle": "Unsaved draft vs current published version",
+      "compareEmpty": "No changes compared to the current published version.",
+      "publishedVersion": "Published version",
+      "unsavedDraft": "Unsaved draft",
+      "toolRules": {
+        "title": "Tool rules",
+        "hint": "Allow, deny or inherit each tool for this persona."
+      },
+      "generationHint": "Read-only bounds applied to this persona’s replies.",
+      "generationDefault": "Uses the configured defaults.",
+      "summary": {
+        "none": "None",
+        "overflow": "+{{count}}",
+        "localized": "{{count}} localized",
+        "available": "{{count}} available",
+        "enabled": "{{count}} enabled",
+        "default": "Default"
+      },
+      "previewJson": {
+        "title": "Preview JSON",
+        "description": "Read-only contract payload for the current draft. Only contract fields — no secrets or internal data.",
+        "show": "Show",
+        "hide": "Hide",
+        "copy": "Copy",
+        "copied": "Copied JSON to clipboard.",
+        "copyFailed": "Couldn’t copy JSON. Select and copy it manually."
+      }
     },
     "fields": {
       "avatar": "Avatar",
@@ -5033,7 +5075,21 @@
       "searchLanguages": "Search languages",
       "searchLanguagesPlaceholder": "Search languages…",
       "clear": "Clear",
-      "noLanguages": "No languages match"
+      "noLanguages": "No languages match",
+      "uploading": "Uploading…",
+      "uploadProgress": "Uploading {{percent}}%…",
+      "uploadFailed": "Could not upload that image. Try again.",
+      "dropActive": "Drop the image to use it.",
+      "cropTitle": "Crop image",
+      "cropDescription": "Preview the square crop and adjust zoom or position.",
+      "cropArea": "Crop preview. Use arrow keys to move and plus or minus to zoom.",
+      "cropZoom": "Zoom",
+      "cropZoomIn": "Zoom in",
+      "cropZoomOut": "Zoom out",
+      "cropReset": "Reset crop",
+      "cropApply": "Use image",
+      "cancel": "Cancel",
+      "cropClose": "Close crop preview"
     },
     "diff": {
       "prompt": "Instructions",

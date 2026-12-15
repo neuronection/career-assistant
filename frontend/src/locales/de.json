@@ -4791,7 +4791,7 @@
       "sourceLanguage": "Quellsprache",
       "languageNotes": "Sprachhinweise",
       "languageNotesHint": "Wird als Hinweis angehängt; die Antwortsprache bleibt vorrangig. Bis zu 500 Zeichen.",
-      "generation": "Generierungsgrenzen (schreibgeschützt)",
+      "generation": "Generierung",
       "inheritTools": "Standardwerkzeuge des Produkts verwenden",
       "inheritToolsOn": "Bis du dies änderst, erbt die Persona alle Werkzeuge, die du bereits nutzen kannst.",
       "inheritToolsOff": "Ausgewählte Werkzeuge bilden eine geschlossene Menge. Die Persona kann deine vorhandenen Werkzeuge nur einschränken.",
@@ -4867,7 +4867,7 @@
         "manualUnsupported": "Manuelle Aktivierung wird noch nicht unterstützt und wie „Aus“ behandelt. Wähle Immer, Verfügbar oder Aus."
       },
       "locales": {
-        "title": "Lokalisierte Versionen",
+        "title": "Sprachen & Gebietsschemata",
         "hint": "Name, Beschreibung und Sprachhinweise pro Sprache. Anweisungen bleiben in v1 in der Quellsprache.",
         "authored": "Von Hand",
         "machine": "Maschinell",
@@ -4996,7 +4996,49 @@
       "discardDraftNotice": "Entwurf verworfen.",
       "restoreTitle": "Version {{version}} wiederherstellen?",
       "restoreBody": "Das Wiederherstellen von Version {{version}} veröffentlicht sie sofort als neue aktuelle Version und verwirft jeden ausstehenden unveröffentlichten Entwurf. Neue Antworten nutzen sie ab der nächsten Nachricht.",
-      "restoreConfirm": "Wiederherstellen und veröffentlichen"
+      "restoreConfirm": "Wiederherstellen und veröffentlichen",
+      "saveCreate": "Speichern & erstellen",
+      "saveDisabledConflict": "Lade die Persona neu, bevor du erneut speicherst.",
+      "saveDisabledInvalid": "Behebe die markierten Felder vor dem Speichern.",
+      "saveDisabledClean": "Keine ungespeicherten Änderungen.",
+      "reload": "Persona neu laden",
+      "contextTitle": "Modell & Laufzeit",
+      "modelInfo": "Verwendet dein konfiguriertes Chat-Modell und deine Aufgaben-Zuweisung. Personas wählen nie ein LLM.",
+      "openAiSettings": "KI-Einstellungen öffnen",
+      "immutableKey": "Schlüssel {{key}} · ID {{id}}",
+      "descriptionCounter": "{{count}} / {{max}} Zeichen",
+      "sourceBadge": "Quelle",
+      "customBadge": "Benutzerdefiniert",
+      "resetDescription": "Auf Quelle zurücksetzen",
+      "compareRevision": "Revision vergleichen",
+      "compareHide": "Vergleich ausblenden",
+      "compareTitle": "Ungespeicherter Entwurf vs. aktuelle veröffentlichte Version",
+      "compareEmpty": "Keine Änderungen gegenüber der aktuellen veröffentlichten Version.",
+      "publishedVersion": "Veröffentlichte Version",
+      "unsavedDraft": "Ungespeicherter Entwurf",
+      "toolRules": {
+        "title": "Tool-Regeln",
+        "hint": "Erlaube, verweigere oder vererbe jedes Tool für diese Persona."
+      },
+      "generationHint": "Schreibgeschützte Grenzen für die Antworten dieser Persona.",
+      "generationDefault": "Verwendet die konfigurierten Standardwerte.",
+      "summary": {
+        "none": "Keine",
+        "overflow": "+{{count}}",
+        "localized": "{{count}} lokalisiert",
+        "available": "{{count}} verfügbar",
+        "enabled": "{{count}} aktiviert",
+        "default": "Standard"
+      },
+      "previewJson": {
+        "title": "JSON-Vorschau",
+        "description": "Schreibgeschützte Vertragsnutzlast für den aktuellen Entwurf. Nur Vertragsfelder — keine Geheimnisse oder internen Daten.",
+        "show": "Anzeigen",
+        "hide": "Ausblenden",
+        "copy": "Kopieren",
+        "copied": "JSON in die Zwischenablage kopiert.",
+        "copyFailed": "JSON konnte nicht kopiert werden. Markiere und kopiere es manuell."
+      }
     },
     "fields": {
       "avatar": "Avatar",
@@ -5032,7 +5074,21 @@
       "searchLanguages": "Sprachen suchen",
       "searchLanguagesPlaceholder": "Sprachen suchen…",
       "clear": "Leeren",
-      "noLanguages": "Keine Sprachen gefunden"
+      "noLanguages": "Keine Sprachen gefunden",
+      "uploading": "Wird hochgeladen…",
+      "uploadProgress": "Wird hochgeladen {{percent}} %…",
+      "uploadFailed": "Bild konnte nicht hochgeladen werden. Versuche es erneut.",
+      "dropActive": "Bild zum Verwenden hier ablegen.",
+      "cropTitle": "Bild zuschneiden",
+      "cropDescription": "Vorschau des quadratischen Zuschnitts; Zoom oder Position anpassen.",
+      "cropArea": "Zuschnittvorschau. Pfeiltasten bewegen, Plus oder Minus zoomen.",
+      "cropZoom": "Zoom",
+      "cropZoomIn": "Vergrößern",
+      "cropZoomOut": "Verkleinern",
+      "cropReset": "Zuschnitt zurücksetzen",
+      "cropApply": "Bild verwenden",
+      "cancel": "Abbrechen",
+      "cropClose": "Zuschnittvorschau schließen"
     },
     "diff": {
       "prompt": "Anweisungen",

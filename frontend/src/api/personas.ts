@@ -22,6 +22,9 @@ export type PersonaToolRuleIn = components["schemas"]["ToolRuleIn"];
 export type PersonaSkill = components["schemas"]["SkillDefaultOut"];
 export type PersonaSkillIn = components["schemas"]["SkillDefaultIn"];
 export type PersonaTag = components["schemas"]["PersonaTag"];
+export type PersonaAvatar = components["schemas"]["PersonaAvatar"];
+export type PersonaMediaAssetRead = components["schemas"]["PersonaMediaAssetRead"];
+export type PersonaMediaKind = PersonaMediaAssetRead["kind"];
 export type PersonaPreview = components["schemas"]["PreviewOut"];
 export type PersonaSwitch = components["schemas"]["PersonaSwitchOut"];
 export type PersonaVersion = components["schemas"]["PersonaVersionOut"];
@@ -80,6 +83,35 @@ export function asPersonaApiError(error: unknown): PersonaApiError {
 
 export function personaErrorCode(error: unknown): string | null {
   return asPersonaApiError(error).code;
+}
+
+/** Client-side mirror of the backend raw upload cap (5 MiB). */
+export const PERSONA_MEDIA_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
+
+export async function uploadPersonaMedia(
+  file: Blob,
+  kind: PersonaMediaKind,
+  onProgress?: (percent: number | null) => void,
+): Promise<PersonaMediaAssetRead> {
+  if (file.size > PERSONA_MEDIA_UPLOAD_MAX_BYTES) {
+    throw new PersonaApiError(413, "payload_too_large", "Persona media file is too large");
+  }
+  const form = new FormData();
+  form.append("file", file);
+  const { data } = await api.post<PersonaMediaAssetRead>("/personas/media", form, {
+    params: { kind },
+    onUploadProgress: (event) => {
+      if (!onProgress) return;
+      const total = event.total && event.total > 0 ? event.total : 0;
+      if (total > 0) {
+        onProgress(Math.min(100, Math.round((event.loaded / total) * 100)));
+      } else {
+        onProgress(null);
+      }
+    },
+  });
+  onProgress?.(100);
+  return data;
 }
 
 export async function fetchPersonaBootstrap(

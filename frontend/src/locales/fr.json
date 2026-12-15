@@ -6167,7 +6167,7 @@
       "sourceLanguage": "Langue source",
       "languageNotes": "Notes de langue",
       "languageNotesHint": "Ajoutées comme indication ; la consigne de langue de réponse reste prioritaire. Jusqu’à 500 caractères.",
-      "generation": "Limites de génération (lecture seule)",
+      "generation": "Génération",
       "inheritTools": "Utiliser les outils par défaut du produit",
       "inheritToolsOn": "Jusqu’à modification, la persona hérite de tous les outils que vous pouvez déjà utiliser.",
       "inheritToolsOff": "Sélectionner des outils crée un ensemble fermé. La persona ne peut que restreindre vos outils existants.",
@@ -6243,7 +6243,7 @@
         "manualUnsupported": "L’activation manuelle n’est pas encore prise en charge et est traitée comme désactivée. Choisissez Toujours, Disponible ou Désactivé."
       },
       "locales": {
-        "title": "Versions localisées",
+        "title": "Langues et locales",
         "hint": "Nom, description et notes de langue par langue. Les instructions restent dans la langue source en v1.",
         "authored": "Rédigée",
         "machine": "Automatique",
@@ -6372,7 +6372,49 @@
       "discardDraftNotice": "Brouillon abandonné.",
       "restoreTitle": "Restaurer la version {{version}} ?",
       "restoreBody": "Restaurer la version {{version}} la publie immédiatement comme nouvelle version actuelle et supprime tout brouillon non publié en attente. Les nouvelles réponses l’utilisent dès le prochain message.",
-      "restoreConfirm": "Restaurer et publier"
+      "restoreConfirm": "Restaurer et publier",
+      "saveCreate": "Enregistrer et créer",
+      "saveDisabledConflict": "Rechargez la persona avant d’enregistrer à nouveau.",
+      "saveDisabledInvalid": "Corrigez les champs signalés avant d’enregistrer.",
+      "saveDisabledClean": "Aucune modification non enregistrée.",
+      "reload": "Recharger la persona",
+      "contextTitle": "Modèle et exécution",
+      "modelInfo": "Utilise votre modèle de chat configuré et l’affectation des tâches. Les personas ne choisissent jamais de LLM.",
+      "openAiSettings": "Ouvrir les paramètres IA",
+      "immutableKey": "Clé {{key}} · ID {{id}}",
+      "descriptionCounter": "{{count}} / {{max}} caractères",
+      "sourceBadge": "Source",
+      "customBadge": "Personnalisé",
+      "resetDescription": "Revenir à la source",
+      "compareRevision": "Comparer la révision",
+      "compareHide": "Masquer la comparaison",
+      "compareTitle": "Brouillon non enregistré vs version publiée actuelle",
+      "compareEmpty": "Aucune modification par rapport à la version publiée actuelle.",
+      "publishedVersion": "Version publiée",
+      "unsavedDraft": "Brouillon non enregistré",
+      "toolRules": {
+        "title": "Règles des outils",
+        "hint": "Autorisez, refusez ou héritez chaque outil pour cette persona."
+      },
+      "generationHint": "Limites en lecture seule appliquées aux réponses de cette persona.",
+      "generationDefault": "Utilise les valeurs par défaut configurées.",
+      "summary": {
+        "none": "Aucune",
+        "overflow": "+{{count}}",
+        "localized": "{{count}} localisées",
+        "available": "{{count}} disponibles",
+        "enabled": "{{count}} activées",
+        "default": "Par défaut"
+      },
+      "previewJson": {
+        "title": "Aperçu JSON",
+        "description": "Charge de contrat en lecture seule pour le brouillon actuel. Champs du contrat uniquement — sans secrets ni données internes.",
+        "show": "Afficher",
+        "hide": "Masquer",
+        "copy": "Copier",
+        "copied": "JSON copié dans le presse-papiers.",
+        "copyFailed": "Impossible de copier le JSON. Sélectionnez-le et copiez-le manuellement."
+      }
     },
     "fields": {
       "avatar": "Avatar",
@@ -6408,7 +6450,21 @@
       "searchLanguages": "Rechercher des langues",
       "searchLanguagesPlaceholder": "Rechercher des langues…",
       "clear": "Effacer",
-      "noLanguages": "Aucune langue ne correspond"
+      "noLanguages": "Aucune langue ne correspond",
+      "uploading": "Téléversement…",
+      "uploadProgress": "Téléversement {{percent}} %…",
+      "uploadFailed": "Impossible de téléverser cette image. Réessayez.",
+      "dropActive": "Déposez l’image pour l’utiliser.",
+      "cropTitle": "Recadrer l’image",
+      "cropDescription": "Prévisualisez le recadrage carré et ajustez le zoom ou la position.",
+      "cropArea": "Aperçu du recadrage. Utilisez les flèches pour déplacer et plus ou moins pour zoomer.",
+      "cropZoom": "Zoom",
+      "cropZoomIn": "Zoom avant",
+      "cropZoomOut": "Zoom arrière",
+      "cropReset": "Réinitialiser le recadrage",
+      "cropApply": "Utiliser l’image",
+      "cancel": "Annuler",
+      "cropClose": "Fermer l’aperçu du recadrage"
     },
     "diff": {
       "prompt": "Instructions",

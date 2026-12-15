@@ -279,6 +279,24 @@ beforeAll(() => {
     if (path === "/personas/default" && method === "GET") {
       return respond(config, { persona_id: null, scope: null, locked: false });
     }
+    if (path === "/personas/media" && method === "POST") {
+      const assetId = "a".repeat(64);
+      return respond(
+        config,
+        {
+          asset_id: assetId,
+          kind: config.params?.kind === "tag" ? "tag" : "avatar",
+          url: `/api/v1/personas/media/${assetId}`,
+          thumb_url: `/api/v1/personas/media/${assetId}/thumb`,
+          width: 512,
+          height: 512,
+          bytes: 1234,
+          content_type: "image/webp",
+          sha256: assetId,
+        },
+        201,
+      );
+    }
     if (path === "/personas" && method === "GET") return respond(config, [personaOut()]);
     if (path === "/personas" && method === "POST") {
       const created = userDetail({
@@ -380,7 +398,7 @@ describe("persona API contract through the real client", () => {
     await screen.findByRole("heading", { name: "New persona" });
     await user.type(screen.getByLabelText("Name"), "Contract created");
     await user.type(screen.getByLabelText("Description"), "Created through transport.");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save & Create" }));
 
     await waitFor(() =>
       expect(captured.some((row) => row.method === "POST" && row.path === "/personas")).toBe(
@@ -402,6 +420,59 @@ describe("persona API contract through the real client", () => {
     const serialized = JSON.stringify(create?.body);
     expect(serialized).not.toContain("avatarUrl");
     expect(serialized).not.toContain("imageUrl");
+  });
+
+  it("uploads avatar media as multipart and creates a persona with asset references", async () => {
+    useAuthStore.setState({ user: { is_admin: false } as never });
+    const user = userEvent.setup();
+    renderEditor("/settings/personas/new");
+    await screen.findByRole("heading", { name: "New persona" });
+    await user.type(screen.getByLabelText("Name"), "Asset created");
+    const input = document.querySelector(
+      '[data-as="persona-avatar-picker"] input[type="file"]',
+    ) as HTMLInputElement;
+    const pngBytes = Uint8Array.from(
+      atob(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      ),
+      (char) => char.charCodeAt(0),
+    );
+    await user.upload(
+      input,
+      new File([pngBytes], "avatar.png", { type: "image/png" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Crop image" });
+    await user.click(within(dialog).getByRole("button", { name: "Use image" }));
+
+    await waitFor(() =>
+      expect(
+        captured.some((row) => row.method === "POST" && row.path === "/personas/media"),
+      ).toBe(true),
+    );
+    const assetId = "a".repeat(64);
+    const full = `/api/v1/personas/media/${assetId}`;
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-as="persona-avatar-preview"] img'),
+      ).toHaveAttribute("src", full),
+    );
+    await user.click(screen.getByRole("button", { name: "Save & Create" }));
+    await waitFor(() =>
+      expect(
+        captured.some((row) => row.method === "POST" && row.path === "/personas"),
+      ).toBe(true),
+    );
+    const create = captured.find(
+      (row) => row.method === "POST" && row.path === "/personas",
+    );
+    expect(create?.body).toMatchObject({
+      name: "Asset created",
+      avatar: { asset_id: assetId, url: full },
+    });
+    const serialized = JSON.stringify(create?.body);
+    expect(serialized).not.toContain("data_url");
+    expect(serialized).not.toContain("avatarUrl");
+    expect(serialized).not.toContain("thumb_url");
   });
 
   it("updates a persona with deny/inherit rules and saved media, and uses the user diff route", async () => {
