@@ -127,6 +127,8 @@ export function personaLabels(
     panelTitle: t("chat.persona.panelTitle"),
     panelDescription: t("chat.persona.panelDescription"),
     searchLabel: t("chat.persona.searchLabel"),
+    searchButton: t("chat.persona.searchLabel"),
+    infoButton: t("footer.about"),
     searchPlaceholder: t("chat.persona.searchPlaceholder"),
     empty: t("chat.persona.empty"),
     emptyQuery: (query) => t("chat.persona.emptyQuery", { query }),
