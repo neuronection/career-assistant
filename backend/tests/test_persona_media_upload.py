@@ -31,6 +31,12 @@ async def _enable(db):
     await db.commit()
 
 
+def _uid(headers) -> str:
+    from tests.conftest import user_id_from_headers
+
+    return user_id_from_headers(headers)
+
+
 def _image_bytes(
     kind: str = "png",
     *,
@@ -134,6 +140,63 @@ async def _asset_count(db, asset_id: str) -> int:
     )
 
 
+async def _asset_rows(db, asset_id: str) -> list[AIPersonaMediaAsset]:
+    db.expire_all()
+    return list(
+        (
+            await db.execute(
+                select(AIPersonaMediaAsset)
+                .where(AIPersonaMediaAsset.asset_id == asset_id)
+                .order_by(AIPersonaMediaAsset.created_at, AIPersonaMediaAsset.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+def _current_store():
+    from app.storage.bootstrap import current_store
+
+    return current_store()
+
+
+class _MemoryObjectStore:
+    """Non-local fake ObjectStore for cross-mode / partial-failure tests."""
+
+    backend = "s3"
+
+    def __init__(self, *, fail_on_put_key_suffix: str | None = None) -> None:
+        self.objects: dict[str, tuple[bytes, str | None]] = {}
+        self.fail_on_put_key_suffix = fail_on_put_key_suffix
+        self.put_keys: list[str] = []
+
+    def put(self, key, data, *, content_type=None, metadata=None):
+        del metadata
+        if self.fail_on_put_key_suffix and key.endswith(self.fail_on_put_key_suffix):
+            from app.storage.object_storage import StorageUnavailable
+
+            raise StorageUnavailable("provider unavailable")
+        self.put_keys.append(key)
+        self.objects[key] = (bytes(data), content_type)
+        return key
+
+    def get(self, key):
+        item = self.objects.get(key)
+        return item[0] if item is not None else None
+
+    def delete(self, key):
+        return self.objects.pop(key, None) is not None
+
+    def stat(self, key):
+        del key
+        return None
+
+    def list(self, prefix=""):
+        del prefix
+        return iter(())
+
+
 async def test_upload_canonicalizes_thumbnails_and_serves_with_cache_headers(
     client, db, auth_headers
 ):
@@ -199,10 +262,26 @@ async def test_upload_canonicalizes_thumbnails_and_serves_with_cache_headers(
     with Image.open(io.BytesIO(tag_thumb.content)) as thumbnail:
         assert thumbnail.width <= 64 and thumbnail.height <= 64
 
+    # Metadata rows carry object keys only; canonical bytes + thumbnail live in
+    # the configured object store under tenant-scoped content-addressed keys.
+    assert {"data", "thumb_data"}.isdisjoint(AIPersonaMediaAsset.__table__.columns.keys())
+    rows = await _asset_rows(db, asset["asset_id"])
+    assert len(rows) == 1
+    row = rows[0]
+    owner_id = row.owner_user_id
+    assert row.object_key == f"tenants/{owner_id}/persona-media/{asset['asset_id']}"
+    assert row.thumb_object_key == (f"tenants/{owner_id}/persona-media/{asset['asset_id']}-thumb")
+    assert row.bytes == asset["bytes"]
+    assert row.thumb_width <= 128 and row.thumb_height <= 128 and row.thumb_bytes > 0
+    store = _current_store()
+    assert store.get(row.object_key) == served.content
+    assert store.get(row.thumb_object_key) == thumb.content
+
     # Re-uploading identical bytes is content-addressed and idempotent.
     repeated = await _upload(client, auth_headers, _image_bytes("png", size=(1024, 512)))
     assert repeated.status_code == 201
     assert repeated.json()["asset_id"] == asset["asset_id"]
+    assert await _asset_count(db, asset["asset_id"]) == 1
 
 
 async def test_upload_rejects_oversize_malformed_bomb_animation_svg_and_mime_mismatch(
@@ -522,6 +601,10 @@ async def test_asset_refs_survive_admin_draft_publish_and_user_visibility(client
 async def test_duplicate_shares_asset_and_reclaim_on_delete_and_replace(client, db, auth_headers):
     await _enable(db)
     first = (await _upload(client, auth_headers, _image_bytes("png", size=(64, 64)))).json()
+    first_row = (await _asset_rows(db, first["asset_id"]))[0]
+    first_key = first_row.object_key
+    first_thumb_key = first_row.thumb_object_key
+    store = _current_store()
     source = await _create(
         client,
         auth_headers,
@@ -538,17 +621,24 @@ async def test_duplicate_shares_asset_and_reclaim_on_delete_and_replace(client, 
 
     deleted = await client.delete(f"/api/v1/personas/{source['id']}", headers=auth_headers)
     assert deleted.status_code == 204
-    # Still referenced by the duplicate: blob/asset survives.
+    # Still referenced by the duplicate: metadata + objects survive.
     assert await _asset_count(db, first["asset_id"]) == 1
+    assert store.get(first_key) is not None
+    assert store.get(first_thumb_key) is not None
     assert (await client.get(first["url"], headers=auth_headers)).status_code == 200
 
     deleted_copy = await client.delete(f"/api/v1/personas/{copy['id']}", headers=auth_headers)
     assert deleted_copy.status_code == 204
     assert await _asset_count(db, first["asset_id"]) == 0
+    assert store.get(first_key) is None
+    assert store.get(first_thumb_key) is None
     assert (await client.get(first["url"], headers=auth_headers)).status_code == 404
 
     # Replace reclaims when unreferenced and keeps an asset still shared.
     asset_a = (await _upload(client, auth_headers, _image_bytes("png", size=(48, 48)))).json()
+    asset_a_row = (await _asset_rows(db, asset_a["asset_id"]))[0]
+    asset_a_key = asset_a_row.object_key
+    asset_a_thumb_key = asset_a_row.thumb_object_key
     asset_b = (await _upload(client, auth_headers, _image_bytes("png", size=(52, 52)))).json()
     asset_c = (await _upload(client, auth_headers, _image_bytes("png", size=(56, 56)))).json()
     persona_a = await _create(client, auth_headers, avatar={"asset_id": asset_a["asset_id"]})
@@ -561,6 +651,7 @@ async def test_duplicate_shares_asset_and_reclaim_on_delete_and_replace(client, 
     assert kept.status_code == 200, kept.text
     assert await _asset_count(db, asset_a["asset_id"]) == 1
     assert await _asset_count(db, asset_b["asset_id"]) == 1
+    assert store.get(asset_a_key) is not None
     assert (await client.get(asset_a["url"], headers=auth_headers)).status_code == 200
     replaced = await client.patch(
         f"/api/v1/personas/{persona_b['id']}",
@@ -569,10 +660,15 @@ async def test_duplicate_shares_asset_and_reclaim_on_delete_and_replace(client, 
     )
     assert replaced.status_code == 200, replaced.text
     assert await _asset_count(db, asset_a["asset_id"]) == 0
+    assert store.get(asset_a_key) is None
+    assert store.get(asset_a_thumb_key) is None
     assert (await client.get(asset_a["url"], headers=auth_headers)).status_code == 404
 
     # Draft replace/discard reclaims staged-only assets.
     draft_asset = (await _upload(client, auth_headers, _image_bytes("png", size=(40, 40)))).json()
+    draft_row = (await _asset_rows(db, draft_asset["asset_id"]))[0]
+    draft_object_key = draft_row.object_key
+    draft_thumb_key = draft_row.thumb_object_key
     admin_created = await client.post(
         "/api/v1/admin/personas",
         json={"name": "Draft reclaim", "prompt_template": "Hi."},
@@ -590,6 +686,8 @@ async def test_duplicate_shares_asset_and_reclaim_on_delete_and_replace(client, 
     discard = await client.delete(f"/api/v1/admin/personas/{admin_id}/draft", headers=auth_headers)
     assert discard.status_code == 200, discard.text
     assert await _asset_count(db, draft_asset["asset_id"]) == 0
+    assert store.get(draft_object_key) is None
+    assert store.get(draft_thumb_key) is None
     assert (await client.get(draft_asset["url"], headers=auth_headers)).status_code == 404
 
 
@@ -614,12 +712,17 @@ async def test_admin_archive_reclaims_shared_and_unshared_assets(client, db, aut
     second_id = duplicate.json()["id"]
     assert duplicate.json()["avatar"]["asset_id"] == shared["asset_id"]
     assert await _asset_count(db, shared["asset_id"]) == 1
+    shared_row = (await _asset_rows(db, shared["asset_id"]))[0]
+    shared_object_key = shared_row.object_key
+    shared_thumb_key = shared_row.thumb_object_key
+    store = _current_store()
 
     archived_first = await client.post(
         f"/api/v1/admin/personas/{first_id}/archive", headers=auth_headers
     )
     assert archived_first.status_code == 200, archived_first.text
     assert await _asset_count(db, shared["asset_id"]) == 1
+    assert store.get(shared_object_key) is not None
     assert (await client.get(shared["url"], headers=auth_headers)).status_code == 200
 
     archived_second = await client.post(
@@ -627,6 +730,8 @@ async def test_admin_archive_reclaims_shared_and_unshared_assets(client, db, aut
     )
     assert archived_second.status_code == 200, archived_second.text
     assert await _asset_count(db, shared["asset_id"]) == 0
+    assert store.get(shared_object_key) is None
+    assert store.get(shared_thumb_key) is None
     assert (await client.get(shared["url"], headers=auth_headers)).status_code == 404
 
 
@@ -680,6 +785,12 @@ async def test_identical_content_stays_per_uploader_across_reclaim(client, db, a
     second = (await _upload(client, second_user, raw, kind="tag", filename="b.png")).json()
     assert first["asset_id"] == second["asset_id"]
     assert await _asset_count(db, first["asset_id"]) == 2
+    rows = await _asset_rows(db, first["asset_id"])
+    first_row = next(row for row in rows if str(row.owner_user_id) == str(_uid(first_user)))
+    second_row = next(row for row in rows if str(row.owner_user_id) == str(_uid(second_user)))
+    first_object_key = first_row.object_key
+    second_object_key = second_row.object_key
+    store = _current_store()
     persona = await _create(
         client,
         first_user,
@@ -687,8 +798,11 @@ async def test_identical_content_stays_per_uploader_across_reclaim(client, db, a
     )
     deleted = await client.delete(f"/api/v1/personas/{persona['id']}", headers=first_user)
     assert deleted.status_code == 204
-    # Only the first uploader's row is reclaimed; the second uploader still reads theirs.
+    # Only the first uploader's row + objects are reclaimed; the second
+    # uploader's identical content address still reads from their own object.
     assert await _asset_count(db, first["asset_id"]) == 1
+    assert store.get(first_object_key) is None
+    assert store.get(second_object_key) is not None
     assert (await client.get(first["url"], headers=second_user)).status_code == 200
     assert (await client.get(first["url"], headers=first_user)).status_code == 404
     assert (await client.get(first["url"], headers=auth_headers)).status_code == 404
@@ -702,10 +816,11 @@ async def test_account_erasure_cascades_owned_assets(client, db, auth_headers):
     await _create(client, owner, avatar={"asset_id": asset["asset_id"]})
     assert await _asset_count(db, asset["asset_id"]) == 1
     # Delete the user row inside the test transaction (the production
-    # DELETE /api/v1/me runs the same FK cascade; invoking the sync auth kit
-    # from inside the Postgres outer test transaction would deadlock on the
-    # uncommitted persona FK lock, which the existing account-deletion test
-    # already covers).
+    # DELETE /api/v1/me runs the same metadata cascade + the auth-store
+    # object-erasure hook; invoking the sync auth kit from inside the
+    # Postgres outer test transaction would deadlock on the uncommitted
+    # persona FK lock, which the existing account-deletion test already
+    # covers). Object erasure is exercised by the purge test below.
     from app.models.user_model import User
     from tests.conftest import user_id_from_headers
 
@@ -722,6 +837,12 @@ async def test_purge_owner_assets_erases_uploaded_media(client, db, auth_headers
     owner = await _register(client, "media-purge@example.com")
     asset = (await _upload(client, owner, _image_bytes("png", size=(58, 58)))).json()
     assert await _asset_count(db, asset["asset_id"]) == 1
+    row = (await _asset_rows(db, asset["asset_id"]))[0]
+    row_object_key = row.object_key
+    row_thumb_key = row.thumb_object_key
+    store = _current_store()
+    assert store.get(row_object_key) is not None
+    assert store.get(row_thumb_key) is not None
     from app.models.user_model import User
     from app.services.persona_media_store import purge_owner_assets
     from tests.conftest import user_id_from_headers
@@ -732,6 +853,8 @@ async def test_purge_owner_assets_erases_uploaded_media(client, db, auth_headers
     assert await purge_owner_assets(db, user.id) >= 1
     await db.flush()
     assert await _asset_count(db, asset["asset_id"]) == 0
+    assert store.get(row_object_key) is None
+    assert store.get(row_thumb_key) is None
 
 
 async def test_export_includes_owned_media_assets(client, db, auth_headers):
@@ -766,29 +889,54 @@ def test_desktop_backup_restore_includes_persona_media_assets(tmp_path, monkeypa
     from app import backups
     from app.core.config import settings
     from app.local import run_migrations
+    from app.services.persona_media_store import asset_object_key, asset_thumb_object_key
+    from app.storage.object_storage import (
+        BACKEND_LOCAL,
+        ENTRYPOINT_SERVER,
+        LocalObjectStore,
+        StorageConfig,
+    )
 
     data_dir = tmp_path
     db_path = data_dir / "app.db"
     monkeypatch.setattr(settings, "database_url", f"sqlite+aiosqlite:///{db_path}")
     monkeypatch.setattr(settings, "data_dir", data_dir, raising=False)
     run_migrations()
+    owner_id = uuid.uuid4()
     asset_id = "b" * 64
+    local_root = data_dir / "uploads"
+
+    def _object_store() -> LocalObjectStore:
+        return LocalObjectStore(
+            StorageConfig(
+                backend=BACKEND_LOCAL,
+                entrypoint=ENTRYPOINT_SERVER,
+                local_root=local_root,
+                max_object_mb=25,
+            ).validate()
+        )
+
+    object_key = asset_object_key(owner_id, asset_id)
+    thumb_key = asset_thumb_object_key(owner_id, asset_id)
+    store = _object_store()
+    store.put(object_key, b"canonical-bytes", content_type="image/png")
+    store.put(thumb_key, b"thumb-bytes", content_type="image/png")
     connection = sqlite3.connect(db_path)
     try:
         connection.execute(
             "INSERT INTO ai_persona_media_assets "
             "(id, asset_id, owner_user_id, kind, content_type, width, height, bytes, "
-            "sha256, data, thumb_data, thumb_width, thumb_height, thumb_bytes, "
+            "sha256, object_key, thumb_object_key, thumb_width, thumb_height, thumb_bytes, "
             "created_at, updated_at) VALUES (?, ?, ?, 'avatar', 'image/png', 16, 16, "
             "?, ?, ?, ?, 16, 16, ?, '2026-12-15 10:00:00', '2026-12-15 10:00:00')",
             (
                 uuid.uuid4().hex,
                 asset_id,
-                uuid.uuid4().hex,
+                owner_id.hex,
                 len(b"canonical-bytes"),
                 asset_id,
-                sqlite3.Binary(b"canonical-bytes"),
-                sqlite3.Binary(b"thumb-bytes"),
+                object_key,
+                thumb_key,
                 len(b"thumb-bytes"),
             ),
         )
@@ -802,16 +950,122 @@ def test_desktop_backup_restore_includes_persona_media_assets(tmp_path, monkeypa
         connection.commit()
     finally:
         connection.close()
+    for key in (object_key, thumb_key):
+        assert store.delete(key) is True
+    assert store.get(object_key) is None
     summary = backups.restore_backup(data_dir, archive)
     assert summary["db"] is True
     connection = sqlite3.connect(db_path)
     try:
         row = connection.execute(
-            "SELECT asset_id, data, thumb_data FROM ai_persona_media_assets"
+            "SELECT asset_id, object_key, thumb_object_key FROM ai_persona_media_assets"
         ).fetchone()
         assert row is not None
         assert row[0] == asset_id
-        assert bytes(row[1]) == b"canonical-bytes"
-        assert bytes(row[2]) == b"thumb-bytes"
+        assert row[1] == object_key
+        assert row[2] == thumb_key
     finally:
         connection.close()
+    restored_store = _object_store()
+    assert restored_store.get(object_key) == b"canonical-bytes"
+    assert restored_store.get(thumb_key) == b"thumb-bytes"
+
+
+async def test_fake_object_store_cross_mode_and_partial_put_cleanup(db):
+    from app.services import persona_media, persona_media_store
+    from tests.persona_factory import make_user
+
+    user = await make_user(db, email="fake-object-store@example.test")
+    user_id = user.id
+    normalized = persona_media.normalize_uploaded_image(
+        _image_bytes("png", size=(64, 64)),
+        kind="avatar",
+        content_type="image/png",
+    )
+    fake = _MemoryObjectStore()
+    row = await persona_media_store.store_asset(
+        db,
+        user,
+        kind="avatar",
+        normalized=normalized,
+        store=fake,
+    )
+    first_asset_id = row.asset_id
+    assert row.object_key == f"tenants/{user.id}/persona-media/{normalized.sha256}"
+    assert row.thumb_object_key == (f"tenants/{user.id}/persona-media/{normalized.sha256}-thumb")
+    assert len(fake.objects) == 2
+    assert await persona_media_store.read_asset_bytes(row, store=fake) == normalized.data
+    assert (
+        await persona_media_store.read_asset_bytes(row, thumb=True, store=fake)
+        == normalized.thumb_data
+    )
+
+    # A thumbnail-put failure cleans up the already-written canonical object
+    # and leaves no metadata row behind.
+    second = persona_media.normalize_uploaded_image(
+        _image_bytes("png", size=(72, 72)),
+        kind="avatar",
+        content_type="image/png",
+    )
+    from app.storage.object_storage import StorageUnavailable
+
+    failing = _MemoryObjectStore(fail_on_put_key_suffix="-thumb")
+    with pytest.raises(StorageUnavailable):
+        await persona_media_store.store_asset(
+            db,
+            user,
+            kind="avatar",
+            normalized=second,
+            store=failing,
+        )
+    assert failing.objects == {}
+    assert await _asset_count(db, second.sha256) == 0
+
+    assert (
+        await persona_media_store.reclaim_unreferenced_assets(
+            db,
+            {first_asset_id},
+            owner_user_id=user_id,
+            store=fake,
+        )
+        == 1
+    )
+    assert fake.objects == {}
+    assert await _asset_count(db, first_asset_id) == 0
+
+
+async def test_serve_missing_object_404_and_storage_errors_are_clean(
+    client, db, auth_headers, monkeypatch
+):
+    from app.services import persona_media_store
+    from app.storage.object_storage import StorageUnavailable
+
+    await _enable(db)
+    asset = (await _upload(client, auth_headers, _image_bytes("png", size=(62, 62)))).json()
+
+    monkeypatch.setattr(persona_media_store, "current_store", lambda: _MemoryObjectStore())
+    missing = await client.get(asset["url"], headers=auth_headers)
+    assert missing.status_code == 404
+    assert missing.json()["detail"]["code"] == "not_found"
+
+    class _FailingGetStore(_MemoryObjectStore):
+        def get(self, key):
+            del key
+            raise StorageUnavailable("secret-provider-get-detail")
+
+    monkeypatch.setattr(persona_media_store, "current_store", lambda: _FailingGetStore())
+    failed = await client.get(asset["url"], headers=auth_headers)
+    assert failed.status_code == 503
+    assert "secret-provider-get-detail" not in failed.text
+    assert failed.json()["detail"] == "Object storage is temporarily unavailable"
+
+    class _FailingPutStore(_MemoryObjectStore):
+        def put(self, key, data, *, content_type=None, metadata=None):
+            del key, data, content_type, metadata
+            raise StorageUnavailable("secret-provider-put-detail")
+
+    monkeypatch.setattr(persona_media_store, "current_store", lambda: _FailingPutStore())
+    upload_failed = await _upload(client, auth_headers, _image_bytes("png", size=(68, 68)))
+    assert upload_failed.status_code == 503
+    assert "secret-provider-put-detail" not in upload_failed.text
+    assert upload_failed.json()["detail"] == "Object storage is temporarily unavailable"

@@ -238,10 +238,10 @@ async def _serve_persona_media(
 ) -> Response:
     if not ASSET_ID_RE.fullmatch(asset_id):
         raise persona_service.PersonaApiError(404, "not_found", "Persona media not found")
-    row = await persona_media_store.read_accessible_asset(db, user, asset_id)
-    if row is None:
+    payload = await persona_media_store.read_asset_payload(db, user, asset_id, thumb=thumb)
+    if payload is None:
         raise persona_service.PersonaApiError(404, "not_found", "Persona media not found")
-    data = row.thumb_data if thumb else row.data
+    row, data = payload
     etag = f'"{row.sha256}{"-thumb" if thumb else ""}"'
     return Response(
         content=data,

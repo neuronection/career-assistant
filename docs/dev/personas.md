@@ -193,23 +193,33 @@ chunked/headerless bodies); the same image validation/re-encode pipeline
 applies (magic/MIME match, dimension/pixel caps, animation/SVG/GIF/decompression
 bomb rejection, EXIF/GPS strip + orientation, canonical output avatar
 ≤512×512 and ≤96 KiB, tag ≤128×128 and ≤32 KiB). The server stores canonical
-bytes plus a bounded thumbnail (avatar ≤128×128, tag ≤64×64) in
+bytes plus a bounded thumbnail (avatar ≤128×128, tag ≤64×64) in the configured
+family object store (`app.storage`: local filesystem on desktop/self-host, S3
+or Azure Blob on cloud deployments) under opaque tenant/user-scoped
+content-addressed keys (`tenants/<owner_user_id>/persona-media/<sha256>` and
+`…/<sha256>-thumb`; no user filenames or public bucket URLs). Metadata rows in
 `ai_persona_media_assets`, keyed per uploader by the lowercase SHA-256 content
-address and kind, and returns `PersonaMediaAssetRead`
+address and kind, keep only the content type/dimensions/sizes and object keys
+(no inline blobs). The response is `PersonaMediaAssetRead`
 `{asset_id, kind, url, thumb_url, width, height, bytes, content_type, sha256}`.
-The same content id re-uploads idempotently. Persona create/update/admin/draft
-writes accept `{asset_id, url?}` references after verifying the asset exists for
-the caller (owned or referenced by a visible published system persona), matches
-the media kind (avatar vs tag), and the URL is canonical; unknown/mismatched
-references are typed 422s. Draft staging, publish promotion, restore and
-duplicate all preserve references; duplicate copies share the content-addressed
-asset row.
+Object I/O runs through `anyio.to_thread` with the `current_store()` seam; a
+metadata row is inserted only after both puts succeed and partial put/flush
+failures delete any already-written object. The same content id re-uploads
+idempotently. Persona create/update/admin/draft writes accept
+`{asset_id, url?}` references after verifying the asset exists for the caller
+(owned or referenced by a visible published system persona), matches the media
+kind (avatar vs tag), and the URL is canonical; unknown/mismatched references
+are typed 422s. Draft staging, publish promotion, restore and duplicate all
+preserve references; duplicate copies share the content-addressed asset row and
+objects.
 
 `GET /api/v1/personas/media/{asset_id}` and `/thumb` require the current user,
-serve only owned assets or assets referenced by a persona visible to that user
-(cross-user/cross-tenant and unknown/malformed ids are 404), return the stored
-canonical content type with `Cache-Control: private, max-age=31536000,
-immutable`, a content-address `ETag` and `X-Content-Type-Options: nosniff`.
+read the object from the configured store for owned assets or assets referenced
+by a persona visible to that user (cross-user/cross-tenant and
+unknown/malformed ids or missing objects are 404), map provider storage errors
+to clean 503s without leaking provider detail, and return the stored canonical
+content type with `Cache-Control: private, max-age=31536000, immutable`, a
+content-address `ETag` and `X-Content-Type-Options: nosniff`.
 Reference shapes carry `asset_id` + canonical `url` with no base64 payload:
 detail/editor responses use the full media path, while list/bootstrap responses
 use the `/thumb` path. Existing `data_url` rows remain validated and served
@@ -217,12 +227,15 @@ unchanged, and list/bootstrap apply the 512 KiB aggregate data-URL budget plus
 `limit`/`offset` paging.
 
 Replacing media, deleting a persona, archiving a system persona, discarding a
-draft or publishing over an old identity reclaims asset rows whose content id no
-live persona or draft references; assets still shared by another persona (for
-example a duplicate) are kept. The table is part of the SQLite snapshot/backup
-and restore path and the user export archive (`persona_media.json` +
-`persona_media/` files), and account deletion cascades through the uploader
-foreign key. The operator kill-switch is the instance setting
+draft or publishing over an old identity reclaims object bytes (canonical +
+thumb) and metadata rows whose content id no live persona or draft references;
+assets still shared by another persona (for example a duplicate) are kept.
+Account deletion cascades metadata through the uploader foreign key and the
+auth-store erasure hook removes owned objects; `purge_owner_assets` deletes both
+owned objects and rows. The user export archive reads media bytes from object
+storage and includes `persona_media.json` + `persona_media/` files; desktop
+SQLite backup/restore carries the local object-store root under `uploads/`
+(cloud deployments rely on the configured object provider for blob durability). The operator kill-switch is the instance setting
 `ai.personas_media_upload_enabled` (default true; `CAREER_PERSONAS_MEDIA_UPLOAD_ENABLED`
 is the default fallback while the setting row is absent). When disabled, uploads
 return 503 `media_upload_disabled` and new client asset references are rejected
@@ -248,9 +261,10 @@ name ≤40, description ≤120, language notes ≤500, locale code ≤35 with
 the closed contract vocabularies, tool rule modes `inherit|allow|deny`.
 
 Migration `0032_persona_media_assets` adds the per-uploader content-addressed
-persona media table (canonical bytes, thumbnail, content type/dimensions/size,
-unique `(owner_user_id, asset_id, kind)` with uploader cascade) used by uploaded
-avatar/tag references. Migration `0031_persona_draft_limits` adds the draft
+persona media metadata table (content type/dimensions/size, opaque canonical +
+thumbnail object keys, unique `(owner_user_id, asset_id, kind)` with uploader
+cascade) used by uploaded avatar/tag references; the bytes themselves live in
+the configured family object store (local/S3/Azure Blob). Migration `0031_persona_draft_limits` adds the draft
 table, aligns the column/check limits and normalizes legacy data in a documented
 one-way policy:
 overlong names/descriptions/notes/prompt/locale fields are truncated to the
@@ -311,11 +325,14 @@ Tests cover audit/error redaction and injected audit-failure rollback.
   media round-trip.
 - `backend/tests/test_persona_media_upload.py` — upload canonical caps,
   thumbnails, EXIF strip/orientation, oversize/malformed/bomb/animation/SVG/MIME
-  rejections, kill-switch rollback, rate limit, asset-reference
+  rejections, kill-switch rollback, rate limit, metadata-only rows with
+  tenant-scoped object keys + bytes in the configured store, asset-reference
   detail/list/bootstrap shapes and 422 validation, admin draft/publish
   preservation, duplicate sharing with replace/delete/archive/draft reclaim,
-  cross-user authz/unknown/malformed paths, account-erasure cascade, export and
-  desktop backup/restore media inclusion.
+  cross-user/identical-content authz/unknown/malformed paths, missing-object
+  404 + clean storage-error 503s, purge/account-erasure cascade, fake
+  non-local object-store/partial-put cleanup, export and desktop local
+  object-root backup/restore media inclusion.
 - `backend/tests/test_persona_migration.py` — 0027–0032 upgrade/downgrade on
   SQLite + Postgres, legacy normalization/backfill, seeds, inventories.
 - `backend/tests/test_openapi_contract.py` / `test_api_surface.py` — OpenAPI

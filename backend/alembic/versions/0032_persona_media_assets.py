@@ -1,10 +1,12 @@
 """Add content-addressed persona media assets + thumbnails.
 
-Adds ``ai_persona_media_assets``: tenant/uploader-scoped canonical uploaded
-avatar and tag-logo images keyed by their SHA-256 content address with a
-bounded thumbnail, content type and dimensions. Persona identity rows and
-admin drafts continue to store only the lightweight reference; reclaim
-helpers delete rows whose asset id no live identity references.
+Adds ``ai_persona_media_assets``: tenant/uploader-scoped metadata for uploaded
+avatar and tag-logo images keyed by their SHA-256 content address, storing the
+opaque object keys for the canonical bytes and bounded thumbnail plus content
+type/dimensions/sizes. The bytes live in the configured family object store
+(local filesystem or S3/Azure Blob) via ``app.storage``. Persona identity rows
+and admin drafts continue to store only the lightweight reference; reclaim
+helpers delete objects and rows whose asset id no live identity references.
 
 Revision ID: 0032
 Revises: 0031
@@ -34,8 +36,8 @@ def upgrade() -> None:
         sa.Column("height", sa.Integer(), nullable=False),
         sa.Column("bytes", sa.Integer(), nullable=False),
         sa.Column("sha256", sa.String(length=64), nullable=False),
-        sa.Column("data", sa.LargeBinary(), nullable=False),
-        sa.Column("thumb_data", sa.LargeBinary(), nullable=False),
+        sa.Column("object_key", sa.String(length=1024), nullable=False),
+        sa.Column("thumb_object_key", sa.String(length=1024), nullable=False),
         sa.Column("thumb_width", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("thumb_height", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("thumb_bytes", sa.Integer(), nullable=False, server_default="0"),
@@ -63,6 +65,10 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "length(sha256) = 64",
             name=op.f("ck_ai_persona_media_assets_sha256_length"),
+        ),
+        sa.CheckConstraint(
+            "length(object_key) BETWEEN 1 AND 1024 AND length(thumb_object_key) BETWEEN 1 AND 1024",
+            name=op.f("ck_ai_persona_media_assets_object_keys_bounded"),
         ),
         sa.CheckConstraint(
             "width > 0 AND height > 0",

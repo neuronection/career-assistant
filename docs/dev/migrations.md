@@ -111,7 +111,8 @@ tests; the head literals live in `test_migrations.py` and `test_autopilot.py`.
 The current head is **`0032`**. Recent additions: `0027`–`0030` are the
 persona schema, built-in seeds, step-up proof store and avatar/tags columns;
 `0032_persona_media_assets` adds the uploader-scoped content-addressed persona
-media table (canonical bytes + bounded thumbnail, unique owner/asset/kind,
+media metadata table (content facts + opaque canonical/thumbnail object keys
+into the configured local/S3/Azure object store, unique owner/asset/kind,
 uploader FK cascade); `0031_persona_draft_limits` adds `ai_persona_drafts` (one staged working copy
 per system persona with revision CAS and staged version pointer), aligns
 persona column lengths/CHECK constraints with the contract (name 40,

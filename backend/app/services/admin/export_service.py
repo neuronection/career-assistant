@@ -26,6 +26,7 @@ from app.models.document_model import Document
 from app.models.matching_model import MatchInsight
 from app.models.persona_model import AIPersonaMediaAsset
 from app.models.user_model import Profile, User
+from app.services import persona_media_store
 from app.services.profile.document_storage import document_storage
 from app.storage.object_storage import ObjectTooLarge, StorageError
 
@@ -259,10 +260,14 @@ async def build_export(db: AsyncSession, user: User, job_id: uuid.UUID) -> str:
             }
             for asset in persona_assets:
                 extension = extensions.get(asset.content_type, ".bin")
-                bundle.writestr(f"persona_media/{asset.asset_id}{extension}", asset.data)
-                bundle.writestr(
-                    f"persona_media/{asset.asset_id}.thumb{extension}", asset.thumb_data
+                media_bytes = await persona_media_store.read_asset_bytes(asset, store=storage.store)
+                if media_bytes is not None:
+                    bundle.writestr(f"persona_media/{asset.asset_id}{extension}", media_bytes)
+                thumb_bytes = await persona_media_store.read_asset_bytes(
+                    asset, thumb=True, store=storage.store
                 )
+                if thumb_bytes is not None:
+                    bundle.writestr(f"persona_media/{asset.asset_id}.thumb{extension}", thumb_bytes)
                 if buffer.tell() > cap:
                     raise ObjectTooLarge(over_cap)
         size = buffer.tell()

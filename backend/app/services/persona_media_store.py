@@ -1,25 +1,48 @@
-"""Tenant-scoped, content-addressed persona media asset storage.
+"""Tenant-scoped, content-addressed persona media storage.
 
-Assets live in ``ai_persona_media_assets`` (portable PostgreSQL/SQLite, so
-backup/restore and account erasure cover them through the datastore). The
-table is keyed per uploader + SHA-256 content address + kind; persona rows
-store only the reference shape. Serving is authenticated and scoped to the
-caller (owner or a persona visible to the caller); reference-aware reclaim
-deletes rows no live identity/draft points at.
+The bytes and bounded thumbnails live in the configured family object store
+(`app.storage`: local filesystem on desktop/self-host, S3 or Azure Blob on
+cloud deployments) under opaque, uploader-scoped content-addressed keys.
+Metadata rows in ``ai_persona_media_assets`` carry only the object keys and
+content facts (portable PostgreSQL/SQLite). Persona rows store only the
+reference shape. Serving is authenticated and scoped to the caller (owner or
+a persona visible to the caller); reference-aware reclaim deletes object
+bytes + metadata rows no live identity/draft points at.
 """
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
+from functools import partial
 from typing import Any
 
+import anyio
 from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.persona_model import AIPersona, AIPersonaDraft, AIPersonaMediaAsset
 from app.models.user_model import User
 from app.services.persona_media import MEDIA_PATH_RE, NormalizedImage
+from app.storage.bootstrap import current_store
+from app.storage.object_storage import ObjectStore, tenant_key
+
+logger = logging.getLogger(__name__)
+
+
+def asset_object_key(owner_user_id: uuid.UUID | str, asset_id: str) -> str:
+    """Canonical content-addressed object key: ``tenants/<owner>/persona-media/<sha>``."""
+    return tenant_key(str(owner_user_id), "persona-media", asset_id)
+
+
+def asset_thumb_object_key(owner_user_id: uuid.UUID | str, asset_id: str) -> str:
+    """Bounded-thumbnail key beside the canonical object for ``asset_id``."""
+    return tenant_key(str(owner_user_id), "persona-media", f"{asset_id}-thumb")
+
+
+def _store_or_current(store: ObjectStore | None) -> ObjectStore:
+    return store if store is not None else current_store()
 
 
 def identity_asset_ids(avatar: Any, tags: Sequence[Any] | None) -> set[str]:
@@ -42,14 +65,50 @@ def asset_id_from_url(url: str) -> str | None:
     return match.group(1) if match else None
 
 
+async def _delete_key_best_effort(store: ObjectStore, key: str | None) -> None:
+    if not key:
+        return
+    try:
+        await anyio.to_thread.run_sync(store.delete, key)
+    except Exception as exc:
+        logger.warning("Persona media object cleanup failed: %s", type(exc).__name__)
+
+
+def delete_asset_objects_sync(
+    rows: Iterable[AIPersonaMediaAsset],
+    *,
+    store: ObjectStore | None = None,
+) -> None:
+    """Best-effort synchronous object deletion for identity-store erasure."""
+    obj_store = _store_or_current(store)
+    for row in rows:
+        for key in (row.object_key, row.thumb_object_key):
+            if not key:
+                continue
+            try:
+                obj_store.delete(key)
+            except Exception as exc:
+                logger.warning("Persona media object erase failed: %s", type(exc).__name__)
+
+
+async def _delete_rows_objects(
+    rows: Sequence[AIPersonaMediaAsset], store: ObjectStore | None = None
+) -> None:
+    if not rows:
+        return
+    obj_store = _store_or_current(store)
+    await anyio.to_thread.run_sync(partial(delete_asset_objects_sync, rows, store=obj_store))
+
+
 async def store_asset(
     db: AsyncSession,
     user: User,
     *,
     kind: str,
     normalized: NormalizedImage,
+    store: ObjectStore | None = None,
 ) -> AIPersonaMediaAsset:
-    """Insert or reuse one uploader/kind/content-addressed asset row."""
+    """Write objects, then insert the metadata row; clean up on partial failure."""
     existing = (
         (
             await db.execute(
@@ -65,6 +124,29 @@ async def store_asset(
     )
     if existing is not None:
         return existing
+    obj_store = _store_or_current(store)
+    object_key = asset_object_key(user.id, normalized.sha256)
+    thumb_key = asset_thumb_object_key(user.id, normalized.sha256)
+    await anyio.to_thread.run_sync(
+        partial(
+            obj_store.put,
+            object_key,
+            normalized.data,
+            content_type=normalized.content_type,
+        )
+    )
+    try:
+        await anyio.to_thread.run_sync(
+            partial(
+                obj_store.put,
+                thumb_key,
+                normalized.thumb_data,
+                content_type=normalized.content_type,
+            )
+        )
+    except Exception:
+        await _delete_key_best_effort(obj_store, object_key)
+        raise
     row = AIPersonaMediaAsset(
         owner_user_id=user.id,
         asset_id=normalized.sha256,
@@ -74,14 +156,19 @@ async def store_asset(
         height=normalized.height,
         bytes=normalized.byte_size,
         sha256=normalized.sha256,
-        data=normalized.data,
-        thumb_data=normalized.thumb_data,
+        object_key=object_key,
+        thumb_object_key=thumb_key,
         thumb_width=normalized.thumb_width,
         thumb_height=normalized.thumb_height,
         thumb_bytes=normalized.thumb_byte_size,
     )
     db.add(row)
-    await db.flush()
+    try:
+        await db.flush()
+    except Exception:
+        await _delete_key_best_effort(obj_store, object_key)
+        await _delete_key_best_effort(obj_store, thumb_key)
+        raise
     return row
 
 
@@ -170,6 +257,38 @@ async def read_accessible_asset(
     return None
 
 
+async def read_asset_bytes(
+    row: AIPersonaMediaAsset,
+    *,
+    thumb: bool = False,
+    store: ObjectStore | None = None,
+) -> bytes | None:
+    """Read one stored object (canonical or thumbnail); None when absent."""
+    key = row.thumb_object_key if thumb else row.object_key
+    if not key:
+        return None
+    obj_store = _store_or_current(store)
+    return await anyio.to_thread.run_sync(obj_store.get, key)
+
+
+async def read_asset_payload(
+    db: AsyncSession,
+    user: User,
+    asset_id: str,
+    *,
+    thumb: bool = False,
+    store: ObjectStore | None = None,
+) -> tuple[AIPersonaMediaAsset, bytes] | None:
+    """Resolve access and read the object; missing metadata/object => None."""
+    row = await read_accessible_asset(db, user, asset_id)
+    if row is None:
+        return None
+    data = await read_asset_bytes(row, thumb=thumb, store=store)
+    if data is None:
+        return None
+    return row, data
+
+
 async def _referenced_asset_ids(db: AsyncSession) -> set[str]:
     referenced: set[str] = set()
     for avatar, tags in (
@@ -197,8 +316,9 @@ async def reclaim_unreferenced_assets(
     candidate_asset_ids: Iterable[str] | None = None,
     *,
     owner_user_id: uuid.UUID | None = None,
+    store: ObjectStore | None = None,
 ) -> int:
-    """Delete asset rows whose content id no persona/draft references.
+    """Delete unreferenced asset objects and metadata rows.
 
     ``candidate_asset_ids=None`` sweeps stored assets (an orphan sweep); a
     candidate set scopes reclaim to the ids a mutation just detached.
@@ -206,24 +326,47 @@ async def reclaim_unreferenced_assets(
     uploader's identical content-addressed row.
     """
     referenced = await _referenced_asset_ids(db)
-    query = delete(AIPersonaMediaAsset)
+    rows_query = select(AIPersonaMediaAsset)
     if owner_user_id is not None:
-        query = query.where(AIPersonaMediaAsset.owner_user_id == owner_user_id)
+        rows_query = rows_query.where(AIPersonaMediaAsset.owner_user_id == owner_user_id)
     if candidate_asset_ids is None:
         if referenced:
-            query = query.where(~AIPersonaMediaAsset.asset_id.in_(referenced))
-        result = await db.execute(query)
-        return int(getattr(result, "rowcount", 0) or 0)
-    candidates = {asset_id for asset_id in candidate_asset_ids if asset_id} - referenced
-    if not candidates:
+            rows_query = rows_query.where(~AIPersonaMediaAsset.asset_id.in_(referenced))
+    else:
+        candidates = {asset_id for asset_id in candidate_asset_ids if asset_id} - referenced
+        if not candidates:
+            return 0
+        rows_query = rows_query.where(AIPersonaMediaAsset.asset_id.in_(candidates))
+    rows = list((await db.execute(rows_query)).scalars().all())
+    if not rows:
         return 0
-    result = await db.execute(query.where(AIPersonaMediaAsset.asset_id.in_(candidates)))
-    return int(getattr(result, "rowcount", 0) or 0)
+    await _delete_rows_objects(rows, store=store)
+    ids = [row.id for row in rows]
+    result = await db.execute(delete(AIPersonaMediaAsset).where(AIPersonaMediaAsset.id.in_(ids)))
+    return int(getattr(result, "rowcount", len(rows)) or len(rows))
 
 
-async def purge_owner_assets(db: AsyncSession, owner_user_id: uuid.UUID) -> int:
-    """Explicit erasure helper: remove every asset owned by one uploader."""
-    result = await db.execute(
-        delete(AIPersonaMediaAsset).where(AIPersonaMediaAsset.owner_user_id == owner_user_id)
+async def purge_owner_assets(
+    db: AsyncSession,
+    owner_user_id: uuid.UUID,
+    *,
+    store: ObjectStore | None = None,
+) -> int:
+    """Explicit erasure helper: remove every owned object and metadata row."""
+    rows = list(
+        (
+            await db.execute(
+                select(AIPersonaMediaAsset).where(
+                    AIPersonaMediaAsset.owner_user_id == owner_user_id
+                )
+            )
+        )
+        .scalars()
+        .all()
     )
-    return int(getattr(result, "rowcount", 0) or 0)
+    if not rows:
+        return 0
+    await _delete_rows_objects(rows, store=store)
+    ids = [row.id for row in rows]
+    result = await db.execute(delete(AIPersonaMediaAsset).where(AIPersonaMediaAsset.id.in_(ids)))
+    return int(getattr(result, "rowcount", len(rows)) or len(rows))

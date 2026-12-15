@@ -12,7 +12,6 @@ enforced with partial indexes so it is executable on PostgreSQL and SQLite
 alike (nullable composite uniques are NULL-distinct on both).
 """
 
-import builtins
 import uuid
 from datetime import UTC, datetime
 
@@ -21,7 +20,6 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
-    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -397,14 +395,18 @@ class AIPersonaDraft(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 
 class AIPersonaMediaAsset(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """One tenant-owned content-addressed persona media blob + thumbnail.
+    """One tenant-owned content-addressed persona media metadata row.
 
-    The canonical re-encoded bytes are addressed by their SHA-256
-    (``asset_id``/``sha256``) and scoped per uploader. ``kind`` distinguishes
-    avatar (`512x512`, <=96 KiB canonical) from tag-logo (`128x128`, <=32 KiB)
-    assets because the canonical dimensions/caps differ. Persona rows and
-    drafts store only the asset reference; deletion/replacement reclamation
-    removes rows no live identity references.
+    The canonical re-encoded bytes and bounded thumbnail live in the family
+    object store (local filesystem on desktop/self-host, S3/Azure Blob on
+    cloud deployments); this row stores only their opaque, tenant-scoped
+    content-addressed object keys plus content type/dimensions/sizes. The
+    asset is addressed by SHA-256 (``asset_id``/``sha256``) and scoped per
+    uploader. ``kind`` distinguishes avatar (`512x512`, <=96 KiB canonical)
+    from tag-logo (`128x128`, <=32 KiB) assets because the canonical
+    dimensions/caps differ. Persona rows and drafts store only the asset
+    reference; deletion/replacement reclamation removes objects + rows no
+    live identity references.
     """
 
     __tablename__ = "ai_persona_media_assets"
@@ -418,6 +420,10 @@ class AIPersonaMediaAsset(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint("kind IN ('avatar', 'tag')", name="kind_allowed"),
         CheckConstraint("length(asset_id) = 64", name="asset_id_length"),
         CheckConstraint("length(sha256) = 64", name="sha256_length"),
+        CheckConstraint(
+            "length(object_key) BETWEEN 1 AND 1024 AND length(thumb_object_key) BETWEEN 1 AND 1024",
+            name="object_keys_bounded",
+        ),
         CheckConstraint("width > 0 AND height > 0", name="dimensions_positive"),
         CheckConstraint("bytes > 0", name="bytes_positive"),
         Index("ix_ai_persona_media_assets_asset_id", "asset_id"),
@@ -434,8 +440,8 @@ class AIPersonaMediaAsset(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     height: Mapped[int] = mapped_column(Integer, nullable=False)
     bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
-    data: Mapped[builtins.bytes] = mapped_column(LargeBinary, nullable=False)
-    thumb_data: Mapped[builtins.bytes] = mapped_column(LargeBinary, nullable=False)
+    object_key: Mapped[str] = mapped_column(String(1024), nullable=False)
+    thumb_object_key: Mapped[str] = mapped_column(String(1024), nullable=False)
     thumb_width: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     thumb_height: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"
