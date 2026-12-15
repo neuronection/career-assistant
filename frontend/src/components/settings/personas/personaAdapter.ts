@@ -117,7 +117,9 @@ export function personaToCardItem(
     isDefault: persona.is_default,
     defaultLocked: Boolean(persona.is_default && (persona.default_locked || defaultLocked)),
     rowLocked: !admin && !isMine,
-    copyable: persona.copyable,
+    // Admin duplicate copies the published version, so a draft-backed card
+    // cannot offer it until the draft is published or discarded.
+    copyable: admin ? Boolean(persona.copyable && !draftPending) : persona.copyable,
     archived: persona.status === "archived",
     unavailable: false,
     imported: Boolean(persona.forked_from_id),

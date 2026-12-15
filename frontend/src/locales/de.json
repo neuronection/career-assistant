@@ -4738,7 +4738,6 @@
       "lockDefault": "Standard sperren",
       "unlockDefault": "Standardsperre aufheben",
       "delete": "Löschen",
-      "deleteAdmin": "Löschen (archivieren)",
       "duplicate": "Duplizieren",
       "duplicateName": "Kopie von {{name}}",
       "defaultLocked": "Der Instanz-Standard wird von deiner Organisation verwaltet.",
@@ -4750,11 +4749,6 @@
       "icon": "Symbol",
       "iconName": {
         "sparkles": "Funken",
-        "bot": "Bot",
-        "mic": "Mikrofon",
-        "file-text": "Dokument",
-        "briefcase-business": "Aktentasche",
-        "user": "Person",
         "compass": "Kompass",
         "briefcase": "Aktentasche",
         "graduation-cap": "Doktorhut",
@@ -4828,7 +4822,13 @@
           "needsApproval": "Bestätigung erforderlich",
           "alwaysApproval": "Immer bestätigungspflichtig",
           "phi": "PHI"
-        }
+        },
+        "mode": {
+          "inherit": "Erben",
+          "allow": "Erlauben",
+          "deny": "Verweigern"
+        },
+        "modeFor": "Werkzeugzugriff für {{label}}"
       },
       "toolGroup": {
         "data": "Deine Daten lesen",
@@ -4841,7 +4841,7 @@
       },
       "skills": {
         "title": "Skills",
-        "hint": "Wähle, wie die Persona die veröffentlichten Skill-Pakete nutzt. Pakete können immer aktiv, bei Bedarf verfügbar, nur manuell oder aus sein.",
+        "hint": "Wähle, wie die Persona die veröffentlichten Skill-Pakete nutzt. Pakete können immer aktiv, auf Anfrage verfügbar oder aus sein.",
         "version": "Neueste veröffentlichte Version: v{{version}}",
         "activationFor": "Aktivierung für {{name}}",
         "variables": "Standardvariablen",
@@ -4861,8 +4861,10 @@
           "always": "Immer",
           "available": "Verfügbar",
           "manual": "Manuell",
-          "off": "Aus"
-        }
+          "off": "Aus",
+          "manualUnsupportedOption": "Manuell (nicht unterstützt)"
+        },
+        "manualUnsupported": "Manuelle Aktivierung wird noch nicht unterstützt und wie „Aus“ behandelt. Wähle Immer, Verfügbar oder Aus."
       },
       "locales": {
         "title": "Lokalisierte Versionen",
@@ -4899,7 +4901,10 @@
         "unmarkReviewed": "Prüfung zurücknehmen",
         "reviewNotice": "Sprache als geprüft markiert.",
         "unreviewNotice": "Prüfung der Sprache zurückgenommen.",
-        "editorTitle": "Sprachdetails"
+        "editorTitle": "Sprachdetails",
+        "customLocale": "Benutzerdefiniertes Sprach-Tag",
+        "customLocalePlaceholder": "z. B. pt-BR",
+        "customLocaleDuplicate": "Diese Sprache wurde bereits hinzugefügt."
       },
       "history": {
         "title": "Versionsverlauf",
@@ -4945,11 +4950,11 @@
         "noVersion": "Diese Persona hat noch keine Version zum Veröffentlichen oder Duplizieren.",
         "published": "Veröffentlicht. Neue Antworten nutzen die neue Version ab der nächsten Nachricht.",
         "archived": "Archiviert. Bestehende Gespräche funktionieren weiter.",
-        "restored": "Version {{version}} als neuer Entwurf wiederhergestellt."
+        "restored": "Version {{version}} wiederhergestellt und veröffentlicht. Neue Antworten nutzen sie ab der nächsten Nachricht."
       },
       "validation": {
         "nameLength": "Gib der Persona einen Namen mit 1–40 Zeichen.",
-        "nameDuplicate": "In diesem Bereich gibt es bereits eine Persona mit diesem Namen.",
+        "nameDuplicate": "Eine Persona mit diesem Namen existiert bereits.",
         "descriptionLength": "Die Beschreibung darf höchstens 120 Zeichen lang sein.",
         "languageNotesLength": "Sprachhinweise dürfen höchstens 500 Zeichen lang sein.",
         "promptTooLong": "Die Anweisungen überschreiten die 8-KB-Grenze.",
@@ -4958,10 +4963,11 @@
         "toolsStale": "Entferne nicht mehr vorhandene Werkzeuge vor dem Speichern: {{tools}}",
         "toolsUnavailable": "Du hast keinen Zugriff mehr auf: {{tools}}. Entferne sie vor dem Speichern.",
         "skillsStale": "Diese Skill-Versionen sind nicht verfügbar: {{skills}}. Wähle vor dem Speichern eine andere Version.",
-        "localeUnsupported": "Wähle eine der unterstützten Sprachen.",
+        "localeUnsupported": "Verwende ein gültiges BCP-47-Sprach-Tag (2–35 Zeichen, z. B. de oder pt-BR).",
         "localeName": "Jede Sprachzeile braucht einen Namen.",
         "localeLength": "Name, Beschreibung oder Hinweise einer Sprache sind zu lang.",
-        "responseLanguage": "Wähle Automatisch oder eine unterstützte Antwortsprache."
+        "responseLanguage": "Wähle Automatisch oder eine unterstützte Antwortsprache.",
+        "draftConflict": "Der Entwurf hat sich seit dem Laden geändert. Lade die Persona neu und versuche es erneut."
       },
       "leaveTitle": "Ungespeicherte Änderungen verwerfen?",
       "leaveBody": "Deine Änderungen an dieser Persona wurden nicht gespeichert.",
@@ -4970,8 +4976,6 @@
       "archiveBody": "Neue Gespräche bieten sie nicht mehr an. Bestehende Gespräche funktionieren weiter; ihre nächsten Antworten nutzen die letzte veröffentlichte Version.",
       "deleteTitle": "Diese Persona löschen?",
       "deleteBody": "Beim Löschen einer persönlichen Persona verschwindet sie aus neuen Gesprächen. Frühere Antworten behalten ihre Zuordnung.",
-      "deleteAdminTitle": "Diese Instanz-Persona löschen?",
-      "deleteAdminBody": "Instanz-Personas werden archiviert, nicht gelöscht. Bestehende Gespräche funktionieren weiter.",
       "deleteEcho": "Gib {{name}} zur Bestätigung ein",
       "publishTitle": "Diese Persona veröffentlichen?",
       "publishBody": "Prüfe den Unterschied und ergänze vor dem Veröffentlichen eine Änderungsnotiz.",
@@ -4989,7 +4993,10 @@
       "discardDraft": "Entwurf verwerfen",
       "discardDraftTitle": "Unveröffentlichten Entwurf verwerfen?",
       "discardDraftBody": "Die Entwurfsänderungen werden entfernt und die Persona kehrt zu ihrer veröffentlichten Version zurück.",
-      "discardDraftNotice": "Entwurf verworfen."
+      "discardDraftNotice": "Entwurf verworfen.",
+      "restoreTitle": "Version {{version}} wiederherstellen?",
+      "restoreBody": "Das Wiederherstellen von Version {{version}} veröffentlicht sie sofort als neue aktuelle Version und verwirft jeden ausstehenden unveröffentlichten Entwurf. Neue Antworten nutzen sie ab der nächsten Nachricht.",
+      "restoreConfirm": "Wiederherstellen und veröffentlichen"
     },
     "fields": {
       "avatar": "Avatar",
@@ -5026,6 +5033,29 @@
       "searchLanguagesPlaceholder": "Sprachen suchen…",
       "clear": "Leeren",
       "noLanguages": "Keine Sprachen gefunden"
+    },
+    "diff": {
+      "prompt": "Anweisungen",
+      "identity": "Identität & Medien",
+      "locales": "Sprachversionen",
+      "tools": "Werkzeuge",
+      "skills": "Skills",
+      "promptEmpty": "Keine Änderungen an den Anweisungen.",
+      "identityEmpty": "Keine Änderungen an Identität oder Medien.",
+      "localesEmpty": "Keine Änderungen an Sprachversionen.",
+      "toolsEmpty": "Keine Änderungen an Werkzeugen.",
+      "skillsEmpty": "Keine Änderungen an Skills.",
+      "none": "Keine",
+      "imageSet": "Bild angehängt",
+      "localeRow": "Sprache {{locale}}",
+      "field": {
+        "name": "Name",
+        "description": "Beschreibung",
+        "icon": "Symbol",
+        "accent": "Akzent",
+        "avatar": "Avatar",
+        "tags": "Tags"
+      }
     }
   },
   "chatView": {

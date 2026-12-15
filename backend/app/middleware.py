@@ -295,8 +295,35 @@ _PERSONA_BODY_PREFIXES = (
 )
 
 
+async def _send_persona_payload_too_large(send) -> None:
+    body = json.dumps(
+        {
+            "detail": {
+                "code": "payload_too_large",
+                "message": "Persona request body is too large",
+            }
+        }
+    ).encode("utf-8")
+    await send(
+        {
+            "type": "http.response.start",
+            "status": 413,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(body)).encode("ascii")),
+            ],
+        }
+    )
+    await send({"type": "http.response.body", "body": body})
+
+
 class PersonaBodyLimitMiddleware:
-    """Reject oversized persona mutation bodies before JSON parsing."""
+    """Reject oversized persona mutation bodies before JSON parsing.
+
+    A Content-Length header is only a fast path: chunked and headerless
+    requests are stream-counted here as well, buffered up to the cap, and
+    replayed to the app unchanged when they fit.
+    """
 
     def __init__(self, app):
         self.app = app
@@ -327,27 +354,30 @@ class PersonaBodyLimitMiddleware:
             except ValueError:
                 too_large = False
             if too_large:
-                body = json.dumps(
-                    {
-                        "detail": {
-                            "code": "payload_too_large",
-                            "message": "Persona request body is too large",
-                        }
-                    }
-                ).encode("utf-8")
-                await send(
-                    {
-                        "type": "http.response.start",
-                        "status": 413,
-                        "headers": [
-                            (b"content-type", b"application/json"),
-                            (b"content-length", str(len(body)).encode("ascii")),
-                        ],
-                    }
-                )
-                await send({"type": "http.response.body", "body": body})
+                await _send_persona_payload_too_large(send)
                 return
-        await self.app(scope, receive, send)
+        buffered: list[dict[str, Any]] = []
+        total = 0
+        while True:
+            message = await receive()
+            if message.get("type") != "http.request":
+                buffered.append(message)
+                break
+            chunk = message.get("body") or b""
+            total += len(chunk)
+            if total > PERSONA_MAX_REQUEST_BYTES:
+                await _send_persona_payload_too_large(send)
+                return
+            buffered.append(message)
+            if not message.get("more_body", False):
+                break
+
+        async def replay_receive():
+            if buffered:
+                return buffered.pop(0)
+            return await receive()
+
+        await self.app(scope, replay_receive, send)
 
 
 class SpaStaticFiles(StaticFiles):

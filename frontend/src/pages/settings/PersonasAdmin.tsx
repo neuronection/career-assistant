@@ -46,6 +46,7 @@ import {
 } from "@/api/personas";
 import { useAuthStore } from "@/stores/authStore";
 import { useToastStore } from "@/stores/toastStore";
+import { PersonaDiffSections } from "@/components/settings/personas/PersonaDiffSections";
 import { personaToCardItem } from "@/components/settings/personas/personaAdapter";
 
 const PAGE_SIZE = 20;
@@ -188,11 +189,13 @@ export function PersonasAdmin() {
         setNotice(t("personas.editor.notice.noVersion"));
         return;
       }
-      const diff = await diffPersonaVersion(persona.id, latest.version);
+      const diff = await diffPersonaVersion(persona.id, latest.version, {
+        scope: "system",
+      });
       const from = detail.versions?.find((row) => row.version === diff.from_version);
       const to = detail.versions?.find((row) => row.version === diff.to_version);
       setPublishTarget({
-        persona,
+        persona: detail,
         diff,
         compare:
           from && to
@@ -216,9 +219,7 @@ export function PersonasAdmin() {
       await publishPersona(publishTarget.persona.id, {
         change_note: publishNote.trim(),
         confirm_diff_hash: publishTarget.diff.diff_hash,
-        ...(publishTarget.persona.draft_revision != null
-          ? { expected_revision: publishTarget.persona.draft_revision }
-          : {}),
+        expected_revision: publishTarget.persona.draft_revision ?? 0,
       });
       setPublishTarget(null);
       setNotice(t("personas.list.notice.published", { name: publishTarget.persona.name }));
@@ -233,6 +234,7 @@ export function PersonasAdmin() {
             const diff = await diffPersonaVersion(
               publishTarget.persona.id,
               latest.version,
+              { scope: "system" },
             );
             const from = detail.versions?.find(
               (row) => row.version === diff.from_version,
@@ -241,7 +243,7 @@ export function PersonasAdmin() {
               (row) => row.version === diff.to_version,
             );
             setPublishTarget({
-              persona: publishTarget.persona,
+              persona: detail,
               diff,
               compare:
                 from && to
@@ -386,6 +388,7 @@ export function PersonasAdmin() {
             <Button
               type="button"
               size="sm"
+              className="max-sm:min-h-11"
               onClick={() => navigate("/settings/personas-admin/new")}
             >
               <Plus className="h-4 w-4" aria-hidden />
@@ -396,6 +399,7 @@ export function PersonasAdmin() {
                 type="button"
                 size="sm"
                 variant="outline"
+                className="max-sm:min-h-11"
                 onClick={() => setLockOpen(true)}
                 disabled={busy === "lock"}
               >
@@ -588,6 +592,7 @@ export function PersonasAdmin() {
                 type="button"
                 size="sm"
                 variant="outline"
+                className="max-sm:min-h-11"
                 disabled={safePage <= 1}
                 onClick={() => setPage(Math.max(1, safePage - 1))}
               >
@@ -597,6 +602,7 @@ export function PersonasAdmin() {
                 type="button"
                 size="sm"
                 variant="outline"
+                className="max-sm:min-h-11"
                 disabled={safePage >= totalPages}
                 onClick={() => setPage(Math.min(totalPages, safePage + 1))}
               >
@@ -618,35 +624,34 @@ export function PersonasAdmin() {
           if (!open) setPublishTarget(null);
         }}
         diff={
-          publishTarget?.compare ? (
-            <TextDiffView
-              original={publishTarget.compare.original}
-              suggested={publishTarget.compare.suggested}
-              labels={{
-                original: t("personas.editor.history.diffOriginal"),
-                suggested: t("personas.editor.history.diffSuggested"),
-                unchangedLines: (count) =>
-                  t("personas.editor.history.unchangedLines", { count }),
-                showLess: t("personas.editor.history.showLess"),
-                prevChange: t("personas.editor.history.prevChange"),
-                nextChange: t("personas.editor.history.nextChange"),
-                changePosition: (index, total) =>
-                  t("personas.editor.history.changePosition", {
-                    index,
-                    total,
-                  }),
-              }}
-              bodyClassName="max-h-64"
+          publishTarget ? (
+            <PersonaDiffSections
+              diff={publishTarget.diff}
+              promptSlot={
+                publishTarget.compare ? (
+                  <TextDiffView
+                    original={publishTarget.compare.original}
+                    suggested={publishTarget.compare.suggested}
+                    labels={{
+                      original: t("personas.editor.history.diffOriginal"),
+                      suggested: t("personas.editor.history.diffSuggested"),
+                      unchangedLines: (count) =>
+                        t("personas.editor.history.unchangedLines", { count }),
+                      showLess: t("personas.editor.history.showLess"),
+                      prevChange: t("personas.editor.history.prevChange"),
+                      nextChange: t("personas.editor.history.nextChange"),
+                      changePosition: (index, total) =>
+                        t("personas.editor.history.changePosition", {
+                          index,
+                          total,
+                        }),
+                    }}
+                    bodyClassName="max-h-64"
+                  />
+                ) : undefined
+              }
             />
-          ) : publishTarget?.diff.prompt_diff ? (
-            <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface-raised)] p-2 font-mono text-xs">
-              {publishTarget.diff.prompt_diff}
-            </pre>
-          ) : (
-            <p className="text-xs text-[var(--as-muted-fg)]">
-              {t("personas.editor.publishDiffEmpty")}
-            </p>
-          )
+          ) : undefined
         }
         changeNote={publishNote}
         onChangeNote={setPublishNote}

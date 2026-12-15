@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.deprecations import deprecation_headers
 from app.core.config import settings
 from app.core.database import get_db
-from app.middleware import RATE_LIMIT_POLICY
+from app.middleware import PERSONA_MAX_REQUEST_BYTES, RATE_LIMIT_POLICY
 from app.models.user_model import User
 from app.schemas.personas import (
     AdminPreviewIn,
@@ -55,7 +55,7 @@ async def _persona_admin_write_guard(
             length = int(raw)
         except ValueError:
             length = 0
-        if length > 2 * 1024 * 1024:
+        if length > PERSONA_MAX_REQUEST_BYTES:
             raise persona_service.PersonaApiError(
                 413, "payload_too_large", "Persona request body is too large"
             )

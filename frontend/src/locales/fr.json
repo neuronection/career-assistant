@@ -6114,7 +6114,6 @@
       "lockDefault": "Verrouiller la persona par défaut",
       "unlockDefault": "Déverrouiller la persona par défaut",
       "delete": "Supprimer",
-      "deleteAdmin": "Supprimer (archiver)",
       "duplicate": "Dupliquer",
       "duplicateName": "Copie de {{name}}",
       "defaultLocked": "La persona par défaut de l’instance est gérée par votre organisation.",
@@ -6126,11 +6125,6 @@
       "icon": "Icône",
       "iconName": {
         "sparkles": "Étincelles",
-        "bot": "Bot",
-        "mic": "Microphone",
-        "file-text": "Document",
-        "briefcase-business": "Mallette",
-        "user": "Personne",
         "compass": "Boussole",
         "briefcase": "Mallette",
         "graduation-cap": "Diplôme",
@@ -6204,7 +6198,13 @@
           "needsApproval": "Approbation requise",
           "alwaysApproval": "Toujours soumis à approbation",
           "phi": "PHI"
-        }
+        },
+        "mode": {
+          "inherit": "Hériter",
+          "allow": "Autoriser",
+          "deny": "Refuser"
+        },
+        "modeFor": "Accès à l’outil pour {{label}}"
       },
       "toolGroup": {
         "data": "Lire vos données",
@@ -6217,7 +6217,7 @@
       },
       "skills": {
         "title": "Compétences",
-        "hint": "Choisissez comment la persona utilise les paquets de compétences publiés. Ils peuvent être toujours actifs, disponibles à la demande, manuels uniquement ou désactivés.",
+        "hint": "Choisissez comment la persona utilise les packs de compétences publiés. Les packs peuvent être toujours actifs, disponibles à la demande ou désactivés.",
         "version": "Dernière version publiée : v{{version}}",
         "activationFor": "Activation pour {{name}}",
         "variables": "Variables par défaut",
@@ -6237,8 +6237,10 @@
           "always": "Toujours",
           "available": "Disponible",
           "manual": "Manuel",
-          "off": "Désactivé"
-        }
+          "off": "Désactivé",
+          "manualUnsupportedOption": "Manuel (non pris en charge)"
+        },
+        "manualUnsupported": "L’activation manuelle n’est pas encore prise en charge et est traitée comme désactivée. Choisissez Toujours, Disponible ou Désactivé."
       },
       "locales": {
         "title": "Versions localisées",
@@ -6275,7 +6277,10 @@
         "unmarkReviewed": "Annuler la relecture",
         "reviewNotice": "Langue marquée comme relue.",
         "unreviewNotice": "Relecture de la langue annulée.",
-        "editorTitle": "Détails de la langue"
+        "editorTitle": "Détails de la langue",
+        "customLocale": "Balise de locale personnalisée",
+        "customLocalePlaceholder": "p. ex. pt-BR",
+        "customLocaleDuplicate": "Cette locale est déjà ajoutée."
       },
       "history": {
         "title": "Historique des versions",
@@ -6321,11 +6326,11 @@
         "noVersion": "Cette persona n’a pas encore de version à publier ou dupliquer.",
         "published": "Publiée. Les nouvelles réponses utilisent la nouvelle version à partir du message suivant.",
         "archived": "Archivée. Les conversations existantes continuent.",
-        "restored": "Version {{version}} restaurée comme nouveau brouillon."
+        "restored": "Version {{version}} restaurée et publiée. Les nouvelles réponses l’utilisent dès le prochain message."
       },
       "validation": {
         "nameLength": "Donnez à la persona un nom de 1 à 40 caractères.",
-        "nameDuplicate": "Une persona portant ce nom existe déjà dans cette portée.",
+        "nameDuplicate": "Une persona portant ce nom existe déjà.",
         "descriptionLength": "La description doit faire 120 caractères maximum.",
         "languageNotesLength": "Les notes de langue doivent faire 500 caractères maximum.",
         "promptTooLong": "Les instructions dépassent la limite de 8 Ko.",
@@ -6334,10 +6339,11 @@
         "toolsStale": "Retirez les outils qui n’existent plus avant d’enregistrer : {{tools}}",
         "toolsUnavailable": "Vous n’avez plus accès à : {{tools}}. Retirez-les avant d’enregistrer.",
         "skillsStale": "Ces versions de compétences sont indisponibles : {{skills}}. Choisissez une autre version avant d’enregistrer.",
-        "localeUnsupported": "Choisissez l’une des langues prises en charge.",
+        "localeUnsupported": "Utilisez une balise de locale BCP-47 valide (2–35 caractères, p. ex. de ou pt-BR).",
         "localeName": "Chaque ligne de langue doit avoir un nom.",
         "localeLength": "Le nom, la description ou les notes de la langue sont trop longs.",
-        "responseLanguage": "Choisissez Automatique ou une langue de réponse prise en charge."
+        "responseLanguage": "Choisissez Automatique ou une langue de réponse prise en charge.",
+        "draftConflict": "Le brouillon a changé depuis son chargement. Rechargez la persona et réessayez."
       },
       "leaveTitle": "Abandonner les modifications non enregistrées ?",
       "leaveBody": "Vos modifications de cette persona n’ont pas été enregistrées.",
@@ -6346,8 +6352,6 @@
       "archiveBody": "Les nouvelles conversations ne la proposeront plus. Les conversations existantes continuent ; leurs prochaines réponses utilisent la dernière version publiée.",
       "deleteTitle": "Supprimer cette persona ?",
       "deleteBody": "Supprimer une persona personnelle la retire des nouvelles conversations. Les tours passés conservent leur attribution.",
-      "deleteAdminTitle": "Supprimer cette persona d’instance ?",
-      "deleteAdminBody": "Les personas d’instance sont archivées, pas effacées. Les conversations existantes continuent.",
       "deleteEcho": "Saisissez {{name}} pour confirmer",
       "publishTitle": "Publier cette persona ?",
       "publishBody": "Vérifiez le diff et ajoutez une note de changement avant de publier.",
@@ -6365,7 +6369,10 @@
       "discardDraft": "Abandonner le brouillon",
       "discardDraftTitle": "Abandonner le brouillon non publié ?",
       "discardDraftBody": "Les modifications du brouillon seront supprimées et la persona reviendra à sa version publiée.",
-      "discardDraftNotice": "Brouillon abandonné."
+      "discardDraftNotice": "Brouillon abandonné.",
+      "restoreTitle": "Restaurer la version {{version}} ?",
+      "restoreBody": "Restaurer la version {{version}} la publie immédiatement comme nouvelle version actuelle et supprime tout brouillon non publié en attente. Les nouvelles réponses l’utilisent dès le prochain message.",
+      "restoreConfirm": "Restaurer et publier"
     },
     "fields": {
       "avatar": "Avatar",
@@ -6402,6 +6409,29 @@
       "searchLanguagesPlaceholder": "Rechercher des langues…",
       "clear": "Effacer",
       "noLanguages": "Aucune langue ne correspond"
+    },
+    "diff": {
+      "prompt": "Instructions",
+      "identity": "Identité et médias",
+      "locales": "Versions localisées",
+      "tools": "Outils",
+      "skills": "Compétences",
+      "promptEmpty": "Aucune modification des instructions.",
+      "identityEmpty": "Aucune modification d’identité ou de médias.",
+      "localesEmpty": "Aucune modification des locales.",
+      "toolsEmpty": "Aucune modification des outils.",
+      "skillsEmpty": "Aucune modification des compétences.",
+      "none": "Aucun",
+      "imageSet": "Image jointe",
+      "localeRow": "Langue {{locale}}",
+      "field": {
+        "name": "Nom",
+        "description": "Description",
+        "icon": "Icône",
+        "accent": "Accent",
+        "avatar": "Avatar",
+        "tags": "Étiquettes"
+      }
     }
   },
   "chatView": {

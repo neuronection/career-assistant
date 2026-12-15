@@ -5948,7 +5948,6 @@
       "lockDefault": "锁定默认",
       "unlockDefault": "解锁默认",
       "delete": "删除",
-      "deleteAdmin": "删除（归档）",
       "duplicate": "复制",
       "duplicateName": "{{name}} 的副本",
       "defaultLocked": "实例默认由您的组织管理。",
@@ -5960,11 +5959,6 @@
       "icon": "图标",
       "iconName": {
         "sparkles": "闪光",
-        "bot": "机器人",
-        "mic": "麦克风",
-        "file-text": "文档",
-        "briefcase-business": "公文包",
-        "user": "人物",
         "compass": "指南针",
         "briefcase": "公文包",
         "graduation-cap": "学士帽",
@@ -6038,7 +6032,13 @@
           "needsApproval": "需要批准",
           "alwaysApproval": "始终需要批准",
           "phi": "PHI"
-        }
+        },
+        "mode": {
+          "inherit": "继承",
+          "allow": "允许",
+          "deny": "拒绝"
+        },
+        "modeFor": "{{label}} 的工具访问权限"
       },
       "toolGroup": {
         "data": "读取您的数据",
@@ -6051,7 +6051,7 @@
       },
       "skills": {
         "title": "技能",
-        "hint": "选择 Persona 如何使用已发布的技能包。技能包可以始终启用、按需可用、仅手动或关闭。",
+        "hint": "选择 Persona 如何使用已发布的技能包。技能包可以始终启用、按需可用或关闭。",
         "version": "最新发布版本：v{{version}}",
         "activationFor": "{{name}} 的启用方式",
         "variables": "默认变量",
@@ -6071,8 +6071,10 @@
           "always": "始终",
           "available": "可用",
           "manual": "手动",
-          "off": "关闭"
-        }
+          "off": "关闭",
+          "manualUnsupportedOption": "手动（不支持）"
+        },
+        "manualUnsupported": "暂不支持手动激活，会按关闭处理。请选择始终、可用或关闭。"
       },
       "locales": {
         "title": "本地化版本",
@@ -6109,7 +6111,10 @@
         "unmarkReviewed": "取消审核",
         "reviewNotice": "语言已标记为已审核。",
         "unreviewNotice": "已取消语言审核。",
-        "editorTitle": "语言详情"
+        "editorTitle": "语言详情",
+        "customLocale": "自定义语言标签",
+        "customLocalePlaceholder": "例如 pt-BR",
+        "customLocaleDuplicate": "此语言已添加。"
       },
       "history": {
         "title": "版本历史",
@@ -6155,11 +6160,11 @@
         "noVersion": "此 Persona 还没有可发布或复制的版本。",
         "published": "已发布。新回复从下一条消息开始使用新版本。",
         "archived": "已归档。现有对话继续可用。",
-        "restored": "已将版本 {{version}} 恢复为新草稿。"
+        "restored": "已恢复并发布版本 {{version}}。新回复将从下一条消息起使用它。"
       },
       "validation": {
         "nameLength": "Persona 名称需为 1–40 个字符。",
-        "nameDuplicate": "此范围中已存在同名 Persona。",
+        "nameDuplicate": "已存在同名 Persona。",
         "descriptionLength": "描述最多 120 个字符。",
         "languageNotesLength": "语言说明最多 500 个字符。",
         "promptTooLong": "指令超过 8 KB 上限。",
@@ -6168,10 +6173,11 @@
         "toolsStale": "保存前请移除已不存在的工具：{{tools}}",
         "toolsUnavailable": "您已无权访问：{{tools}}。保存前请移除。",
         "skillsStale": "以下技能版本不可用：{{skills}}。请在保存前选择其他版本。",
-        "localeUnsupported": "请选择受支持的语言之一。",
+        "localeUnsupported": "请使用有效的 BCP-47 语言标签（2–35 个字符，例如 de 或 pt-BR）。",
         "localeName": "每个语言行都需要名称。",
         "localeLength": "语言名称、描述或说明过长。",
-        "responseLanguage": "请选择自动或受支持的回复语言。"
+        "responseLanguage": "请选择自动或受支持的回复语言。",
+        "draftConflict": "加载后草稿已更改。请重新加载 Persona 再试。"
       },
       "leaveTitle": "放弃未保存的更改？",
       "leaveBody": "您对这个 Persona 的编辑尚未保存。",
@@ -6180,8 +6186,6 @@
       "archiveBody": "新对话将不再提供它。现有对话继续可用；它们的下一次回复使用最后发布的版本。",
       "deleteTitle": "删除这个 Persona？",
       "deleteBody": "删除个人 Persona 会将其从新对话中移除。过去的回合保留其归因记录。",
-      "deleteAdminTitle": "删除这个实例 Persona？",
-      "deleteAdminBody": "实例 Persona 会被归档而不是擦除。现有对话继续可用。",
       "deleteEcho": "输入 {{name}} 以确认",
       "publishTitle": "发布这个 Persona？",
       "publishBody": "发布前请检查差异并填写变更说明。",
@@ -6199,7 +6203,10 @@
       "discardDraft": "丢弃草稿",
       "discardDraftTitle": "丢弃未发布的草稿？",
       "discardDraftBody": "草稿编辑将被移除，persona 将恢复为已发布版本。",
-      "discardDraftNotice": "草稿已丢弃。"
+      "discardDraftNotice": "草稿已丢弃。",
+      "restoreTitle": "恢复版本 {{version}}？",
+      "restoreBody": "恢复版本 {{version}} 会立即将其发布为新的当前版本，并丢弃任何待处理的未发布草稿。新回复将从下一条消息起使用它。",
+      "restoreConfirm": "恢复并发布"
     },
     "fields": {
       "avatar": "头像",
@@ -6236,6 +6243,29 @@
       "searchLanguagesPlaceholder": "搜索语言…",
       "clear": "清除",
       "noLanguages": "没有匹配的语言"
+    },
+    "diff": {
+      "prompt": "指令",
+      "identity": "身份与媒体",
+      "locales": "本地化版本",
+      "tools": "工具",
+      "skills": "技能",
+      "promptEmpty": "指令没有更改。",
+      "identityEmpty": "身份或媒体没有更改。",
+      "localesEmpty": "本地化版本没有更改。",
+      "toolsEmpty": "工具没有更改。",
+      "skillsEmpty": "技能没有更改。",
+      "none": "无",
+      "imageSet": "已附加图片",
+      "localeRow": "语言 {{locale}}",
+      "field": {
+        "name": "名称",
+        "description": "描述",
+        "icon": "图标",
+        "accent": "强调色",
+        "avatar": "头像",
+        "tags": "标签"
+      }
     }
   },
   "chatView": {

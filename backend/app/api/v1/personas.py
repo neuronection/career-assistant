@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.deprecations import deprecation_headers
 from app.core.config import settings
 from app.core.database import get_db
-from app.middleware import RATE_LIMIT_POLICY
+from app.middleware import PERSONA_MAX_REQUEST_BYTES, RATE_LIMIT_POLICY
 from app.models.user_model import User
 from app.schemas.personas import (
     DefaultPersonaOut,
@@ -37,7 +37,7 @@ from app.services.deps import get_current_user
 
 router = APIRouter(tags=["personas"])
 
-MAX_PERSONA_BODY_BYTES = 2 * 1024 * 1024
+MAX_PERSONA_BODY_BYTES = PERSONA_MAX_REQUEST_BYTES
 
 
 def check_persona_body_cap(request: Request) -> None:

@@ -6114,7 +6114,6 @@
       "lockDefault": "Bloquear predeterminada",
       "unlockDefault": "Desbloquear predeterminada",
       "delete": "Eliminar",
-      "deleteAdmin": "Eliminar (archivar)",
       "duplicate": "Duplicar",
       "duplicateName": "Copia de {{name}}",
       "defaultLocked": "La predeterminada de la instancia la gestiona tu organización.",
@@ -6126,11 +6125,6 @@
       "icon": "Icono",
       "iconName": {
         "sparkles": "Destellos",
-        "bot": "Bot",
-        "mic": "Micrófono",
-        "file-text": "Documento",
-        "briefcase-business": "Maletín",
-        "user": "Persona",
         "compass": "Brújula",
         "briefcase": "Maletín",
         "graduation-cap": "Birrete",
@@ -6204,7 +6198,13 @@
           "needsApproval": "Requiere aprobación",
           "alwaysApproval": "Siempre requiere aprobación",
           "phi": "PHI"
-        }
+        },
+        "mode": {
+          "inherit": "Heredar",
+          "allow": "Permitir",
+          "deny": "Denegar"
+        },
+        "modeFor": "Acceso a la herramienta para {{label}}"
       },
       "toolGroup": {
         "data": "Leer tus datos",
@@ -6217,7 +6217,7 @@
       },
       "skills": {
         "title": "Habilidades",
-        "hint": "Elige cómo usa la persona los paquetes de habilidades publicados. Pueden estar siempre activos, disponibles a demanda, solo manuales o desactivados.",
+        "hint": "Elige cómo usa la persona los paquetes de habilidades publicados. Pueden estar siempre activos, disponibles a demanda o desactivados.",
         "version": "Última versión publicada: v{{version}}",
         "activationFor": "Activación de {{name}}",
         "variables": "Variables predeterminadas",
@@ -6237,8 +6237,10 @@
           "always": "Siempre",
           "available": "Disponible",
           "manual": "Manual",
-          "off": "Desactivada"
-        }
+          "off": "Desactivada",
+          "manualUnsupportedOption": "Manual (no compatible)"
+        },
+        "manualUnsupported": "La activación manual aún no es compatible y se trata como desactivada. Elige Siempre, Disponible o Desactivado."
       },
       "locales": {
         "title": "Versiones localizadas",
@@ -6275,7 +6277,10 @@
         "unmarkReviewed": "Anular revisión",
         "reviewNotice": "Idioma marcado como revisado.",
         "unreviewNotice": "Revisión del idioma anulada.",
-        "editorTitle": "Detalles del idioma"
+        "editorTitle": "Detalles del idioma",
+        "customLocale": "Etiqueta de locale personalizada",
+        "customLocalePlaceholder": "p. ej. pt-BR",
+        "customLocaleDuplicate": "Este locale ya se ha añadido."
       },
       "history": {
         "title": "Historial de versiones",
@@ -6321,11 +6326,11 @@
         "noVersion": "Esta persona aún no tiene una versión para publicar o duplicar.",
         "published": "Publicada. Las respuestas nuevas usan la nueva versión desde el siguiente mensaje.",
         "archived": "Archivada. Las conversaciones existentes siguen funcionando.",
-        "restored": "Versión {{version}} restaurada como nuevo borrador."
+        "restored": "Versión {{version}} restaurada y publicada. Las nuevas respuestas la usan desde el próximo mensaje."
       },
       "validation": {
         "nameLength": "Pon a la persona un nombre de 1–40 caracteres.",
-        "nameDuplicate": "Ya existe una persona con este nombre en este ámbito.",
+        "nameDuplicate": "Ya existe una persona con ese nombre.",
         "descriptionLength": "La descripción debe tener 120 caracteres o menos.",
         "languageNotesLength": "Las notas de idioma deben tener 500 caracteres o menos.",
         "promptTooLong": "Las instrucciones superan el límite de 8 KB.",
@@ -6334,10 +6339,11 @@
         "toolsStale": "Quita las herramientas que ya no existen antes de guardar: {{tools}}",
         "toolsUnavailable": "Ya no tienes acceso a: {{tools}}. Quítalas antes de guardar.",
         "skillsStale": "Estas versiones de habilidades no están disponibles: {{skills}}. Elige otra versión antes de guardar.",
-        "localeUnsupported": "Elige uno de los idiomas admitidos.",
+        "localeUnsupported": "Usa una etiqueta de locale BCP-47 válida (2–35 caracteres, p. ej. de o pt-BR).",
         "localeName": "Cada fila de idioma necesita un nombre.",
         "localeLength": "El nombre, la descripción o las notas del idioma son demasiado largos.",
-        "responseLanguage": "Elige Automático o un idioma de respuesta admitido."
+        "responseLanguage": "Elige Automático o un idioma de respuesta admitido.",
+        "draftConflict": "El borrador cambió desde que lo cargaste. Vuelve a cargar la persona e inténtalo de nuevo."
       },
       "leaveTitle": "¿Descartar los cambios sin guardar?",
       "leaveBody": "Tus cambios en esta persona no se han guardado.",
@@ -6346,8 +6352,6 @@
       "archiveBody": "Las conversaciones nuevas ya no la ofrecerán. Las existentes siguen funcionando; sus próximas respuestas usan la última versión publicada.",
       "deleteTitle": "¿Eliminar esta persona?",
       "deleteBody": "Eliminar una persona personal la quita de las conversaciones nuevas. Los turnos anteriores conservan su atribución.",
-      "deleteAdminTitle": "¿Eliminar esta persona de instancia?",
-      "deleteAdminBody": "Las personas de instancia se archivan, no se borran. Las conversaciones existentes siguen funcionando.",
       "deleteEcho": "Escribe {{name}} para confirmar",
       "publishTitle": "¿Publicar esta persona?",
       "publishBody": "Revisa el diff y añade una nota de cambio antes de publicar.",
@@ -6365,7 +6369,10 @@
       "discardDraft": "Descartar borrador",
       "discardDraftTitle": "¿Descartar el borrador sin publicar?",
       "discardDraftBody": "Se eliminarán los cambios del borrador y la persona volverá a su versión publicada.",
-      "discardDraftNotice": "Borrador descartado."
+      "discardDraftNotice": "Borrador descartado.",
+      "restoreTitle": "¿Restaurar la versión {{version}}?",
+      "restoreBody": "Restaurar la versión {{version}} la publica inmediatamente como nueva versión actual y descarta cualquier borrador pendiente sin publicar. Las nuevas respuestas la usan desde el próximo mensaje.",
+      "restoreConfirm": "Restaurar y publicar"
     },
     "fields": {
       "avatar": "Avatar",
@@ -6402,6 +6409,29 @@
       "searchLanguagesPlaceholder": "Buscar idiomas…",
       "clear": "Borrar",
       "noLanguages": "Ningún idioma coincide"
+    },
+    "diff": {
+      "prompt": "Instrucciones",
+      "identity": "Identidad y medios",
+      "locales": "Versiones localizadas",
+      "tools": "Herramientas",
+      "skills": "Habilidades",
+      "promptEmpty": "No hay cambios en las instrucciones.",
+      "identityEmpty": "No hay cambios de identidad ni medios.",
+      "localesEmpty": "No hay cambios de locales.",
+      "toolsEmpty": "No hay cambios en herramientas.",
+      "skillsEmpty": "No hay cambios en habilidades.",
+      "none": "Ninguno",
+      "imageSet": "Imagen adjunta",
+      "localeRow": "Idioma {{locale}}",
+      "field": {
+        "name": "Nombre",
+        "description": "Descripción",
+        "icon": "Icono",
+        "accent": "Acento",
+        "avatar": "Avatar",
+        "tags": "Etiquetas"
+      }
     }
   },
   "chatView": {

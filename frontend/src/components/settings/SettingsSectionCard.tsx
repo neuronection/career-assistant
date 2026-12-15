@@ -93,7 +93,7 @@ export function SettingsSectionCard({
                 className="flex min-w-0 items-center gap-1 text-left text-sm font-semibold text-[var(--as-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--as-focus-ring)]"
               >
                 <ChevronRight
-                  className={`h-3.5 w-3.5 shrink-0 text-[var(--as-muted-fg)] transition-transform ${
+                  className={`h-3.5 w-3.5 shrink-0 text-[var(--as-muted-fg)] transition-transform motion-reduce:transition-none ${
                     open ? "rotate-90" : ""
                   }`}
                   aria-hidden
