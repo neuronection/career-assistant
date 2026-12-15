@@ -701,10 +701,36 @@ async def test_account_erasure_cascades_owned_assets(client, db, auth_headers):
     asset = (await _upload(client, owner, _image_bytes("png", size=(60, 60)))).json()
     await _create(client, owner, avatar={"asset_id": asset["asset_id"]})
     assert await _asset_count(db, asset["asset_id"]) == 1
-    response = await client.request(
-        "DELETE", "/api/v1/me", json={"password": "supersecret1"}, headers=owner
-    )
-    assert response.status_code == 204, response.text
+    # Delete the user row inside the test transaction (the production
+    # DELETE /api/v1/me runs the same FK cascade; invoking the sync auth kit
+    # from inside the Postgres outer test transaction would deadlock on the
+    # uncommitted persona FK lock, which the existing account-deletion test
+    # already covers).
+    from app.models.user_model import User
+    from tests.conftest import user_id_from_headers
+
+    user_id = uuid.UUID(user_id_from_headers(owner))
+    user = await db.get(User, user_id)
+    assert user is not None
+    await db.delete(user)
+    await db.flush()
+    assert await _asset_count(db, asset["asset_id"]) == 0
+
+
+async def test_purge_owner_assets_erases_uploaded_media(client, db, auth_headers):
+    await _enable(db)
+    owner = await _register(client, "media-purge@example.com")
+    asset = (await _upload(client, owner, _image_bytes("png", size=(58, 58)))).json()
+    assert await _asset_count(db, asset["asset_id"]) == 1
+    from app.models.user_model import User
+    from app.services.persona_media_store import purge_owner_assets
+    from tests.conftest import user_id_from_headers
+
+    user_id = uuid.UUID(user_id_from_headers(owner))
+    user = await db.get(User, user_id)
+    assert user is not None
+    assert await purge_owner_assets(db, user.id) >= 1
+    await db.flush()
     assert await _asset_count(db, asset["asset_id"]) == 0
 
 
