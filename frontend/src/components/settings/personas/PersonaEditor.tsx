@@ -225,8 +225,8 @@ function draftPayload(draft: EditorDraft): PersonaCreate {
   return {
     name: draft.name.trim(),
     description: draft.description.trim(),
-    icon: draft.icon,
-    accent: draft.accent,
+    icon: draft.icon as PersonaCreate["icon"],
+    accent: draft.accent as PersonaCreate["accent"],
     prompt_template: draft.promptTemplate,
     default_locale: draft.defaultLocale,
     response_language: draft.responseLanguage,
@@ -708,8 +708,8 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
       const copy = await createAdminPersona({
         name: t("personas.editor.duplicateName", { name: detail.name }).slice(0, 40),
         description: detail.description,
-        icon: detail.icon,
-        accent: detail.accent,
+        icon: detail.icon as PersonaCreate["icon"],
+        accent: detail.accent as PersonaCreate["accent"],
         prompt_template: version.prompt_template,
         default_locale: version.default_locale,
         response_language: version.response_language,
