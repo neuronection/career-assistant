@@ -1,25 +1,33 @@
 import {
-  Bot,
-  BriefcaseBusiness,
-  FileText,
-  Mic,
+  BookOpen,
+  Briefcase,
+  Compass,
+  Focus,
+  GraduationCap,
+  HeartPulse,
+  MessageCircle,
+  Search,
   Sparkles,
-  UserRound,
+  WandSparkles,
   type LucideIcon,
 } from "lucide-react";
 
 import type { PersonaAccent } from "@neuronection/assistant-ui/persona-switcher";
+import type { PersonaIconPickerOption } from "@neuronection/assistant-ui/persona-fields";
 import type { Persona } from "@/api/personas";
 
-/** The curated persona icon set (plan 87a §10.4). Keep in step with the
- * chat switcher's mapping; the value is stored on the persona row. */
+/** The contract persona icon vocabulary (plan 244/245). */
 export const PERSONA_ICONS = {
   sparkles: Sparkles,
-  bot: Bot,
-  mic: Mic,
-  "file-text": FileText,
-  "briefcase-business": BriefcaseBusiness,
-  user: UserRound,
+  compass: Compass,
+  briefcase: Briefcase,
+  "graduation-cap": GraduationCap,
+  "heart-pulse": HeartPulse,
+  search: Search,
+  focus: Focus,
+  "book-open": BookOpen,
+  "message-circle": MessageCircle,
+  wand: WandSparkles,
 } as const satisfies Record<string, LucideIcon>;
 
 export type PersonaIconKey = keyof typeof PERSONA_ICONS;
@@ -44,6 +52,16 @@ export function personaAccent(value: string): PersonaAccentKey {
   return (PERSONA_ACCENTS as readonly string[]).includes(value)
     ? (value as PersonaAccentKey)
     : "neutral";
+}
+
+export function personaIconOptions(
+  t: (key: string) => string,
+): PersonaIconPickerOption[] {
+  return PERSONA_ICON_KEYS.map((key) => ({
+    key,
+    icon: PERSONA_ICONS[key],
+    label: t(`personas.editor.iconName.${key}`),
+  }));
 }
 
 /** Career's seeded built-in keys (mirrors the chat switcher — built-ins

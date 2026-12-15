@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { CareerChatProvider } from "@/features/chat/components/chat/useCareerChat";
 import { PersonaHeaderIdentity } from "@/features/chat/components/persona/PersonaHeaderIdentity";
@@ -14,6 +14,8 @@ const personaApi = vi.hoisted(() => ({
   switchSessionPersona: vi.fn(),
   setPersonaDefault: vi.fn(),
   personaErrorCode: vi.fn(),
+  duplicatePersona: vi.fn(),
+  asPersonaApiError: vi.fn(),
 }));
 
 vi.mock("@/api/personas", () => ({
@@ -21,6 +23,8 @@ vi.mock("@/api/personas", () => ({
   switchSessionPersona: personaApi.switchSessionPersona,
   setPersonaDefault: personaApi.setPersonaDefault,
   personaErrorCode: personaApi.personaErrorCode,
+  duplicatePersona: personaApi.duplicatePersona,
+  asPersonaApiError: personaApi.asPersonaApiError,
 }));
 
 function persona(overrides: Record<string, unknown>) {
@@ -105,6 +109,20 @@ async function openPicker(name = "Persona: Interview coach. Change persona") {
   return { user, dialog: await screen.findByRole("dialog", { name: "Choose a persona" }) };
 }
 
+/** Library 0.99.1 hides the picker search behind a header toggle; 0.99.0
+ * renders it open. Reveal it when needed so the tests fit both. */
+async function revealSearch(
+  user: ReturnType<typeof userEvent.setup>,
+  dialog: HTMLElement,
+) {
+  const visible = within(dialog).queryByRole("textbox", { name: "Search personas" });
+  if (visible) return visible;
+  await user.click(
+    within(dialog).getByRole("button", { name: "Search personas" }),
+  );
+  return await within(dialog).findByRole("textbox", { name: "Search personas" });
+}
+
 describe("persona switcher", () => {
   beforeEach(() => {
     vi.useRealTimers();
@@ -124,6 +142,8 @@ describe("persona switcher", () => {
     personaApi.switchSessionPersona.mockReset();
     personaApi.setPersonaDefault.mockReset();
     personaApi.personaErrorCode.mockReset().mockReturnValue(null);
+    personaApi.duplicatePersona.mockReset();
+    personaApi.asPersonaApiError.mockReset();
   });
 
   it("groups Yours, Organization and Built-in with scope/default/current/archived chips", async () => {
@@ -139,9 +159,9 @@ describe("persona switcher", () => {
     expect(
       within(dialog).getByRole("button", { name: "Interview coach — Organization" }),
     ).toHaveAttribute("aria-current", "true");
-    expect(within(dialog).getByText("Default")).toBeInTheDocument();
-    expect(within(dialog).getByText("Current")).toBeInTheDocument();
-    expect(within(dialog).getByText("Archived")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("Default").length).toBeGreaterThan(0);
+    expect(within(dialog).getAllByText("Current").length).toBeGreaterThan(0);
+    expect(within(dialog).getAllByText("Archived").length).toBeGreaterThan(0);
     // Rows are authored data, never translation keys.
     expect(within(dialog).getByText("Old coach")).toBeInTheDocument();
   });
@@ -149,7 +169,7 @@ describe("persona switcher", () => {
   it("search matches name, description and reply language; no match names the query and Clear restores", async () => {
     renderHeader();
     const { user, dialog } = await openPicker();
-    const search = within(dialog).getByRole("textbox", { name: "Search personas" });
+    const search = await revealSearch(user, dialog);
 
     await user.type(search, "rehearsal");
     expect(
@@ -177,7 +197,8 @@ describe("persona switcher", () => {
   it("keyboard path moves from search to rows and selects with Enter", async () => {
     renderHeader();
     const { user, dialog } = await openPicker();
-    expect(within(dialog).getByRole("textbox", { name: "Search personas" })).toHaveFocus();
+    const search = await revealSearch(user, dialog);
+    expect(search).toHaveFocus();
     await user.keyboard("{ArrowDown}{Enter}");
     await waitFor(() => {
       expect(useChatStore.getState().pendingPersonaIdBySession.draft).toBe("p-mine");
@@ -187,11 +208,11 @@ describe("persona switcher", () => {
   it("pages at 320px: readable trigger and a capped, scrollable dialog", async () => {
     renderHeader();
     const { dialog } = await openPicker();
-    expect(dialog.className).toContain("w-[min(22.5rem,calc(100vw-2rem))]");
+    expect(dialog.className).toContain("w-[min(22.5rem,calc(100vw_-_2rem))]");
     expect(dialog.className).toContain("overflow-hidden");
     expect(
-      screen.getByRole("button", { name: "Persona: Interview coach. Change persona" }),
-    ).toBeInTheDocument();
+      document.querySelector('[data-as="persona-trigger"]'),
+    ).toHaveTextContent("Interview coach");
   });
 
   it("web offline disables the switch and explains why", async () => {
@@ -249,6 +270,88 @@ describe("persona switcher", () => {
     await waitFor(() =>
       expect(personaApi.fetchPersonaBootstrap).toHaveBeenCalledTimes(2),
     );
+  });
+
+  it("filters the picker by tags and renders avatar/tag chips", async () => {
+    const avatar =
+      "data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=";
+    personaApi.fetchPersonaBootstrap.mockResolvedValue(
+      bootstrap({
+        personas: [
+          persona({
+            id: "p-mine",
+            key: "my-coach",
+            scope: "user",
+            name: "My interview coach",
+            is_mine: true,
+            tags: [{ label: "Focus", icon: "🎯" }],
+          }),
+          persona({
+            id: "p-org",
+            key: "team-guide",
+            scope: "system",
+            name: "Interview coach",
+            avatar: { data_url: avatar },
+            tags: [{ label: "Interview", icon: "🎤" }],
+          }),
+        ],
+      }),
+    );
+    renderHeader();
+    const { user, dialog } = await openPicker();
+    expect(within(dialog).getAllByText("Interview").length).toBeGreaterThan(0);
+    expect(within(dialog).getAllByText("Focus").length).toBeGreaterThan(0);
+    expect(
+      dialog.querySelector('[data-as="persona-avatar"][data-has-image] img'),
+    ).toHaveAttribute("src", avatar);
+
+    await user.click(within(dialog).getByRole("button", { name: "Focus" }));
+    expect(
+      within(dialog).getByRole("button", { name: "My interview coach — Yours" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: "Interview coach — Organization" }),
+    ).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Clear filters" }));
+    expect(
+      within(dialog).getByRole("button", { name: "Interview coach — Organization" }),
+    ).toBeInTheDocument();
+  });
+
+  it("wires the manage picker action and keeps duplicate out of the picker", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <CareerChatProvider>
+                <PersonaHeaderIdentity variant="page" />
+              </CareerChatProvider>
+            }
+          />
+          <Route path="/settings/personas" element={<p>personas settings</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Persona: Interview coach. Change persona",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Choose a persona" });
+    expect(
+      within(dialog).queryByRole("button", { name: "Duplicate Interview coach" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: "New persona" }),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "Manage personas" }),
+    );
+    expect(await screen.findByText("personas settings")).toBeInTheDocument();
   });
 
   it("passes axe with the picker open", async () => {

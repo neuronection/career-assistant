@@ -1,9 +1,13 @@
+import { useContext, useEffect, useRef } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { ChevronLeft } from "lucide-react";
 import { settingsNav, type SettingsNavItem } from "@/config/settingsNav";
 import { isDesktop } from "@/lib/desktop";
+import { SettingsReturnContext } from "@/lib/settingsReturn";
 import { useAuthStore } from "@/stores/authStore";
-import { SettingsShell as LibrarySettingsShell, type SettingsNavItem as LibraryNavItem } from "@neuronection/assistant-ui";
+import {
+  SettingsShell as LibrarySettingsShell,
+  type SettingsNavItem as LibraryNavItem,
+} from "@neuronection/assistant-ui";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 
@@ -23,20 +27,23 @@ export function toLibraryNav(
   }));
 }
 
+function isSettingsPath(path: string): boolean {
+  return path === "/settings" || path.startsWith("/settings/");
+}
+
 /**
  * Two-pane settings shell: sticky left nav + right content outlet.
  * Route/role glue over the library `SettingsShell` (adminOnly entries
- * hidden for non-admins; nav grouped into rail sections — plan 148).
- * The wrapper centers and caps at 100rem on ultrawide displays; the
- * library's container queries and the settings kit's `ca-settings`
- * block own every width decision, so a 2K display fills and a docked
- * chat narrows correctly.
+ * hidden for non-admins; nav grouped into rail sections — plan 148;
+ * focused single-menu chrome + history-aware Back to app — plan 251).
  */
 export function SettingsShell() {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const navigate = useNavigate();
   const location = useLocation();
+  const returnPath = useContext(SettingsReturnContext);
+  const shellRef = useRef<HTMLDivElement>(null);
   const desktop = isDesktop();
   const visibleNav = settingsNav.filter(
     (item) =>
@@ -52,14 +59,29 @@ export function SettingsShell() {
       .filter((item) => location.pathname === item.id || location.pathname.startsWith(item.id + "/"))
       .sort((a, b) => b.id.length - a.id.length)[0]?.id ?? items[0]!.id;
 
+  const stateFrom = (location.state as { from?: unknown } | null)?.from;
+  const backTarget =
+    typeof stateFrom === "string" && stateFrom.startsWith("/") && !isSettingsPath(stateFrom)
+      ? stateFrom
+      : returnPath && !isSettingsPath(returnPath)
+        ? returnPath
+        : "/";
+
+  useEffect(() => {
+    const root = shellRef.current;
+    const target =
+      root?.querySelector<HTMLElement>(
+        '[data-as="settings-shell-navitem"][aria-current="page"]',
+      ) ??
+      root?.querySelector<HTMLElement>('[data-as="settings-shell-back"]');
+    target?.focus({ preventScroll: true });
+    // Focus moves into the focused shell on enter (plan 251). The shell stays
+    // mounted between settings sections, so only the initial enter moves it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
-    <div className="ca-settings-shell">
-      <button
-        onClick={() => navigate("/")}
-        className="text-sm text-slate-400 hover:text-slate-600 inline-flex items-center gap-1 mb-4"
-      >
-        <ChevronLeft className="w-4 h-4" /> {t("shell.backToApp")}
-      </button>
+    <div className="ca-settings-shell" ref={shellRef}>
       <LibrarySettingsShell
         nav={items}
         active={active}
@@ -70,6 +92,12 @@ export function SettingsShell() {
             ?.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
         }}
         header={{ title: t("nav.settings") }}
+        back={{
+          label: t("shell.backToApp"),
+          onBack: () => navigate(backTarget, { state: { focusReturn: true } }),
+        }}
+        navAriaLabel={t("shell.settingsNavLabel")}
+        navTestId="settings-nav"
         navClassName="lg:top-0 lg:max-h-[calc(100vh-3.5rem)] lg:overflow-y-auto"
       >
         <Outlet />

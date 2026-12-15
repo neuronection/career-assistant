@@ -1,16 +1,10 @@
-import { useRef, type KeyboardEvent, type RefObject } from "react";
+import { useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import {
-  Bot,
-  BriefcaseBusiness,
-  FileText,
-  Mic,
-  Sparkles,
-  UserRound,
-  type LucideIcon,
-} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import {
   PersonaPickerScreen,
+  PersonaSwitcher,
   PersonaTrigger,
   type PersonaAccent,
   type PersonaItem,
@@ -18,57 +12,29 @@ import {
   type PersonaSwitcherLabels,
 } from "@neuronection/assistant-ui/persona-switcher";
 
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui";
-import type { Persona, PersonaBootstrap } from "@/api/personas";
+import {
+  type Persona,
+  type PersonaBootstrap,
+} from "@/api/personas";
+import {
+  personaToSwitcherItem,
+} from "@/components/settings/personas/personaAdapter";
 import { useCareerChatContext } from "@/features/chat/components/chat/useCareerChat";
 
 export const PERSONA_INLINE_REGION_ID = "career-persona-picker-region";
 const DELETED_PERSONA_ID = "__deleted_persona__";
-const BACKEND_BUILTIN_KEYS = new Set([
-  "career-general",
-  "career-interview-coach",
-  "career-cv-editor",
-]);
-
-const PERSONA_ICONS: Record<string, LucideIcon> = {
-  sparkles: Sparkles,
-  bot: Bot,
-  mic: Mic,
-  "file-text": FileText,
-  "briefcase-business": BriefcaseBusiness,
-  user: UserRound,
-};
-
-function personaIcon(name: string): LucideIcon | undefined {
-  return PERSONA_ICONS[name] ?? undefined;
-}
-
-function personaAccent(value: string): PersonaAccent {
-  return value === "primary" ||
-    value === "ai" ||
-    value === "success" ||
-    value === "warning" ||
-    value === "neutral"
-    ? value
-    : "neutral";
-}
 
 function personaScope(persona: Persona): PersonaScope {
   if (persona.is_mine) return "user";
-  if (BACKEND_BUILTIN_KEYS.has(persona.key)) return "builtin";
-  if (persona.scope === "system") return "organization";
-  return persona.scope === "builtin" ? "builtin" : "organization";
-}
-
-function replyLanguageFor(persona: Persona): string | undefined {
-  // `PersonaOut` does not carry the reply language yet; the settings/detail
-  // surface does. Read the optional field so the picker's language search
-  // starts working the moment the list endpoint grows it.
-  const value = (persona as Persona & { response_language?: string | null })
-    .response_language;
-  return typeof value === "string" && value !== "" && value !== "auto"
-    ? value
-    : undefined;
+  if (persona.scope === "builtin") return "builtin";
+  if (
+    persona.key === "career-general" ||
+    persona.key === "career-interview-coach" ||
+    persona.key === "career-cv-editor"
+  ) {
+    return "builtin";
+  }
+  return "organization";
 }
 
 /** Map one API persona to the library's presentational row. */
@@ -76,20 +42,12 @@ export function toPersonaItem(
   persona: Persona,
   defaultLocked = false,
 ): PersonaItem {
+  const item = personaToSwitcherItem(persona, defaultLocked);
   return {
-    id: persona.id,
-    name: persona.name,
-    description: persona.description || undefined,
+    ...item,
     scope: personaScope(persona),
-    icon: personaIcon(persona.icon),
-    accent: personaAccent(persona.accent),
-    isDefault: persona.is_default,
-    defaultLocked: Boolean(persona.is_default && defaultLocked),
-    rowLocked: !persona.is_mine,
-    copyable: persona.copyable,
-    archived: persona.status === "archived",
-    unavailable: false,
-    replyLanguage: replyLanguageFor(persona),
+    icon: item.icon as LucideIcon | undefined,
+    accent: item.accent as PersonaAccent | undefined,
   };
 }
 
@@ -164,10 +122,13 @@ export function personaLabels(
   return {
     trigger: (name) => t("chat.persona.trigger", { name }),
     triggerEmpty: t("chat.persona.triggerEmpty"),
+    pendingTrigger: (name) => t("chat.persona.pendingTrigger", { name }),
     pendingNote: (name) => t("chat.persona.pendingNote", { name }),
     panelTitle: t("chat.persona.panelTitle"),
     panelDescription: t("chat.persona.panelDescription"),
     searchLabel: t("chat.persona.searchLabel"),
+    searchButton: t("chat.persona.searchLabel"),
+    infoButton: t("footer.about"),
     searchPlaceholder: t("chat.persona.searchPlaceholder"),
     empty: t("chat.persona.empty"),
     emptyQuery: (query) => t("chat.persona.emptyQuery", { query }),
@@ -183,11 +144,22 @@ export function personaLabels(
     rowLocked: t("chat.persona.rowLocked"),
     makeDefault: (name) => t("chat.persona.makeDefault", { name }),
     duplicate: (name) => t("chat.persona.duplicate", { name }),
+    manage: t("chat.persona.manage"),
+    create: t("chat.persona.create"),
     back: t("chat.persona.back"),
     replyLanguage: (language) => t("chat.persona.replyLanguage", { language }),
     scopeLabel: (scope) => t(`chat.persona.scope.${scope}`),
     rowLabel: (name, scope) => t("chat.persona.rowLabel", { name, scope }),
     searchToNarrow: t("chat.persona.searchToNarrow"),
+    filterByTags: t("chat.persona.filterByTags"),
+    clearFilters: t("chat.persona.clearFilters"),
+    noMatchForTags: (tags) =>
+      t("chat.persona.noMatchForTags", { tags: tags.join(", ") }),
+    tagChipLabel: (tag) => tag.label,
+    removeTag: (tag) => t("chat.persona.removeTag", { label: tag.label }),
+    tagsCount: (count) => t("chat.persona.tagsCount", { count }),
+    showAllTags: (count) => t("chat.persona.showAllTags", { count }),
+    showFewerTags: t("chat.persona.showFewerTags"),
   };
 }
 
@@ -202,26 +174,6 @@ export function usePersonaView(): PersonaView {
   );
 }
 
-function trapTab(event: KeyboardEvent<HTMLDivElement>) {
-  if (event.key !== "Tab") return;
-  const root = event.currentTarget;
-  const focusable = Array.from(
-    root.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
-    ),
-  );
-  const first = focusable[0];
-  const last = focusable[focusable.length - 1];
-  if (!first || !last) return;
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault();
-    first.focus();
-  }
-}
-
 function focusComposer() {
   window.setTimeout(() => {
     document
@@ -230,92 +182,10 @@ function focusComposer() {
   }, 0);
 }
 
-function PersonaPickerControls({
-  variant,
-  triggerRef,
-}: {
-  variant: "page" | "sidebar";
-  triggerRef: RefObject<HTMLButtonElement>;
-}) {
-  const { t } = useTranslation();
-  const chat = useCareerChatContext();
-  const view = usePersonaView();
-  const labels = personaLabels(t);
-  const open = chat.personaPickerOpen;
-  const setOpen = (next: boolean) => {
-    if (!chat.personaOnline) return;
-    if (next) {
-      chat.openPersonaPicker();
-    } else {
-      chat.closePersonaPicker();
-      triggerRef.current?.focus();
-    }
-  };
-  const closeWithFocus = () => {
-    chat.closePersonaPicker();
-    triggerRef.current?.focus();
-  };
-  const select = (persona: PersonaItem) => {
-    chat.closePersonaPicker();
-    void chat.switchPersona(apiPersona(persona));
-    triggerRef.current?.focus();
-  };
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <PersonaTrigger
-          ref={triggerRef}
-          persona={view.active}
-          pendingPersona={view.pending}
-          size={variant === "page" ? "md" : "sm"}
-          labels={labels}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          disabled={!chat.personaOnline}
-          title={
-            chat.personaOnline ? undefined : t("chat.persona.offline")
-          }
-          data-testid="persona-trigger"
-        />
-      </PopoverTrigger>
-      {open ? (
-        <PopoverContent
-          role="dialog"
-          aria-modal="true"
-          aria-label={t("chat.persona.panelTitle")}
-          align="start"
-          collisionPadding={8}
-          onOpenAutoFocus={(event) => event.preventDefault()}
-          onKeyDown={trapTab}
-          className="flex max-h-[min(70vh,520px)] w-[min(22.5rem,calc(100vw-2rem))] flex-col overflow-hidden p-0"
-        >
-          <PersonaPickerScreen
-            personas={view.items}
-            currentId={view.active?.id ?? null}
-            pendingId={view.pending?.id ?? null}
-            onSelect={select}
-            onSetDefault={
-              chat.personaBootstrap?.default?.locked
-                ? undefined
-                : (persona) => void chat.setDefaultPersona(apiPersona(persona))
-            }
-            onRetry={chat.personaError ? chat.retryPersonas : undefined}
-            onClose={closeWithFocus}
-            loading={chat.personaLoading}
-            error={chat.personaError}
-            labels={labels}
-            autoFocusSearch
-            className="min-h-0 border-0 shadow-none"
-          />
-        </PopoverContent>
-      ) : null}
-    </Popover>
-  );
-}
-
 function personaFromItem(item: PersonaItem): Persona {
-  // The switch/set-default endpoints only need the id, but keep a typed
-  // object so callers stay on the API type rather than the presentational.
+  // The switch/set-default/duplicate endpoints only need the id, but keep a
+  // typed object so callers stay on the API type rather than the
+  // presentational row.
   return {
     id: item.id,
     key: "",
@@ -328,15 +198,78 @@ function personaFromItem(item: PersonaItem): Persona {
     copyable: item.copyable ?? true,
     is_default: item.isDefault ?? false,
     is_mine: item.scope === "user",
-    default_locked: false,
+    default_locked: Boolean(item.defaultLocked),
     has_draft: false,
     created_at: "",
     updated_at: "",
   };
 }
 
-// Local alias keeps the adapter's select handlers readable.
 const apiPersona = personaFromItem;
+
+function usePersonaActions(close: () => void) {
+  // Duplicate is intentionally not offered in the picker (library 0.99.1
+  // removes the row copy icon); it lives on the Manage personas cards and
+  // editor. onManage remains the picker entry point to that page.
+  const navigate = useNavigate();
+  const chat = useCareerChatContext();
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const select = (persona: PersonaItem) => {
+    close();
+    void chat.switchPersona(apiPersona(persona));
+  };
+  const manage = () => {
+    close();
+    navigate("/settings/personas");
+  };
+  const setDefault = (persona: PersonaItem) => {
+    void chat.setDefaultPersona(apiPersona(persona));
+  };
+  const retry = () => {
+    if (actionError) setActionError(null);
+    else chat.retryPersonas();
+  };
+  return {
+    chat,
+    actionError,
+    select,
+    manage,
+    setDefault,
+    retry,
+  };
+}
+
+function PersonaPickerControls({
+  variant,
+}: {
+  variant: "page" | "sidebar";
+}) {
+  const { t } = useTranslation();
+  const chat = useCareerChatContext();
+  const view = usePersonaView();
+  const labels = personaLabels(t);
+  const actions = usePersonaActions(() => chat.closePersonaPicker());
+  return (
+    <PersonaSwitcher
+      personas={view.items}
+      currentId={view.active?.id ?? null}
+      pendingId={view.pending?.id ?? null}
+      onSelect={actions.select}
+      onSetDefault={
+        chat.personaBootstrap?.default?.locked ? undefined : actions.setDefault
+      }
+      onManage={actions.manage}
+      onRetry={chat.personaError || actions.actionError ? actions.retry : undefined}
+      loading={chat.personaLoading}
+      error={actions.actionError ?? chat.personaError}
+      size={variant === "page" ? "md" : "sm"}
+      disabled={!chat.personaOnline}
+      disabledReason={chat.personaOnline ? undefined : t("chat.persona.offline")}
+      labels={labels}
+    />
+  );
+}
 
 function PersonaBubbleTrigger() {
   const { t } = useTranslation();
@@ -373,11 +306,10 @@ export function PersonaSwitcherControl({
 }: {
   variant: "page" | "sidebar" | "bubble";
 }) {
-  const triggerRef = useRef<HTMLButtonElement>(null);
   if (variant === "bubble") {
     return <PersonaBubbleTrigger />;
   }
-  return <PersonaPickerControls variant={variant} triggerRef={triggerRef} />;
+  return <PersonaPickerControls variant={variant} />;
 }
 
 /** Bubble only: the inline picker lives in the transcript area so the live
@@ -387,16 +319,12 @@ export function PersonaInlinePicker() {
   const chat = useCareerChatContext();
   const view = usePersonaView();
   const labels = personaLabels(t);
-  if (!chat.personaPickerOpen) return null;
   const close = () => {
     chat.closePersonaPicker();
     focusComposer();
   };
-  const select = (persona: PersonaItem) => {
-    chat.closePersonaPicker();
-    void chat.switchPersona(apiPersona(persona));
-    focusComposer();
-  };
+  const actions = usePersonaActions(close);
+  if (!chat.personaPickerOpen) return null;
   return (
     <div
       id={PERSONA_INLINE_REGION_ID}
@@ -406,19 +334,17 @@ export function PersonaInlinePicker() {
         personas={view.items}
         currentId={view.active?.id ?? null}
         pendingId={view.pending?.id ?? null}
-        onSelect={select}
+        onSelect={actions.select}
         onSetDefault={
-          chat.personaBootstrap?.default?.locked
-            ? undefined
-            : (persona) => void chat.setDefaultPersona(apiPersona(persona))
+          chat.personaBootstrap?.default?.locked ? undefined : actions.setDefault
         }
-        onRetry={chat.personaError ? chat.retryPersonas : undefined}
+        onManage={actions.manage}
+        onRetry={chat.personaError || actions.actionError ? actions.retry : undefined}
         onClose={close}
         loading={chat.personaLoading}
-        error={chat.personaError}
+        error={actions.actionError ?? chat.personaError}
         labels={labels}
         autoFocusSearch
-        className="max-h-[min(60vh,440px)]"
       />
     </div>
   );

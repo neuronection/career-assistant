@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
@@ -16,15 +16,36 @@ import {
   Badge,
   Button,
   ConfirmationModal,
-  FormModal,
   Input,
   SettingsPageHeader,
   SwitchRow,
   TemplatePromptField,
 } from "@neuronection/assistant-ui";
 import { AdminResourceEditor } from "@neuronection/assistant-ui/admin-resource-editor";
+import { Combobox } from "@neuronection/assistant-ui/combobox";
+import {
+  PERSONA_DESCRIPTION_MAX,
+  PERSONA_LANGUAGE_NOTES_MAX,
+  PERSONA_LOCALE_DESCRIPTION_MAX,
+  PERSONA_LOCALE_LANGUAGE_NOTES_MAX,
+  PERSONA_LOCALE_NAME_MAX,
+  PERSONA_NAME_MAX,
+  PersonaAccentPicker,
+  PersonaAvatarPicker,
+  PersonaIconPicker,
+  PersonaResponseLanguageField,
+  PersonaTagEditor,
+} from "@neuronection/assistant-ui/persona-fields";
+import { PersonaLocalesEditor } from "@neuronection/assistant-ui/persona-locales";
+import {
+  PersonaPublishDialog,
+  PersonaVersionHistory,
+  type PersonaVersion as LibraryPersonaVersion,
+} from "@neuronection/assistant-ui/persona-version-history";
+import { Skeleton } from "@neuronection/assistant-ui/skeleton";
+import { TextDiffView } from "@neuronection/assistant-ui/text-diff-view";
 import { Textarea } from "@neuronection/assistant-ui/textarea";
-import { localeLabel } from "@neuronection/assistant-ui/languages";
+import { localeOptions } from "@neuronection/assistant-ui/languages";
 
 import {
   archivePersona,
@@ -33,6 +54,8 @@ import {
   createPersona,
   deletePersona,
   diffPersonaVersion,
+  discardAdminDraft,
+  duplicateAdminPersona,
   duplicatePersona,
   fetchAdminDefault,
   fetchAdminPersona,
@@ -45,32 +68,38 @@ import {
   previewAdminPersona,
   publishPersona,
   restorePersonaVersion,
+  reviewAdminLocale,
   setAdminDefault,
   setAdminDefaultLock,
   setPersonaDefault,
   updateAdminPersona,
   updatePersona,
+  type PersonaLocale,
   type Persona,
   type PersonaCreate,
   type PersonaDefault,
   type PersonaDetail,
   type PersonaSkillPack,
   type PersonaToolCatalogEntry,
-  type PersonaVersion,
   type PersonaVersionDiff,
 } from "@/api/personas";
 import { SettingsSectionCard } from "@/components/settings/SettingsSectionCard";
 import { useAuthStore } from "@/stores/authStore";
 import { PersonaToolMatrix } from "@/components/settings/personas/PersonaToolMatrix";
 import {
-  PERSONA_ACCENTS,
-  PERSONA_ICON_KEYS,
-  PERSONA_ICONS,
+  libraryAvatarToApi,
+  apiAvatarToLibrary,
+  apiTagsToLibrary,
+  libraryTagsToApi,
+} from "@/components/settings/personas/personaAdapter";
+import {
   personaAccent,
   personaIcon,
+  personaIconOptions,
   personaScopeKind,
   personaStatus,
 } from "@/components/settings/personas/personaMeta";
+import type { PersonaTag as LibraryTag } from "@neuronection/assistant-ui/persona-fields";
 
 export const PRODUCT_LOCALES = ["en", "de", "el", "es", "fr", "zh-Hans"] as const;
 
@@ -129,6 +158,8 @@ interface LocaleDraft {
   language_notes: string;
   status?: string;
   source?: string;
+  reviewed_at?: string | null;
+  reviewed_by?: string | null;
 }
 
 interface SkillDraft {
@@ -144,6 +175,8 @@ interface EditorDraft {
   description: string;
   icon: string;
   accent: string;
+  avatarUrl: string | null;
+  tags: LibraryTag[];
   promptTemplate: string;
   defaultLocale: string;
   responseLanguage: string;
@@ -166,6 +199,8 @@ function emptyDraft(): EditorDraft {
     description: "",
     icon: "sparkles",
     accent: "neutral",
+    avatarUrl: null,
+    tags: [],
     promptTemplate: "",
     defaultLocale: "en",
     responseLanguage: "auto",
@@ -189,6 +224,8 @@ function draftFromDetail(detail: PersonaDetail): EditorDraft {
     description: detail.description,
     icon: detail.icon,
     accent: detail.accent,
+    avatarUrl: apiAvatarToLibrary(detail.avatar),
+    tags: apiTagsToLibrary(detail.tags),
     promptTemplate: version?.prompt_template ?? "",
     defaultLocale: version?.default_locale ?? "en",
     responseLanguage: version?.response_language ?? "auto",
@@ -217,6 +254,8 @@ function draftFromDetail(detail: PersonaDetail): EditorDraft {
       language_notes: row.language_notes,
       status: row.status,
       source: row.source,
+      reviewed_at: row.reviewed_at,
+      reviewed_by: row.reviewed_by,
     })),
   };
 }
@@ -227,6 +266,8 @@ function draftPayload(draft: EditorDraft): PersonaCreate {
     description: draft.description.trim(),
     icon: draft.icon as PersonaCreate["icon"],
     accent: draft.accent as PersonaCreate["accent"],
+    avatar: libraryAvatarToApi(draft.avatarUrl),
+    tags: libraryTagsToApi(draft.tags),
     prompt_template: draft.promptTemplate,
     default_locale: draft.defaultLocale,
     response_language: draft.responseLanguage,
@@ -284,11 +325,6 @@ export function renderPreview(
   };
 }
 
-function localeText(code: string): string {
-  const label = localeLabel(code);
-  return label?.nativeName ?? label?.name ?? code;
-}
-
 function errorText(error: unknown): string {
   return asPersonaApiError(error).message;
 }
@@ -302,6 +338,7 @@ function prettyValue(value: unknown): string {
 export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditorProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const params = useParams<{ id?: string }>();
   const personaId = personaIdProp ?? params.id;
   const admin = scope === "system";
@@ -330,10 +367,21 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishNote, setPublishNote] = useState("");
   const [publishDiff, setPublishDiff] = useState<PersonaVersionDiff | null>(null);
+  const [publishCompare, setPublishCompare] = useState<{
+    original: string;
+    suggested: string;
+  } | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
   const [publishBusy, setPublishBusy] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
   const [versionDiff, setVersionDiff] = useState<PersonaVersionDiff | null>(null);
+  const [versionCompare, setVersionCompare] = useState<{
+    original: string;
+    suggested: string;
+  } | null>(null);
+  const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [addLocale, setAddLocale] = useState<string>("");
+  const [activeLocale, setActiveLocale] = useState<string>("");
   const [adminPreview, setAdminPreview] = useState<{
     text: string;
     estimate: number;
@@ -372,11 +420,17 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
         const nextDraft = draftFromDetail(nextDetail);
         setDetail(nextDetail);
         setDraft(nextDraft);
+        setActiveLocale((current) =>
+          nextDraft.locales.some((row) => row.locale === current)
+            ? current
+            : nextDraft.locales[0]?.locale ?? nextDraft.defaultLocale,
+        );
         setSavedJson(JSON.stringify(draftPayload(nextDraft)));
       } else {
         const empty = emptyDraft();
         setDetail(null);
         setDraft(empty);
+        setActiveLocale(empty.defaultLocale);
         setSavedJson(JSON.stringify(draftPayload(empty)));
       }
       setSaveState("idle");
@@ -403,20 +457,22 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
     (next: EditorDraft): EditorErrors => {
       const found: EditorErrors = {};
       const name = next.name.trim();
-      if (name.length < 1 || name.length > 40) {
+      if (name.length < 1 || name.length > PERSONA_NAME_MAX) {
         found.name = t("personas.editor.validation.nameLength");
       } else if (
         personas.some(
           (row) =>
-            row.id !== personaId && row.name.trim().toLowerCase() === name.toLowerCase(),
+            row.id !== personaId &&
+            row.scope === (admin ? "system" : "user") &&
+            row.name.trim().toLowerCase() === name.toLowerCase(),
         )
       ) {
         found.name = t("personas.editor.validation.nameDuplicate");
       }
-      if (next.description.length > 120) {
+      if (next.description.length > PERSONA_DESCRIPTION_MAX) {
         found.description = t("personas.editor.validation.descriptionLength");
       }
-      if (next.languageNotes.length > 500) {
+      if (next.languageNotes.length > PERSONA_LANGUAGE_NOTES_MAX) {
         found.languageNotes = t("personas.editor.validation.languageNotesLength");
       }
       const { tokens, unsupported } = templateTokens(next.promptTemplate);
@@ -466,23 +522,31 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
           found.locales = t("personas.editor.validation.localeName");
           break;
         }
-        if (row.name.length > 40 || row.description.length > 120 || row.language_notes.length > 500) {
+        if (
+          row.name.length > PERSONA_LOCALE_NAME_MAX ||
+          row.description.length > PERSONA_LOCALE_DESCRIPTION_MAX ||
+          row.language_notes.length > PERSONA_LOCALE_LANGUAGE_NOTES_MAX
+        ) {
           found.locales = t("personas.editor.validation.localeLength");
           break;
         }
       }
       if (
-        next.responseLanguage !== "auto" &&
-        !(PRODUCT_LOCALES as readonly string[]).includes(next.responseLanguage)
+        !(PRODUCT_LOCALES as readonly string[]).includes(next.defaultLocale) ||
+        (
+          next.responseLanguage !== "auto" &&
+          !(PRODUCT_LOCALES as readonly string[]).includes(next.responseLanguage)
+        )
       ) {
         found.locales = t("personas.editor.validation.responseLanguage");
       }
       return found;
     },
-    [catalog, packs, personaId, personas, t],
+    [admin, catalog, packs, personaId, personas, t],
   );
 
   const save = useCallback(async (): Promise<boolean> => {
+    if (!admin && detail && !detail.is_mine) return false;
     const found = validate(draft);
     setErrors(found);
     if (Object.keys(found).length > 0) {
@@ -497,7 +561,12 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
       const body = draftPayload(draft);
       if (personaId) {
         const saved = admin
-          ? await updateAdminPersona(personaId, body)
+          ? await updateAdminPersona(personaId, {
+              ...body,
+              ...(detail?.draft_revision != null
+                ? { expected_revision: detail.draft_revision }
+                : {}),
+            })
           : await updatePersona(personaId, body);
         setDetail((prev) => (prev ? { ...prev, ...saved } : prev));
         setSavedJson(JSON.stringify(body));
@@ -508,6 +577,11 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
         setDetail(fresh);
         const freshDraft = draftFromDetail(fresh);
         setDraft(freshDraft);
+        setActiveLocale((current) =>
+          freshDraft.locales.some((row) => row.locale === current)
+            ? current
+            : freshDraft.locales[0]?.locale ?? freshDraft.defaultLocale,
+        );
         setSavedJson(JSON.stringify(draftPayload(freshDraft)));
       } else {
         const created = admin
@@ -538,7 +612,7 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
       }
       return false;
     }
-  }, [admin, draft, listHref, navigate, personaId, t, validate]);
+  }, [admin, detail, draft, listHref, navigate, personaId, t, validate]);
 
   // Dirty guard (A22): beforeunload + Cmd/Ctrl+S.
   useEffect(() => {
@@ -623,6 +697,8 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
     if (!personaId) return;
     setBusyAction("publish");
     setPublishDiff(null);
+    setPublishCompare(null);
+    setPublishError(null);
     try {
       const fresh = admin ? await fetchAdminPersona(personaId) : await fetchPersona(personaId);
       setDetail(fresh);
@@ -633,6 +709,13 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
       }
       const diff = await diffPersonaVersion(personaId, latest.version);
       setPublishDiff(diff);
+      const from = fresh.versions?.find((row) => row.version === diff.from_version);
+      const to = fresh.versions?.find((row) => row.version === diff.to_version);
+      setPublishCompare(
+        from && to
+          ? { original: from.prompt_template, suggested: to.prompt_template }
+          : null,
+      );
       setPublishNote("");
       setPublishOpen(true);
     } catch (error) {
@@ -645,20 +728,101 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
   const confirmPublish = useCallback(async () => {
     if (!personaId || !publishDiff) return;
     setPublishBusy(true);
+    setPublishError(null);
     try {
       await publishPersona(personaId, {
         change_note: publishNote.trim(),
         confirm_diff_hash: publishDiff.diff_hash,
+        ...(detail?.draft_revision != null
+          ? { expected_revision: detail.draft_revision }
+          : {}),
       });
       setPublishOpen(false);
       setNotice(t("personas.editor.notice.published"));
       await load();
     } catch (error) {
-      setNotice(errorText(error));
+      const personaError = asPersonaApiError(error);
+      if (personaError.code === "diff_changed") {
+        try {
+          const fresh = admin
+            ? await fetchAdminPersona(personaId)
+            : await fetchPersona(personaId);
+          setDetail(fresh);
+          const latest = fresh.versions?.[fresh.versions.length - 1];
+          if (latest) {
+            const diff = await diffPersonaVersion(personaId, latest.version);
+            setPublishDiff(diff);
+            const from = fresh.versions?.find((row) => row.version === diff.from_version);
+            const to = fresh.versions?.find((row) => row.version === diff.to_version);
+            setPublishCompare(
+              from && to
+                ? { original: from.prompt_template, suggested: to.prompt_template }
+                : null,
+            );
+          }
+        } catch {
+          // keep the stale-hash message actionable even if the refresh fails
+        }
+        setPublishError(t("personas.editor.publishStale"));
+      } else {
+        setPublishError(personaError.message || t("personas.editor.saveError"));
+      }
     } finally {
       setPublishBusy(false);
     }
-  }, [load, personaId, publishDiff, publishNote, t]);
+  }, [admin, detail?.draft_revision, load, personaId, publishDiff, publishNote, t]);
+
+  const confirmDiscard = useCallback(async () => {
+    if (!personaId) return;
+    setBusyAction("discard");
+    try {
+      await discardAdminDraft(personaId);
+      setDiscardOpen(false);
+      setNotice(t("personas.editor.discardDraftNotice"));
+      await load();
+    } catch (error) {
+      setNotice(errorText(error));
+      setDiscardOpen(false);
+    } finally {
+      setBusyAction(null);
+    }
+  }, [load, personaId, t]);
+
+  const toggleLocaleReview = useCallback(
+    async (locale: string, reviewed: boolean) => {
+      if (!personaId || !admin) return;
+      setBusyAction(`review-${locale}`);
+      try {
+        const updated: PersonaLocale = await reviewAdminLocale(
+          personaId,
+          locale,
+          reviewed,
+        );
+        setDetail((prev) =>
+          prev
+            ? {
+                ...prev,
+                locales: (prev.locales ?? []).map((row) =>
+                  row.locale === locale ? updated : row,
+                ),
+              }
+            : prev,
+        );
+        setNotice(
+          t(
+            reviewed
+              ? "personas.editor.locales.reviewNotice"
+              : "personas.editor.locales.unreviewNotice",
+          ),
+        );
+      } catch (error) {
+        setNotice(errorText(error));
+      } finally {
+        setBusyAction(null);
+      }
+    },
+    [admin, personaId, t],
+  );
 
   const confirmArchive = useCallback(async () => {
     if (!personaId) return;
@@ -695,61 +859,23 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
     if (!detail || !personaId) return;
     setBusyAction("duplicate");
     try {
-      if (!admin) {
-        const copy = await duplicatePersona(personaId);
-        navigate(`${listHref}/${copy.id}`, { replace: true });
-        return;
-      }
-      const version = detail.current_version;
-      if (!version) {
-        setNotice(t("personas.editor.notice.noVersion"));
-        return;
-      }
-      const copy = await createAdminPersona({
-        name: t("personas.editor.duplicateName", { name: detail.name }).slice(0, 40),
-        description: detail.description,
-        icon: detail.icon as PersonaCreate["icon"],
-        accent: detail.accent as PersonaCreate["accent"],
-        prompt_template: version.prompt_template,
-        default_locale: version.default_locale,
-        response_language: version.response_language,
-        language_notes: version.language_notes,
-        generation_config: version.generation_config,
-        copyable: detail.copyable,
-        tool_rules: (detail.tools ?? []).map((row) => ({
-          tool_key: row.tool_key,
-          mode: row.mode as "inherit" | "allow" | "deny",
-        })),
-        skill_defaults: (detail.skills ?? []).map((row) => ({
-          skill_key: row.skill_key,
-          skill_version_id: row.skill_version_id ?? null,
-          activation: row.activation as SkillDraft["activation"],
-          variables: Object.fromEntries(
-            Object.entries(row.variables ?? {}).map(([key, value]) => [key, String(value)]),
-          ),
-          priority: row.priority ?? 0,
-        })),
-        locales: (detail.locales ?? []).map((row) => ({
-          locale: row.locale,
-          name: row.name,
-          description: row.description,
-          language_notes: row.language_notes,
-        })),
-      });
+      const copy = admin
+        ? await duplicateAdminPersona(personaId)
+        : await duplicatePersona(personaId);
       navigate(`${listHref}/${copy.id}`, { replace: true });
     } catch (error) {
       setNotice(errorText(error));
     } finally {
       setBusyAction(null);
     }
-  }, [admin, detail, listHref, navigate, personaId, t]);
+  }, [admin, detail, listHref, navigate, personaId]);
 
   const restore = useCallback(
-    async (version: PersonaVersion) => {
+    async (version: { version: number | string }) => {
       if (!personaId) return;
       setBusyAction(`restore-${version.version}`);
       try {
-        await restorePersonaVersion(personaId, version.version);
+        await restorePersonaVersion(personaId, Number(version.version));
         setNotice(t("personas.editor.notice.restored", { version: String(version.version) }));
         await load();
       } catch (error) {
@@ -762,15 +888,24 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
   );
 
   const showDiff = useCallback(
-    async (version: PersonaVersion) => {
+    async (version: { id: string; version: number | string }) => {
       if (!personaId) return;
+      setSelectedVersionId(version.id);
       try {
-        setVersionDiff(await diffPersonaVersion(personaId, version.version));
+        const diff = await diffPersonaVersion(personaId, Number(version.version));
+        setVersionDiff(diff);
+        const from = detail?.versions?.find((row) => row.version === diff.from_version);
+        const to = detail?.versions?.find((row) => row.version === diff.to_version);
+        setVersionCompare(
+          from && to
+            ? { original: from.prompt_template, suggested: to.prompt_template }
+            : null,
+        );
       } catch (error) {
         setNotice(errorText(error));
       }
     },
-    [personaId],
+    [detail?.versions, personaId],
   );
 
   const skillGroups = useMemo(() => {
@@ -845,6 +980,95 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
 
   const title = personaId ? draft.name || t("personas.editor.untitled") : t("personas.editor.newTitle");
   const lockedDefault = Boolean((admin ? adminDefault : userDefault)?.locked);
+  const readOnly = Boolean(!admin && detail && !detail.is_mine);
+
+  const libraryLocales = useMemo(
+    () =>
+      draft.locales.map((row) => ({
+        locale: row.locale,
+        name: row.name,
+        description: row.description,
+        languageNotes: row.language_notes,
+        source:
+          row.locale === draft.defaultLocale
+            ? ("source" as const)
+            : row.source === "machine"
+              ? ("machine" as const)
+              : row.source === "authored"
+                ? ("authored" as const)
+                : undefined,
+        status: row.status,
+        localized: true,
+        removable: row.locale !== draft.defaultLocale,
+      })),
+    [draft.defaultLocale, draft.locales],
+  );
+
+  const sourceLocaleOptions = useMemo(
+    () => localeOptions([...PRODUCT_LOCALES]),
+    [],
+  );
+
+  const activeLocaleMeta = detail?.locales?.find((row) => row.locale === activeLocale);
+
+  const libraryVersions: LibraryPersonaVersion[] = useMemo(
+    () =>
+      [...(detail?.versions ?? [])].reverse().map((version) => ({
+        id: version.id,
+        version: version.version,
+        createdAt: version.created_at,
+        published: Boolean(version.published_at),
+        current:
+          version.id === detail?.current_version_id ||
+          version.version === detail?.current_version?.version,
+        contentHash: version.content_hash,
+      })),
+    [detail?.current_version?.version, detail?.current_version_id, detail?.versions],
+  );
+
+  const restoringVersionId =
+    busyAction?.startsWith("restore-") && detail?.versions
+      ? detail.versions.find((row) => `restore-${row.version}` === busyAction)?.id ?? null
+      : null;
+
+  const addLocaleRow = (locale: string) => {
+    if (draft.locales.some((row) => row.locale === locale)) {
+      setActiveLocale(locale);
+      return;
+    }
+    setField("locales", [
+      ...draft.locales,
+      {
+        locale,
+        name: draft.name,
+        description: draft.description,
+        language_notes: "",
+      },
+    ]);
+    setActiveLocale(locale);
+  };
+
+  const patchLocaleRow = (locale: string, patch: Partial<LocaleDraft>) => {
+    setField(
+      "locales",
+      draft.locales.map((row) =>
+        row.locale === locale
+          ? {
+              ...row,
+              ...(patch.name !== undefined ? { name: patch.name } : {}),
+              ...(patch.description !== undefined
+                ? { description: patch.description }
+                : {}),
+              ...(patch.language_notes !== undefined
+                ? { language_notes: patch.language_notes }
+                : {}),
+              ...(patch.source !== undefined ? { source: patch.source } : {}),
+              ...(patch.status !== undefined ? { status: patch.status } : {}),
+            }
+          : row,
+      ),
+    );
+  };
 
   if (admin && !isAdmin) {
     return <Navigate to="/settings/general" replace />;
@@ -852,10 +1076,18 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
 
   if (loading) {
     return (
-      <div className="ca-settings" data-testid="persona-editor-loading">
-        <p role="status" className="text-sm text-[var(--as-muted-fg)]">
+      <div
+        className="ca-settings space-y-3"
+        data-testid="persona-editor-loading"
+        aria-busy="true"
+      >
+        <span role="status" className="sr-only">
           {t("personas.editor.loading")}
-        </p>
+        </span>
+        <Skeleton className="h-8 w-1/3" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-40 w-full" />
       </div>
     );
   }
@@ -889,6 +1121,19 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
                 {t(`personas.status.${detail.status}`)}
               </Badge>
             ) : null}
+            {detail.has_draft ? (
+              <Badge variant="warning">{t("personas.list.draftPending")}</Badge>
+            ) : null}
+            {detail.is_default ? (
+              <Badge variant="secondary">
+                {detail.default_locked
+                  ? t("personas.editor.default.lockedHint")
+                  : t("personas.list.defaultBadge")}
+              </Badge>
+            ) : null}
+            {readOnly ? (
+              <Badge variant="outline">{t("chat.persona.rowLocked")}</Badge>
+            ) : null}
             {detail.copyable ? null : <Badge variant="secondary">{t("personas.editor.notCopyable")}</Badge>}
           </>
         ) : null}
@@ -919,9 +1164,9 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
             </div>
           ) : null
         }
-        onSave={() => void save()}
+        onSave={readOnly ? undefined : () => void save()}
         onCancel={leave}
-        onRetry={() => void save()}
+        onRetry={readOnly ? undefined : () => void save()}
         labels={{
           save: t("personas.editor.save"),
           saving: t("personas.editor.saving"),
@@ -956,6 +1201,17 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
                     <Archive className="h-4 w-4" aria-hidden />
                     {t("personas.editor.archive")}
                   </Button>
+                  {detail?.has_draft ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setDiscardOpen(true)}
+                      disabled={busyAction === "discard"}
+                    >
+                      {t("personas.editor.discardDraft")}
+                    </Button>
+                  ) : null}
                   <Button
                     type="button"
                     size="sm"
@@ -1005,17 +1261,19 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
                 <Copy className="h-4 w-4" aria-hidden />
                 {t("personas.editor.duplicate")}
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="text-[var(--as-danger)]"
-                onClick={() => setDeleteOpen(true)}
-                disabled={busyAction === "delete"}
-              >
-                <Trash2 className="h-4 w-4" aria-hidden />
-                {t(admin ? "personas.editor.deleteAdmin" : "personas.editor.delete")}
-              </Button>
+              {!admin && !readOnly ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="text-[var(--as-danger)]"
+                  onClick={() => setDeleteOpen(true)}
+                  disabled={busyAction === "delete"}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden />
+                  {t("personas.editor.delete")}
+                </Button>
+              ) : null}
             </div>
           ) : null
         }
@@ -1026,82 +1284,109 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
           description={t("personas.editor.identityHint")}
           icon={personaIcon(draft.icon) ?? Sparkles}
         >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Input
-              ref={nameRef}
-              label={t("personas.editor.name")}
-              value={draft.name}
-              maxLength={40}
-              error={errors.name}
-              onChange={(event) => setField("name", event.target.value)}
-            />
-            <Input
-              label={t("personas.editor.description")}
-              value={draft.description}
-              maxLength={120}
-              hint={t("personas.editor.descriptionHint")}
-              error={errors.description}
-              onChange={(event) => setField("description", event.target.value)}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+            <div className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input
+                  ref={nameRef}
+                  label={t("personas.editor.name")}
+                  value={draft.name}
+                  maxLength={PERSONA_NAME_MAX}
+                  disabled={readOnly}
+                  error={errors.name}
+                  onChange={(event) => setField("name", event.target.value)}
+                />
+                <Input
+                  label={t("personas.editor.description")}
+                  value={draft.description}
+                  maxLength={PERSONA_DESCRIPTION_MAX}
+                  disabled={readOnly}
+                  hint={t("personas.editor.descriptionHint")}
+                  error={errors.description}
+                  onChange={(event) => setField("description", event.target.value)}
+                />
+              </div>
+              <PersonaIconPicker
+                options={personaIconOptions(t)}
+                value={draft.icon}
+                onChange={(key) => {
+                  if (key) setField("icon", key);
+                }}
+                clearable={false}
+                disabled={readOnly}
+                labels={{
+                  label: t("personas.editor.icon"),
+                  clear: t("personas.fields.iconClear"),
+                }}
+              />
+              <PersonaAccentPicker
+                value={personaAccent(draft.accent)}
+                onChange={(accent) => setField("accent", accent)}
+                disabled={readOnly}
+                labels={{
+                  label: t("personas.editor.accent"),
+                  accents: {
+                    primary: t("personas.editor.accentName.primary"),
+                    ai: t("personas.editor.accentName.ai"),
+                    success: t("personas.editor.accentName.success"),
+                    warning: t("personas.editor.accentName.warning"),
+                    neutral: t("personas.editor.accentName.neutral"),
+                  },
+                }}
+              />
+              <PersonaTagEditor
+                tags={draft.tags}
+                onChange={(tags) => setField("tags", tags)}
+                disabled={readOnly}
+                labels={{
+                  label: t("personas.fields.tags"),
+                  hint: (maxTags) => t("personas.fields.tagsHint", { max: maxTags }),
+                  addTag: t("personas.fields.addTag"),
+                  empty: t("personas.fields.tagsEmpty"),
+                  labelField: t("personas.fields.tagLabel"),
+                  iconField: t("personas.fields.tagIcon"),
+                  iconPlaceholder: t("personas.fields.tagIconPlaceholder"),
+                  logoField: t("personas.fields.tagLogo"),
+                  uploadLogo: t("personas.fields.uploadLogo"),
+                  removeLogo: (label) =>
+                    label
+                      ? t("personas.fields.removeLogoNamed", { label })
+                      : t("personas.fields.removeLogo"),
+                  removeTag: (tag) =>
+                    t("personas.fields.removeTagNamed", { label: tag.label }),
+                  count: (count, max) =>
+                    t("personas.fields.tagCount", { count, max }),
+                  errorEmptyLabel: t("personas.fields.tagErrorEmpty"),
+                  errorDuplicateLabel: (label) =>
+                    t("personas.fields.tagErrorDuplicate", { label }),
+                  errorLabelTooLong: t("personas.fields.tagErrorTooLong"),
+                  errorIconTooLong: t("personas.fields.tagErrorIconTooLong"),
+                  errorMaxTags: (max) =>
+                    t("personas.fields.tagErrorMax", { max }),
+                  errorLogoUnsupportedType: t("personas.fields.tagLogoUnsupported"),
+                  errorLogoTooLarge: t("personas.fields.tagLogoTooLarge"),
+                  errorLogoReadFailed: t("personas.fields.tagLogoReadFailed"),
+                }}
+              />
+            </div>
+            <PersonaAvatarPicker
+              value={draft.avatarUrl}
+              icon={personaIcon(draft.icon)}
+              name={draft.name}
+              accent={personaAccent(draft.accent)}
+              onChange={(avatarUrl) => setField("avatarUrl", avatarUrl)}
+              disabled={readOnly}
+              labels={{
+                label: t("personas.fields.avatar"),
+                upload: t("personas.fields.avatarUpload"),
+                remove: t("personas.fields.avatarRemove"),
+                hint: t("personas.fields.avatarHint"),
+                errorUnsupportedType: t("personas.fields.imageUnsupported"),
+                errorTooLarge: t("personas.fields.imageTooLarge"),
+                errorReadFailed: t("personas.fields.imageReadFailed"),
+              }}
             />
           </div>
-          <fieldset className="mt-3 space-y-2">
-            <legend className="text-sm font-medium text-[var(--as-fg)]">
-              {t("personas.editor.icon")}
-            </legend>
-            <div className="flex flex-wrap gap-2">
-              {PERSONA_ICON_KEYS.map((key) => {
-                const Icon = PERSONA_ICONS[key];
-                const active = draft.icon === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={active}
-                    aria-label={t(`personas.editor.iconName.${key}`)}
-                    title={t(`personas.editor.iconName.${key}`)}
-                    onClick={() => setField("icon", key)}
-                    className={`flex size-9 items-center justify-center rounded-[var(--as-radius)] border ${
-                      active
-                        ? "border-[var(--as-primary)] bg-[color-mix(in_srgb,var(--as-primary)_12%,var(--as-surface))] text-[var(--as-primary)]"
-                        : "border-[var(--as-border)] text-[var(--as-muted-fg)]"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" aria-hidden />
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-          <fieldset className="mt-3 space-y-2">
-            <legend className="text-sm font-medium text-[var(--as-fg)]">
-              {t("personas.editor.accent")}
-            </legend>
-            <div className="flex flex-wrap gap-2">
-              {PERSONA_ACCENTS.map((accent) => {
-                const active = personaAccent(draft.accent) === accent;
-                return (
-                  <button
-                    key={accent}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setField("accent", accent)}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${
-                      active
-                        ? "border-[var(--as-primary)] text-[var(--as-fg)]"
-                        : "border-[var(--as-border)] text-[var(--as-muted-fg)]"
-                    }`}
-                  >
-                    <span
-                      className="size-2.5 rounded-full"
-                      style={{ background: `var(--as-${accent === "ai" ? "ai" : accent})` }}
-                      aria-hidden
-                    />
-                    {t(`personas.editor.accentName.${accent}`)}
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
         </SettingsSectionCard>
 
         <SettingsSectionCard
@@ -1119,6 +1404,7 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
             variables={PERSONA_VARIABLES.map((key) => ({ key }))}
             maxLength={PROMPT_HARD_MAX}
             softMax={PROMPT_SOFT_MAX}
+            disabled={readOnly}
             label={t("personas.editor.promptLabel")}
             hint={t("personas.editor.promptHint", { soft: PROMPT_SOFT_MAX, hard: PROMPT_HARD_MAX })}
             error={errors.prompt}
@@ -1138,43 +1424,29 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
             }}
           />
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1 text-sm">
-              <span className="font-medium text-[var(--as-fg)]">
-                {t("personas.editor.replyLanguage")}
-              </span>
-              <select
+            <div className="min-w-0">
+              <PersonaResponseLanguageField
                 value={draft.responseLanguage}
-                onChange={(event) => setField("responseLanguage", event.target.value)}
-                className="h-9 w-full rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface)] px-2 text-sm text-[var(--as-fg)]"
-              >
-                <option value="auto">{t("personas.editor.languageAuto")}</option>
-                {PRODUCT_LOCALES.map((code) => (
-                  <option key={code} value={code}>
-                    {localeText(code)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1 text-sm">
-              <span className="font-medium text-[var(--as-fg)]">
-                {t("personas.editor.sourceLanguage")}
-              </span>
-              <select
-                value={draft.defaultLocale}
-                onChange={(event) => setField("defaultLocale", event.target.value)}
-                className="h-9 w-full rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface)] px-2 text-sm text-[var(--as-fg)]"
-              >
-                {PRODUCT_LOCALES.map((code) => (
-                  <option key={code} value={code}>
-                    {localeText(code)}
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={(value) => setField("responseLanguage", value)}
+                label={t("personas.editor.replyLanguage")}
+                codes={[...PRODUCT_LOCALES]}
+                disabled={readOnly}
+                labels={{
+                  label: t("personas.editor.replyLanguage"),
+                  autoLabel: t("personas.editor.languageAuto"),
+                  placeholder: t("personas.fields.replyLanguagePlaceholder"),
+                  searchLabel: t("personas.fields.searchLanguages"),
+                  searchPlaceholder: t("personas.fields.searchLanguagesPlaceholder"),
+                  clearLabel: t("personas.fields.clear"),
+                  emptyLabel: t("personas.fields.noLanguages"),
+                }}
+              />
+            </div>
             <Textarea
               label={t("personas.editor.languageNotes")}
               value={draft.languageNotes}
-              maxLength={500}
+              maxLength={PERSONA_LANGUAGE_NOTES_MAX}
+              disabled={readOnly}
               rows={3}
               hint={t("personas.editor.languageNotesHint")}
               error={errors.languageNotes}
@@ -1229,6 +1501,7 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
             <SwitchRow
               label={t("personas.editor.inheritTools")}
               checked={draft.inheritTools}
+              disabled={readOnly}
               onCheckedChange={(checked) => setField("inheritTools", checked)}
               currentValue={t(
                 draft.inheritTools
@@ -1313,60 +1586,68 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
                           })}
                         </p>
                       </div>
-                      <select
-                        aria-label={t("personas.editor.skills.activationFor", {
-                          name: group.title,
-                        })}
-                        value={row.activation}
-                        onChange={(event) =>
-                          updateRow({
-                            activation: event.target.value as SkillDraft["activation"],
-                          })
-                        }
-                        className="h-9 rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface)] px-2 text-sm text-[var(--as-fg)]"
-                      >
-                        {(["always", "available", "manual", "off"] as const).map((value) => (
-                          <option key={value} value={value}>
-                            {t(`personas.editor.skills.activation.${value}`)}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="min-w-44">
+                        <Combobox
+                          label={t("personas.editor.skills.activationFor", {
+                            name: group.title,
+                          })}
+                          hideLabel
+                          options={(["always", "available", "manual", "off"] as const).map(
+                            (value) => ({
+                              value,
+                              label: t(`personas.editor.skills.activation.${value}`),
+                            }),
+                          )}
+                          value={row.activation}
+                          onChange={(value) =>
+                            updateRow({
+                              activation: value as SkillDraft["activation"],
+                            })
+                          }
+                          disabled={readOnly}
+                        />
+                      </div>
                     </div>
-                    <label className="mt-2 block space-y-1 text-xs">
+                    <div className="mt-2 block space-y-1 text-xs">
                       <span className="text-[var(--as-muted-fg)]">
                         {t("personas.editor.skills.versionLabel")}
                       </span>
-                      <select
-                        aria-label={t("personas.editor.skills.versionFor", {
+                      <Combobox
+                        label={t("personas.editor.skills.versionFor", {
                           name: group.title,
                         })}
-                        value={row.skill_version_id ?? ""}
-                        onChange={(event) =>
-                          updateRow({ skill_version_id: event.target.value || null })
-                        }
-                        className="h-9 w-full rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface)] px-2 text-sm text-[var(--as-fg)]"
-                      >
-                        <option value="">
-                          {t("personas.editor.skills.versionLatest")}
-                        </option>
-                        {group.versions.map((version) => (
-                          <option key={version.id} value={version.id}>
-                            {version.active
+                        hideLabel
+                        options={[
+                          {
+                            value: "",
+                            label: t("personas.editor.skills.versionLatest"),
+                          },
+                          ...group.versions.map((version) => ({
+                            value: version.id,
+                            label: version.active
                               ? t("personas.editor.skills.versionCurrent", {
                                   version: String(version.version),
                                 })
                               : t("personas.editor.skills.versionOption", {
                                   version: String(version.version),
-                                })}
-                          </option>
-                        ))}
-                        {stale && row.skill_version_id ? (
-                          <option value={row.skill_version_id}>
-                            {t("personas.editor.skills.versionMissing")}
-                          </option>
-                        ) : null}
-                      </select>
-                    </label>
+                                }),
+                          })),
+                          ...(stale && row.skill_version_id
+                            ? [
+                                {
+                                  value: row.skill_version_id,
+                                  label: t("personas.editor.skills.versionMissing"),
+                                },
+                              ]
+                            : []),
+                        ]}
+                        value={row.skill_version_id ?? ""}
+                        onChange={(value) =>
+                          updateRow({ skill_version_id: value || null })
+                        }
+                        disabled={readOnly}
+                      />
+                    </div>
                     <div className="mt-1 flex flex-wrap items-center gap-2">
                       {pinned ? (
                         <Badge variant={pinned.active ? "success" : "outline"}>
@@ -1404,9 +1685,10 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
                           );
                           updateRow({ variables });
                         }}
+                        disabled={readOnly}
                         rows={2}
                         placeholder={t("personas.editor.skills.variablesHint")}
-                        className="w-full rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface)] p-2 font-mono text-xs text-[var(--as-fg)]"
+                        className="w-full rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface)] p-2 font-mono text-xs text-[var(--as-fg)] disabled:opacity-60"
                       />
                     </label>
                   </div>
@@ -1429,140 +1711,112 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
           collapsible
           defaultOpen={false}
         >
-          {errors.locales ? (
-            <p role="alert" className="mb-2 text-sm text-[var(--as-danger)]">
-              {errors.locales}
-            </p>
-          ) : null}
-          <div className="space-y-3">
-            {draft.locales.map((row, index) => {
-              const meta = detail?.locales?.find((entry) => entry.locale === row.locale);
-              const source = meta?.source ?? row.source;
-              const status = meta?.status ?? row.status;
-              return (
-                <div
-                  key={row.locale}
-                  className="rounded-[var(--as-radius)] border border-[var(--as-border)] p-3"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm font-medium text-[var(--as-fg)]">
-                      <bdi>{localeText(row.locale)}</bdi>
-                      <span className="ms-1 text-xs text-[var(--as-muted-fg)]">{row.locale}</span>
-                    </p>
-                    <div className="flex items-center gap-1">
-                      <Badge variant={source === "machine" ? "ai" : "outline"}>
-                        {t(
-                          source === "machine"
-                            ? "personas.editor.locales.machine"
-                            : "personas.editor.locales.authored",
-                        )}
-                      </Badge>
-                      {status && status !== "published" ? (
-                        <Badge variant="warning">{t("personas.editor.locales.needsReview")}</Badge>
-                      ) : null}
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        aria-label={t("personas.editor.locales.remove", {
-                          locale: localeText(row.locale),
-                        })}
-                        onClick={() =>
-                          setField(
-                            "locales",
-                            draft.locales.filter((_entry, at) => at !== index),
-                          )
-                        }
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden />
-                      </Button>
-                    </div>
-                  </div>
-                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                    <Input
-                      label={t("personas.editor.locales.name")}
-                      value={row.name}
-                      maxLength={40}
-                      onChange={(event) => {
-                        const next = [...draft.locales];
-                        next[index] = { ...row, name: event.target.value };
-                        setField("locales", next);
-                      }}
-                    />
-                    <Input
-                      label={t("personas.editor.locales.description")}
-                      value={row.description}
-                      maxLength={120}
-                      onChange={(event) => {
-                        const next = [...draft.locales];
-                        next[index] = { ...row, description: event.target.value };
-                        setField("locales", next);
-                      }}
-                    />
-                  </div>
-                  <Textarea
-                    label={t("personas.editor.locales.notes")}
-                    value={row.language_notes}
-                    maxLength={500}
-                    rows={2}
-                    onChange={(event) => {
-                      const next = [...draft.locales];
-                      next[index] = { ...row, language_notes: event.target.value };
-                      setField("locales", next);
-                    }}
-                  />
-                  <p className="mt-1 text-[11px] text-[var(--as-muted-fg)]">
-                    {t("personas.editor.locales.fallback", {
-                      name: row.name || draft.name,
-                      description: row.description || draft.description,
-                    })}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-          <div className="mt-3 flex flex-wrap items-end gap-2">
-            <label className="space-y-1 text-sm">
-              <span className="font-medium text-[var(--as-fg)]">
-                {t("personas.editor.locales.add")}
-              </span>
-              <select
-                value={addLocale}
-                onChange={(event) => setAddLocale(event.target.value)}
-                className="h-9 rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface)] px-2 text-sm text-[var(--as-fg)]"
-              >
-                <option value="">{t("personas.editor.locales.choose")}</option>
-                {PRODUCT_LOCALES.filter(
-                  (code) => !draft.locales.some((row) => row.locale === code),
-                ).map((code) => (
-                  <option key={code} value={code}>
-                    {localeText(code)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={!addLocale}
-              onClick={() => {
-                if (!addLocale) return;
-                setField("locales", [
-                  ...draft.locales,
-                  {
-                    locale: addLocale,
-                    name: draft.name,
-                    description: draft.description,
-                    language_notes: "",
-                  },
-                ]);
-                setAddLocale("");
-              }}
+          <PersonaLocalesEditor
+            locales={libraryLocales}
+            activeLocale={activeLocale}
+            onActiveLocaleChange={setActiveLocale}
+            sourceLocale={draft.defaultLocale}
+            onSourceLocaleChange={(locale) => {
+              if (locale && locale !== draft.defaultLocale) {
+                setField("defaultLocale", locale);
+              }
+            }}
+            sourceLocaleOptions={sourceLocaleOptions}
+            availableLocales={[...PRODUCT_LOCALES]}
+            onAddLocale={addLocaleRow}
+            onRemoveLocale={(locale) => {
+              const next = draft.locales.filter((row) => row.locale !== locale);
+              setField("locales", next);
+              if (activeLocale === locale) {
+                setActiveLocale(next[0]?.locale ?? draft.defaultLocale);
+              }
+            }}
+            onChange={(locale, patch) => patchLocaleRow(locale, patch)}
+            maxLengths={{
+              name: PERSONA_LOCALE_NAME_MAX,
+              description: PERSONA_LOCALE_DESCRIPTION_MAX,
+              languageNotes: PERSONA_LOCALE_LANGUAGE_NOTES_MAX,
+            }}
+            disabled={readOnly}
+            error={errors.locales}
+            labels={{
+              title: t("personas.editor.locales.editorTitle"),
+              localeSwitcherLabel: t("personas.editor.locales.switcherLabel"),
+              localeOptionLabel: (endonym, code, badge) =>
+                badge
+                  ? t("personas.editor.locales.optionWithBadge", {
+                      endonym,
+                      code,
+                      badge,
+                    })
+                  : t("personas.editor.locales.option", { endonym, code }),
+              sourceBadge: t("personas.editor.locales.sourceBadge"),
+              authoredBadge: t("personas.editor.locales.authored"),
+              machineBadge: t("personas.editor.locales.machine"),
+              needsReviewBadge: t("personas.editor.locales.needsReview"),
+              notLocalizedBadge: t("personas.editor.locales.notLocalized"),
+              publishedBadge: t("personas.editor.locales.published"),
+              sourceLanguageLabel: t("personas.editor.sourceLanguage"),
+              sourceLanguagePlaceholder: t("personas.editor.locales.sourcePlaceholder"),
+              sourceLanguageDisabledHint: t("personas.editor.locales.sourceDisabledHint"),
+              nameLabel: t("personas.editor.locales.name"),
+              descriptionLabel: t("personas.editor.locales.description"),
+              languageNotesLabel: t("personas.editor.locales.notes"),
+              sourceFallback: (value) =>
+                t("personas.editor.locales.sourceFallback", { value }),
+              nameTooLong: () => t("personas.editor.validation.localeLength"),
+              descriptionTooLong: () => t("personas.editor.validation.localeLength"),
+              languageNotesTooLong: () => t("personas.editor.validation.localeLength"),
+              generate: t("personas.editor.locales.generate"),
+              generating: t("personas.editor.locales.generating"),
+              generateNamed: (locale) =>
+                t("personas.editor.locales.generateNamed", { locale }),
+              addLocaleLabel: t("personas.editor.locales.add"),
+              addLocalePlaceholder: t("personas.editor.locales.choose"),
+              addLocale: t("personas.editor.locales.addAction"),
+              removeLocale: t("personas.editor.locales.removeAction"),
+              removeNamed: (locale) =>
+                t("personas.editor.locales.remove", { locale }),
+              empty: t("personas.editor.locales.empty"),
+            }}
+          />
+          {admin && activeLocaleMeta ? (
+            <div
+              data-testid="persona-locale-review"
+              className="mt-4 flex flex-wrap items-center gap-2 rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface-raised)] px-3 py-2 text-xs"
             >
-              {t("personas.editor.locales.addAction")}
-            </Button>
-          </div>
+              <span className="font-medium text-[var(--as-fg)]">
+                {t("personas.editor.locales.reviewTitle")}
+              </span>
+              <Badge variant={activeLocaleMeta.reviewed_at ? "success" : "outline"}>
+                {activeLocaleMeta.reviewed_at
+                  ? t("personas.editor.locales.reviewed")
+                  : t("personas.editor.locales.notReviewed")}
+              </Badge>
+              {activeLocaleMeta.status !== "published" &&
+              !activeLocaleMeta.reviewed_at ? (
+                <Badge variant="warning">
+                  {t("personas.editor.locales.needsReview")}
+                </Badge>
+              ) : null}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busyAction === `review-${activeLocaleMeta.locale}`}
+                onClick={() =>
+                  void toggleLocaleReview(
+                    activeLocaleMeta.locale,
+                    !activeLocaleMeta.reviewed_at,
+                  )
+                }
+              >
+                {activeLocaleMeta.reviewed_at
+                  ? t("personas.editor.locales.unmarkReviewed")
+                  : t("personas.editor.locales.markReviewed")}
+              </Button>
+            </div>
+          ) : null}
         </SettingsSectionCard>
 
         {detail && (detail.versions ?? []).length > 0 ? (
@@ -1572,62 +1826,98 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
             description={t("personas.editor.history.hint")}
             icon={History}
             collapsible
-            defaultOpen={false}
+            defaultOpen={location.hash === "#history"}
           >
-            <ul className="space-y-2">
-              {[...(detail.versions ?? [])].reverse().map((version) => (
-                <li
-                  key={version.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--as-radius)] border border-[var(--as-border)] px-3 py-2 text-sm"
-                >
-                  <span>
-                    v{version.version}
-                    {version.published_at ? (
-                      <Badge variant="success" className="ms-2">
-                        {t("personas.editor.history.published")}
-                      </Badge>
+            <PersonaVersionHistory
+              versions={libraryVersions}
+              selectedVersionId={selectedVersionId}
+              onCompare={(version) => void showDiff(version)}
+              onRestore={admin ? (version) => void restore(version) : undefined}
+              restoringVersion={restoringVersionId}
+              labels={{
+                title: t("personas.editor.history.versionListLabel"),
+                empty: t("personas.editor.history.empty"),
+                versionLabel: (version) =>
+                  t("personas.editor.history.versionLabel", {
+                    version: String(version),
+                  }),
+                publishedBadge: t("personas.editor.history.published"),
+                currentBadge: t("personas.editor.history.current"),
+                compare: t("personas.editor.history.compare"),
+                compareNamed: (version) =>
+                  t("personas.editor.history.compareNamed", {
+                    version: String(version),
+                  }),
+                restore: t("personas.editor.history.restore"),
+                restoreNamed: (version) =>
+                  t("personas.editor.history.restoreNamed", {
+                    version: String(version),
+                  }),
+                restoring: t("personas.editor.history.restoring"),
+                diffLabel: t("personas.editor.history.diffLabel"),
+                diffEmpty: t("personas.editor.history.diffEmpty"),
+              }}
+              diffSlot={
+                versionDiff ? (
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium text-[var(--as-fg)]">
+                      {t("personas.editor.history.diffTitle", {
+                        from: String(versionDiff.from_version),
+                        to: String(versionDiff.to_version),
+                      })}
+                    </p>
+                    {versionCompare ? (
+                      <TextDiffView
+                        original={versionCompare.original}
+                        suggested={versionCompare.suggested}
+                        labels={{
+                          original: t("personas.editor.history.diffOriginal"),
+                          suggested: t("personas.editor.history.diffSuggested"),
+                          unchangedLines: (count) =>
+                            t("personas.editor.history.unchangedLines", {
+                              count,
+                            }),
+                          showLess: t("personas.editor.history.showLess"),
+                          prevChange: t("personas.editor.history.prevChange"),
+                          nextChange: t("personas.editor.history.nextChange"),
+                          changePosition: (index, total) =>
+                            t("personas.editor.history.changePosition", {
+                              index,
+                              total,
+                            }),
+                        }}
+                        bodyClassName="max-h-64"
+                      />
+                    ) : versionDiff.prompt_diff ? (
+                      <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface-raised)] p-2 font-mono text-xs">
+                        {versionDiff.prompt_diff}
+                      </pre>
+                    ) : (
+                      <p className="text-xs text-[var(--as-muted-fg)]">
+                        {t("personas.editor.history.noDiff")}
+                      </p>
+                    )}
+                    {(versionDiff.identity_diff?.length ?? 0) > 0 ||
+                    (versionDiff.locale_diff?.length ?? 0) > 0 ||
+                    (versionDiff.tool_diff?.length ?? 0) > 0 ||
+                    (versionDiff.skill_diff?.length ?? 0) > 0 ? (
+                      <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface-raised)] p-2 font-mono text-[11px]">
+                        {JSON.stringify(
+                          {
+                            identity: versionDiff.identity_diff,
+                            locales: versionDiff.locale_diff,
+                            tools: versionDiff.tool_diff,
+                            skills: versionDiff.skill_diff,
+                          },
+                          null,
+                          2,
+                        )}
+                      </pre>
                     ) : null}
-                  </span>
-                  <span className="text-xs text-[var(--as-muted-fg)]">
-                    {new Date(version.created_at).toLocaleString()}
-                  </span>
-                  <span className="flex gap-1">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => void showDiff(version)}
-                    >
-                      {t("personas.editor.history.diff")}
-                    </Button>
-                    {admin ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={busyAction === `restore-${version.version}`}
-                        onClick={() => void restore(version)}
-                      >
-                        {t("personas.editor.history.restore")}
-                      </Button>
-                    ) : null}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {versionDiff ? (
-              <div className="mt-3">
-                <p className="text-xs font-medium text-[var(--as-fg)]">
-                  {t("personas.editor.history.diffTitle", {
-                    from: String(versionDiff.from_version),
-                    to: String(versionDiff.to_version),
-                  })}
-                </p>
-                <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface-raised)] p-2 font-mono text-xs">
-                  {versionDiff.prompt_diff || t("personas.editor.history.noDiff")}
-                </pre>
-              </div>
-            ) : null}
+                  </div>
+                ) : undefined
+              }
+            />
           </SettingsSectionCard>
         ) : null}
 
@@ -1724,44 +2014,100 @@ export function PersonaEditor({ scope, personaId: personaIdProp }: PersonaEditor
         onConfirm={() => void confirmDelete()}
       />
 
-      <FormModal
-        open={publishOpen}
-        onOpenChange={setPublishOpen}
-        title={t("personas.editor.publishTitle")}
-        description={t("personas.editor.publishBody")}
-        icon={Send}
-        onSubmit={() => void confirmPublish()}
-        submitting={publishBusy}
-        submitDisabled={publishNote.trim().length === 0 || !publishDiff}
-        submitLabel={t("personas.editor.publishConfirm")}
+      <ConfirmationModal
+        open={discardOpen}
+        onOpenChange={setDiscardOpen}
+        title={t("personas.editor.discardDraftTitle")}
+        description={t("personas.editor.discardDraftBody")}
+        confirmLabel={t("personas.editor.discardDraft")}
         cancelLabel={t("personas.editor.cancel")}
-        size="lg"
-      >
-        <p className="text-sm text-[var(--as-muted-fg)]">
-          {t("personas.editor.publishAudience")}
-        </p>
-        <p className="mt-1 text-sm">
-          {t("personas.editor.publishVersion", {
-            version: String(publishDiff?.to_version ?? ""),
-          })}
-        </p>
-        <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface-raised)] p-2 font-mono text-xs">
-          {publishDiff?.prompt_diff || t("personas.editor.history.noDiff")}
-        </pre>
-        <label className="mt-3 block space-y-1 text-sm">
-          <span className="font-medium text-[var(--as-fg)]">
-            {t("personas.editor.publishNote")}
-          </span>
-          <textarea
-            value={publishNote}
-            onChange={(event) => setPublishNote(event.target.value)}
-            rows={3}
-            maxLength={500}
-            required
-            className="w-full rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface)] p-2 text-sm text-[var(--as-fg)]"
-          />
-        </label>
-      </FormModal>
+        destructive
+        busy={busyAction === "discard"}
+        typedEcho={{
+          label: t("personas.editor.deleteEcho", { name: draft.name }),
+          expected: draft.name,
+          placeholder: draft.name,
+        }}
+        onConfirm={() => void confirmDiscard()}
+      />
+
+      <PersonaPublishDialog
+        open={publishOpen}
+        onOpenChange={(open) => {
+          setPublishOpen(open);
+          if (!open) setPublishError(null);
+        }}
+        diff={
+          publishDiff ? (
+            <div className="space-y-2">
+              <p className="text-sm text-[var(--as-muted-fg)]">
+                {t("personas.editor.publishAudience")}
+              </p>
+              <p className="text-sm">
+                {t("personas.editor.publishVersion", {
+                  version: String(publishDiff.to_version ?? ""),
+                })}
+              </p>
+              {publishCompare ? (
+                <TextDiffView
+                  original={publishCompare.original}
+                  suggested={publishCompare.suggested}
+                  labels={{
+                    original: t("personas.editor.history.diffOriginal"),
+                    suggested: t("personas.editor.history.diffSuggested"),
+                    unchangedLines: (count) =>
+                      t("personas.editor.history.unchangedLines", { count }),
+                    showLess: t("personas.editor.history.showLess"),
+                    prevChange: t("personas.editor.history.prevChange"),
+                    nextChange: t("personas.editor.history.nextChange"),
+                    changePosition: (index, total) =>
+                      t("personas.editor.history.changePosition", {
+                        index,
+                        total,
+                      }),
+                  }}
+                  bodyClassName="max-h-64"
+                />
+              ) : publishDiff.prompt_diff ? (
+                <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-[var(--as-radius)] border border-[var(--as-border)] bg-[var(--as-surface-raised)] p-2 font-mono text-xs">
+                  {publishDiff.prompt_diff}
+                </pre>
+              ) : (
+                <p className="text-xs text-[var(--as-muted-fg)]">
+                  {t("personas.editor.history.noDiff")}
+                </p>
+              )}
+            </div>
+          ) : undefined
+        }
+        changeNote={publishNote}
+        onChangeNote={setPublishNote}
+        noteRequired
+        dirty={dirty}
+        dirtyReason={t("personas.editor.saveBeforePublish")}
+        submitting={publishBusy}
+        submitDisabled={!publishDiff}
+        error={publishError}
+        onSubmit={() => void confirmPublish()}
+        labels={{
+          title: t("personas.editor.publishTitle"),
+          description: t("personas.editor.publishBody"),
+          changeNoteLabel: t("personas.editor.publishNote"),
+          changeNotePlaceholder: t(
+            "personas.editor.publishChangeNotePlaceholder",
+          ),
+          changeNoteRequired: t("personas.editor.publishNoteRequired"),
+          dirtyNotice: (reason) =>
+            t("personas.editor.publishDirtyNoticeWithReason", {
+              reason: reason ?? "",
+            }),
+          diffLabel: t("personas.editor.publishDiff"),
+          diffEmpty: t("personas.editor.publishDiffEmpty"),
+          publish: t("personas.editor.publishConfirm"),
+          cancel: t("personas.editor.cancel"),
+          close: t("personas.editor.publishClose"),
+        }}
+      />
     </div>
   );
 }
