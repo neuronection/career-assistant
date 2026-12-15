@@ -1,7 +1,24 @@
+import {
+  personaAvatarFromContract,
+  personaAvatarToContract,
+  personaMediaPath,
+  personaMediaSrc,
+  personaTagImageFromContract,
+  personaTagImageToContract,
+  type PersonaAvatarContract,
+  type PersonaMediaAsset,
+  type PersonaMediaValue,
+} from "@neuronection/assistant-ui/persona-fields";
 import type { PersonaAccent, PersonaScope, PersonaTag as LibraryTag } from "@neuronection/assistant-ui/persona-switcher";
 import type { PersonaCardItem, PersonaCardStatusTone } from "@neuronection/assistant-ui/persona-list";
 
-import type { Persona, PersonaDetail, PersonaCreate, PersonaTag } from "@/api/personas";
+import type {
+  Persona,
+  PersonaAvatar,
+  PersonaDetail,
+  PersonaCreate,
+  PersonaTag,
+} from "@/api/personas";
 import {
   personaAccent,
   personaIcon,
@@ -10,53 +27,105 @@ import {
 } from "@/components/settings/personas/personaMeta";
 
 /**
- * Adapter between the persona API contract (snake_case: `avatar.data_url`,
- * `tags[].image_url`) and the shared library's presentational fields
- * (camelCase: `avatarUrl`, `imageUrl`).
+ * Adapter between the persona API contract (snake_case: `avatar.data_url` /
+ * `avatar.asset_id,url`, `tags[].image_url` / `tags[].asset_id,url`) and the
+ * shared library's presentational fields (`avatarUrl`, `imageUrl`, asset refs).
  *
  * The backend uses Pydantic `extra="forbid"`, so a camelCase key leaking
  * into a create/update payload is a 422. Every conversion passes through
- * this module and is pinned by a real-payload fixture test.
+ * the shared library contract helpers here and is pinned by a real-payload
+ * fixture test. Unsafe/remote URLs are dropped by those helpers.
  */
 export type ApiPersonaTag = PersonaTag | { label: string; icon?: string | null; image_url?: string | null };
 
 export function apiTagsToLibrary(tags: readonly ApiPersonaTag[] | null | undefined): LibraryTag[] {
-  return (tags ?? []).map((tag) => ({
-    label: tag.label,
-    ...(tag.icon ? { icon: tag.icon } : {}),
-    ...(tag.image_url ? { imageUrl: tag.image_url } : {}),
-  }));
+  return (tags ?? []).map((tag) => {
+    const base: LibraryTag = { label: tag.label };
+    if (tag.icon) base.icon = tag.icon;
+    const media = personaTagImageFromContract(tag as Parameters<typeof personaTagImageFromContract>[0]);
+    if (typeof media === "string") {
+      base.imageUrl = media;
+    } else if (media) {
+      if (media.url) {
+        base.imageUrl = media.url;
+        base.url = media.url;
+      } else if (media.thumb_url) {
+        base.imageUrl = media.thumb_url;
+        base.thumbUrl = media.thumb_url;
+      }
+      if (media.asset_id) {
+        base.assetId = media.asset_id;
+        base.thumbUrl =
+          base.thumbUrl ?? personaMediaPath(media.asset_id, true) ?? undefined;
+      }
+    }
+    return base;
+  });
 }
 
 export function libraryTagsToApi(tags: readonly LibraryTag[] | null | undefined): PersonaTag[] {
   return (tags ?? []).map((tag) => {
     const next: PersonaTag = { label: tag.label.trim() };
     if (tag.icon?.trim()) next.icon = tag.icon.trim();
-    if (tag.imageUrl) next.image_url = tag.imageUrl;
+    const media = personaTagImageToContract(tag);
+    if (media) {
+      if (media.asset_id) {
+        next.asset_id = media.asset_id;
+        if (media.url) next.url = media.url;
+      } else if (media.image_url) {
+        next.image_url = media.image_url;
+      }
+    }
     return next;
   });
 }
 
 export function apiAvatarToLibrary(
-  avatar: { data_url?: string | null; asset_id?: string | null; url?: string | null } | null | undefined,
-): string | null {
-  return avatar?.data_url ?? avatar?.url ?? null;
+  avatar: PersonaAvatar | PersonaAvatarContract | null | undefined,
+): PersonaMediaValue {
+  if (!avatar) return null;
+  const normalized: PersonaAvatarContract = {
+    ...(avatar.data_url ? { data_url: avatar.data_url } : {}),
+    ...(avatar.asset_id ? { asset_id: avatar.asset_id } : {}),
+    ...(avatar.url ? { url: avatar.url } : {}),
+  };
+  return personaAvatarFromContract(normalized);
 }
 
 export function libraryAvatarToApi(
-  avatarUrl: string | null | undefined,
-): { data_url: string } | null {
-  return avatarUrl ? { data_url: avatarUrl } : null;
+  avatarValue: PersonaMediaValue | string | null | undefined,
+): PersonaAvatar | null {
+  return personaAvatarToContract(avatarValue as PersonaMediaValue | undefined) as PersonaAvatar | null;
 }
 
 /** Payload fields shared by create and update (contract snake_case). */
 export function mediaPayloadFromDraft(draft: {
-  avatarUrl: string | null;
+  avatar?: PersonaMediaValue;
+  avatarUrl?: string | null;
   tags: readonly LibraryTag[];
 }): Pick<PersonaCreate, "avatar" | "tags"> {
   return {
-    avatar: libraryAvatarToApi(draft.avatarUrl),
+    avatar: libraryAvatarToApi(draft.avatar !== undefined ? draft.avatar : draft.avatarUrl),
     tags: libraryTagsToApi(draft.tags),
+  };
+}
+
+/** Library presentational avatar fields from one contract avatar reference. */
+export function personaAvatarDisplay(
+  avatar: PersonaAvatar | null | undefined,
+): Pick<PersonaCardItem, "avatarUrl" | "avatarAssetId" | "avatarThumbUrl"> {
+  const value = apiAvatarToLibrary(avatar);
+  if (!value) return {};
+  if (typeof value === "string") return { avatarUrl: value };
+  const asset = value as PersonaMediaAsset;
+  const full = personaMediaSrc(asset);
+  const thumb = asset.asset_id
+    ? personaMediaPath(asset.asset_id, true)
+    : personaMediaSrc(asset, { thumb: true });
+  return {
+    ...(full || thumb ? { avatarUrl: full ?? thumb } : {}),
+    ...(asset.asset_id ? { avatarAssetId: asset.asset_id } : {}),
+    ...(thumb ? { avatarThumbUrl: thumb } : {}),
   };
 }
 
@@ -112,7 +181,7 @@ export function personaToCardItem(
     scope: personaScopeFor(persona),
     icon: personaIcon(persona.icon),
     accent: personaAccentFor(persona.accent),
-    avatarUrl: apiAvatarToLibrary(persona.avatar) ?? undefined,
+    ...personaAvatarDisplay(persona.avatar),
     tags: apiTagsToLibrary(persona.tags),
     isDefault: persona.is_default,
     defaultLocked: Boolean(persona.is_default && (persona.default_locked || defaultLocked)),
@@ -144,7 +213,7 @@ export function personaToSwitcherItem(
     scope: personaScopeFor(persona),
     icon: personaIcon(persona.icon),
     accent: personaAccentFor(persona.accent),
-    avatarUrl: apiAvatarToLibrary(persona.avatar) ?? undefined,
+    ...personaAvatarDisplay(persona.avatar),
     tags: apiTagsToLibrary(persona.tags),
     isDefault: persona.is_default,
     defaultLocked: Boolean(persona.default_locked || (persona.is_default && defaultLocked)),

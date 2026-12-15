@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
@@ -316,6 +316,51 @@ describe("persona switcher", () => {
     expect(
       within(dialog).getByRole("button", { name: "Interview coach — Organization" }),
     ).toBeInTheDocument();
+  });
+
+  it("renders asset avatar/tag thumbnails lazily, falls back on error and rejects remote URLs", async () => {
+    const assetId = "a".repeat(64);
+    const thumb = `/api/v1/personas/media/${assetId}/thumb`;
+    const baseBootstrap = bootstrap();
+    personaApi.fetchPersonaBootstrap.mockResolvedValue(
+      bootstrap({
+        personas: [
+          ...baseBootstrap.personas,
+          persona({
+            id: "p-asset",
+            key: "asset-coach",
+            scope: "user",
+            name: "Asset coach",
+            is_mine: true,
+            avatar: { asset_id: assetId, url: thumb },
+            tags: [{ label: "Career", asset_id: assetId, url: thumb }],
+          }),
+          persona({
+            id: "p-remote",
+            key: "remote-coach",
+            name: "Remote coach",
+            avatar: { url: "https://evil.example/avatar.png" },
+            tags: [{ label: "Remote", image_url: "https://evil.example/logo.png" }],
+          }),
+        ],
+      }),
+    );
+    renderHeader();
+    const { dialog } = await openPicker();
+    const rows = within(dialog);
+    expect(rows.getByRole("button", { name: "Asset coach — Yours" })).toBeInTheDocument();
+    const avatarImg = dialog.querySelector(
+      '[data-as="persona-avatar"] img',
+    ) as HTMLImageElement;
+    expect(avatarImg).toHaveAttribute("src", thumb);
+    expect(avatarImg).toHaveAttribute("loading", "lazy");
+    const tagImg = dialog.querySelector('[data-as="persona-tag-chip"] img') as HTMLImageElement;
+    expect(tagImg).toHaveAttribute("src", thumb);
+    fireEvent.error(avatarImg);
+    await waitFor(() =>
+      expect(dialog.querySelector('[data-as="persona-avatar"] img')).toBeNull(),
+    );
+    expect(dialog.innerHTML).not.toContain("evil.example");
   });
 
   it("wires the manage picker action and keeps duplicate out of the picker", async () => {

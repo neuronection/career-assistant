@@ -36,10 +36,12 @@ const personaApi = vi.hoisted(() => ({
   setAdminDefault: vi.fn(),
   setAdminDefaultLock: vi.fn(),
   asPersonaApiError: vi.fn(),
+  uploadPersonaMedia: vi.fn(),
 }));
 
 vi.mock("@/api/personas", () => ({
   ...personaApi,
+  PERSONA_MEDIA_UPLOAD_MAX_BYTES: 5 * 1024 * 1024,
   PersonaApiError: class PersonaApiError extends Error {
     status = 0;
     code: string | null = null;
@@ -301,7 +303,7 @@ describe("persona editor", () => {
     expect(within(matrix).getAllByText("Always available").length).toBeGreaterThan(0);
     expect(within(matrix).getByText("Not available to you")).toBeInTheDocument();
 
-    expect(screen.getByText("Localized versions")).toBeInTheDocument();
+    expect(screen.getByText("Languages & locales")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Mein Coach")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Version history" })).toBeInTheDocument();
   });
@@ -350,7 +352,10 @@ describe("persona editor", () => {
     fireEvent.change(prompt, { target: { value: "Hello {{not.a.variable}}" } });
     expect(screen.getByLabelText("Name")).toHaveValue("");
     const save = screen.getByRole("button", { name: "Save" });
-    expect(save).toBeEnabled();
+    expect(save).toBeDisabled();
+    expect(screen.getByTestId("persona-save-reason")).toHaveTextContent(
+      /Fix the highlighted fields/i,
+    );
     await user.click(save);
 
     const alerts = screen
@@ -382,7 +387,7 @@ describe("persona editor", () => {
 
     await user.type(screen.getByLabelText("Name"), "New coach");
     await user.type(screen.getByLabelText("Description"), "Fresh start.");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save & Create" }));
 
     await waitFor(() => expect(personaApi.createPersona).toHaveBeenCalledTimes(1));
     expect(personaApi.createPersona.mock.calls[0]![0]).toMatchObject({
@@ -562,7 +567,7 @@ describe("persona editor", () => {
     renderAdminEditor();
     await screen.findByDisplayValue("Instance coach");
     await user.click(
-      screen.getByRole("button", { name: "Localized versions" }),
+      screen.getByTestId("settings-section-locales-toggle"),
     );
 
     expect(screen.getByText("Machine")).toBeInTheDocument();
@@ -889,6 +894,13 @@ describe("persona editor", () => {
       (await screen.findAllByText(/draft changed since you loaded/i)).length,
     ).toBeGreaterThan(0);
     expect(screen.getByLabelText("Name")).toHaveValue("Instance coach!");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByTestId("persona-save-reason")).toHaveTextContent(
+      /Reload the persona before saving again/i,
+    );
+    expect(
+      screen.getByRole("button", { name: "Reload persona" }),
+    ).toBeInTheDocument();
   });
 
   it("hides duplicate in the admin editor while a draft is pending", async () => {
@@ -1061,6 +1073,449 @@ describe("persona editor", () => {
     );
     const previewHint = screen.getByText(/Sample values only/);
     expect(previewHint.className).not.toContain("text-[11px]");
+  });
+
+  it("uploads avatar media to the asset endpoint and saves asset references", async () => {
+    const user = userEvent.setup();
+    const assetId = "d".repeat(64);
+    const full = `/api/v1/personas/media/${assetId}`;
+    const thumb = `${full}/thumb`;
+    personaApi.uploadPersonaMedia.mockResolvedValue({
+      asset_id: assetId,
+      kind: "avatar",
+      url: full,
+      thumb_url: thumb,
+      width: 512,
+      height: 512,
+      bytes: 1234,
+      content_type: "image/webp",
+      sha256: assetId,
+    });
+    await loadEditor();
+
+    const input = document.querySelector(
+      '[data-as="persona-avatar-picker"] input[type="file"]',
+    ) as HTMLInputElement;
+    const pngBytes = Uint8Array.from(
+      atob(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      ),
+      (char) => char.charCodeAt(0),
+    );
+    const file = new File([pngBytes], "avatar.png", { type: "image/png" });
+    await user.upload(input, file);
+    const dialog = await screen.findByRole("dialog", { name: "Crop image" });
+    await user.click(within(dialog).getByRole("button", { name: "Use image" }));
+
+    await waitFor(() =>
+      expect(personaApi.uploadPersonaMedia).toHaveBeenCalledTimes(1),
+    );
+    expect(personaApi.uploadPersonaMedia.mock.calls[0]?.[1]).toBe("avatar");
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-as="persona-avatar-preview"] img'),
+      ).toHaveAttribute("src", full),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(personaApi.updatePersona).toHaveBeenCalledTimes(1));
+    const [, body] = personaApi.updatePersona.mock.calls[0] as [
+      string,
+      Record<string, unknown>,
+    ];
+    expect(body.avatar).toEqual({ asset_id: assetId, url: full });
+    expect(JSON.stringify(body)).not.toContain("data_url");
+    expect(JSON.stringify(body)).not.toContain("avatarUrl");
+  });
+
+  it("falls back to the client data_url encode path when media upload is unavailable", async () => {
+    const user = userEvent.setup();
+    const avatar =
+      "data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=";
+    personaApi.uploadPersonaMedia.mockRejectedValue(new Error("uploads disabled"));
+    const originalImage = global.Image;
+    const originalGetContext = HTMLCanvasElement.prototype.getContext;
+    const originalToDataUrl = HTMLCanvasElement.prototype.toDataURL;
+    class StubImage {
+      naturalWidth = 1;
+      naturalHeight = 1;
+      width = 1;
+      height = 1;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_value: string) {
+        Promise.resolve().then(() => this.onload?.());
+      }
+    }
+    Object.defineProperty(global, "Image", {
+      configurable: true,
+      writable: true,
+      value: StubImage,
+    });
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      configurable: true,
+      writable: true,
+      value: () => ({ drawImage: vi.fn() }),
+    });
+    Object.defineProperty(HTMLCanvasElement.prototype, "toDataURL", {
+      configurable: true,
+      writable: true,
+      value: () => avatar,
+    });
+    try {
+      await loadEditor();
+      const input = document.querySelector(
+        '[data-as="persona-avatar-picker"] input[type="file"]',
+      ) as HTMLInputElement;
+      const pngBytes = Uint8Array.from(
+        atob(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        ),
+        (char) => char.charCodeAt(0),
+      );
+      await user.upload(
+        input,
+        new File([pngBytes], "avatar.png", { type: "image/png" }),
+      );
+      const dialog = await screen.findByRole("dialog", { name: "Crop image" });
+      await user.click(within(dialog).getByRole("button", { name: "Use image" }));
+
+      await waitFor(() =>
+        expect(personaApi.uploadPersonaMedia).toHaveBeenCalledTimes(1),
+      );
+      await waitFor(() =>
+        expect(
+          document.querySelector('[data-as="persona-avatar-preview"] img'),
+        ).toHaveAttribute("src", avatar),
+      );
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(personaApi.updatePersona).toHaveBeenCalledTimes(1));
+      const [, body] = personaApi.updatePersona.mock.calls[0] as [
+        string,
+        Record<string, unknown>,
+      ];
+      expect(body.avatar).toEqual({ data_url: avatar });
+    } finally {
+      Object.defineProperty(global, "Image", {
+        configurable: true,
+        writable: true,
+        value: originalImage,
+      });
+      Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+        configurable: true,
+        writable: true,
+        value: originalGetContext,
+      });
+      Object.defineProperty(HTMLCanvasElement.prototype, "toDataURL", {
+        configurable: true,
+        writable: true,
+        value: originalToDataUrl,
+      });
+    }
+  });
+
+  it("round-trips saved asset avatar and tag references and clears on remove", async () => {
+    const user = userEvent.setup();
+    const assetId = "e".repeat(64);
+    const full = `/api/v1/personas/media/${assetId}`;
+    const saved = detail({
+      avatar: { asset_id: assetId, url: full },
+      tags: [{ label: "Career", icon: "🎯", asset_id: assetId, url: full }],
+    });
+    personaApi.fetchPersona.mockResolvedValue(saved);
+    await loadEditor();
+    expect(
+      document.querySelector('[data-as="persona-avatar-preview"] img'),
+    ).toHaveAttribute("src", full);
+
+    await user.type(screen.getByLabelText("Name"), "!");
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    await waitFor(() => expect(personaApi.updatePersona).toHaveBeenCalledTimes(1));
+    const [, firstBody] = personaApi.updatePersona.mock.calls[0] as [
+      string,
+      Record<string, unknown>,
+    ];
+    expect(firstBody.avatar).toEqual({ asset_id: assetId, url: full });
+    expect(firstBody.tags).toEqual([
+      { label: "Career", icon: "🎯", asset_id: assetId, url: full },
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    await waitFor(() => expect(personaApi.updatePersona).toHaveBeenCalledTimes(2));
+    const [, secondBody] = personaApi.updatePersona.mock.calls[1] as [
+      string,
+      Record<string, unknown>,
+    ];
+    expect(secondBody.avatar).toBeNull();
+  });
+
+  it("shows the read-only identity subtitle, counters, source reset and context row", async () => {
+    const user = userEvent.setup();
+    await loadEditor();
+    const identity = screen.getByTestId("settings-section-identity");
+    expect(screen.getByTestId("persona-key")).toHaveTextContent("my-coach");
+    expect(screen.getByTestId("persona-key")).toHaveTextContent("p-mine");
+    expect(screen.queryByDisplayValue("my-coach")).not.toBeInTheDocument();
+    expect(screen.getByTestId("persona-description-count")).toHaveTextContent(
+      `${"Blunt interview practice.".length} / 120 characters`,
+    );
+    expect(within(identity).getByText("Source")).toBeInTheDocument();
+
+    const description = screen.getByLabelText("Description");
+    await user.type(description, "!");
+    expect(screen.getByTestId("persona-description-count")).toHaveTextContent(
+      `${"Blunt interview practice.!".length} / 120 characters`,
+    );
+    expect(within(identity).getByText("Custom")).toBeInTheDocument();
+    await user.click(
+      within(identity).getByRole("button", { name: "Reset to source" }),
+    );
+    expect(description).toHaveValue("Blunt interview practice.");
+    expect(within(identity).getByText("Source")).toBeInTheDocument();
+
+    const context = screen.getByTestId("persona-context-row");
+    expect(context).toHaveTextContent(/configured chat model and task assignment/i);
+    expect(within(context).getByRole("link", { name: /Open AI settings/i })).toHaveAttribute(
+      "href",
+      "/settings/ai",
+    );
+    expect(context.className).toContain("flex-wrap");
+  });
+
+  it("compares the unsaved draft with the current published version", async () => {
+    const user = userEvent.setup();
+    await loadEditor();
+    await user.click(screen.getByRole("button", { name: "Compare revision" }));
+    const panel = screen.getByTestId("persona-compare-panel");
+    expect(panel).toHaveTextContent(
+      "No changes compared to the current published version.",
+    );
+
+    const prompt = screen.getByRole("textbox", { name: "Instructions" });
+    fireEvent.change(prompt, {
+      target: { value: "You are a direct interview coach." },
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("persona-compare-panel").querySelector('[data-as="text-diff-view"]'),
+      ).not.toBeNull(),
+    );
+    expect(screen.getByTestId("persona-compare-panel")).toHaveTextContent(
+      "Published version",
+    );
+    await user.click(screen.getByRole("button", { name: "Hide comparison" }));
+    expect(screen.queryByTestId("persona-compare-panel")).not.toBeInTheDocument();
+  });
+
+  it("renders compact summary rows with values, +N overflow, keyboard toggles and hash deep links", async () => {
+    const user = userEvent.setup();
+    const translations = [
+      { id: "loc-de", locale: "de", revision: 1, name: "Mein Coach", description: "Deutsch", language_notes: "", status: "published", source: "authored" },
+      { id: "loc-fr", locale: "fr", revision: 1, name: "Coach FR", description: "Français", language_notes: "", status: "published", source: "authored" },
+      { id: "loc-es", locale: "es", revision: 1, name: "Coach ES", description: "Español", language_notes: "", status: "published", source: "authored" },
+    ];
+    personaApi.fetchPersona.mockResolvedValue(
+      detail({
+        locales: translations,
+        tools: [
+          { tool_key: "read_profile", mode: "allow", title: "Read your profile", group: "retrieval", risk_class: "read-only", available: true, entitled: true },
+          { tool_key: "web_search", mode: "deny", title: "Web search", group: "external", risk_class: "read-only", available: true, entitled: true },
+          { tool_key: "set_stage", mode: "deny", title: "Move application stage", group: "action", risk_class: "state-changing", available: true, entitled: true },
+        ],
+      }),
+    );
+    await loadEditor();
+    expect(screen.getByTestId("settings-section-tools-summary")).toHaveTextContent(
+      "4 available",
+    );
+    expect(screen.getByTestId("settings-section-tool-rules-summary")).toHaveTextContent(
+      /Read your profile, Web search \+1/,
+    );
+    expect(screen.getByTestId("settings-section-skills-summary")).toHaveTextContent(
+      "1 enabled",
+    );
+    expect(screen.getByTestId("settings-section-generation-summary")).toHaveTextContent(
+      "Default",
+    );
+    const localesToggle = screen.getByTestId("settings-section-locales-toggle");
+    expect(screen.getByTestId("settings-section-locales-summary")).toHaveTextContent(
+      /3 localized/,
+    );
+    expect(screen.getByTestId("settings-section-locales-summary")).toHaveTextContent(
+      /\+1/,
+    );
+    expect(localesToggle).toHaveAttribute("aria-expanded", "false");
+    localesToggle.focus();
+    await user.keyboard("{Enter}");
+    expect(localesToggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("settings-section-locales-body")).toBeInTheDocument();
+    await user.keyboard(" ");
+    expect(localesToggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("deep-links an expandable section hash", async () => {
+    renderEditor("/settings/personas/p-mine#locales");
+    await screen.findByDisplayValue("My coach");
+    expect(screen.getByTestId("settings-section-locales-toggle")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
+  it("previews contract-only JSON and copies it with an announcement", async () => {
+    const user = userEvent.setup();
+    const assetId = "f".repeat(64);
+    const full = `/api/v1/personas/media/${assetId}`;
+    personaApi.fetchPersona.mockResolvedValue(
+      detail({
+        avatar: { asset_id: assetId, url: full },
+        tags: [{ label: "Career", icon: "🎯", asset_id: assetId, url: full }],
+      }),
+    );
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    try {
+      await loadEditor();
+      expect(screen.queryByTestId("persona-json-preview")).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Show" }));
+      const preview = screen.getByTestId("persona-json-preview");
+      const parsed = JSON.parse(preview.textContent ?? "{}") as Record<string, unknown>;
+      expect(Object.keys(parsed).sort()).toEqual(
+        [
+          "accent",
+          "avatar",
+          "copyable",
+          "default_locale",
+          "description",
+          "generation_config",
+          "icon",
+          "language_notes",
+          "locales",
+          "name",
+          "prompt_template",
+          "response_language",
+          "skill_defaults",
+          "tags",
+          "tool_rules",
+        ].sort(),
+      );
+      for (const forbidden of [
+        "id",
+        "key",
+        "scope",
+        "status",
+        "is_default",
+        "expected_revision",
+        "user_id",
+        "secrets",
+      ]) {
+        expect(parsed).not.toHaveProperty(forbidden);
+      }
+      expect(parsed.avatar).toEqual({ asset_id: assetId, url: full });
+      expect(parsed.tags).toEqual([
+        { label: "Career", icon: "🎯", asset_id: assetId, url: full },
+      ]);
+
+      await user.click(screen.getByRole("button", { name: "Copy" }));
+      await waitFor(() =>
+        expect(writeText).toHaveBeenCalledWith(JSON.stringify(parsed, null, 2)),
+      );
+      expect(screen.getByTestId("persona-json-copy-status")).toHaveTextContent(
+        "Copied JSON to clipboard.",
+      );
+      await user.click(screen.getByRole("button", { name: "Hide" }));
+      expect(screen.queryByTestId("persona-json-preview")).not.toBeInTheDocument();
+    } finally {
+      if (clipboardDescriptor) {
+        Object.defineProperty(navigator, "clipboard", clipboardDescriptor);
+      } else {
+        delete (navigator as unknown as { clipboard?: unknown }).clipboard;
+      }
+    }
+  });
+
+  it("labels create save, disables it cleanly and explains submitting state", async () => {
+    const user = userEvent.setup();
+    renderEditor("/settings/personas/new");
+    await screen.findByRole("heading", { name: "New persona" });
+    const createSave = screen.getByRole("button", { name: "Save & Create" });
+    expect(createSave).toBeDisabled();
+    expect(screen.getByTestId("persona-save-reason")).toHaveTextContent(
+      /No unsaved changes/i,
+    );
+    await user.type(screen.getByLabelText("Name"), "New coach");
+    expect(createSave).toBeEnabled();
+  });
+
+  it("keeps the editor locked down while saving", async () => {
+    const user = userEvent.setup();
+    let resolveSave: ((value: unknown) => void) | null = null;
+    personaApi.updatePersona.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    await loadEditor();
+    await user.type(screen.getByLabelText("Name"), "!");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const saveButton = screen.getByRole("button", { name: /Save|Saving/ });
+    await waitFor(() => expect(saveButton).toBeDisabled());
+    expect(screen.getByTestId("persona-save-reason")).toHaveTextContent(/Saving/i);
+    resolveSave!(detail({ name: "My coach!" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("persona-save-reason")).toHaveTextContent(
+        /No unsaved changes/i,
+      ),
+    );
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("confirms leaving with a dirty draft", async () => {
+    const user = userEvent.setup();
+    await loadEditor();
+    await user.type(screen.getByLabelText("Name"), "!");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Discard unsaved changes?",
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByLabelText("Name")).toHaveValue("My coach!");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    const dialog2 = await screen.findByRole("dialog", {
+      name: "Discard unsaved changes?",
+    });
+    await user.click(within(dialog2).getByRole("button", { name: "Discard changes" }));
+    expect(await screen.findByText("list")).toBeInTheDocument();
+  });
+
+  it("uses design tokens and 44px targets for the editor polish controls", async () => {
+    await loadEditor();
+    for (const name of [
+      "Compare revision",
+      "Show",
+      "Copy",
+      "Reset to source",
+      "Back to personas",
+      "Make default",
+    ]) {
+      const button = screen.queryByRole("button", { name });
+      if (button) {
+        expect(button.className).toContain("max-sm:min-h-11");
+        expect(button.className).not.toMatch(/bg-white|text-black/);
+      }
+    }
+    expect(screen.getByTestId("persona-context-row").className).toContain(
+      "border-[var(--as-border)]",
+    );
+    expect(screen.getByTestId("persona-sticky-footer").className).toContain(
+      "sticky",
+    );
   });
 
   it("has no axe violations with the editor and matrix open", async () => {

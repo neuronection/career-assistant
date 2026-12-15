@@ -6167,7 +6167,7 @@
       "sourceLanguage": "Idioma de origen",
       "languageNotes": "Notas de idioma",
       "languageNotesHint": "Se añaden como sugerencia; la directiva del idioma de respuesta sigue teniendo prioridad. Hasta 500 caracteres.",
-      "generation": "Límites de generación (solo lectura)",
+      "generation": "Generación",
       "inheritTools": "Usar las herramientas predeterminadas del producto",
       "inheritToolsOn": "Hasta que lo cambies, la persona hereda todas las herramientas que ya puedes usar.",
       "inheritToolsOff": "Seleccionar herramientas crea un conjunto cerrado. La persona solo puede restringir tus herramientas actuales.",
@@ -6243,7 +6243,7 @@
         "manualUnsupported": "La activación manual aún no es compatible y se trata como desactivada. Elige Siempre, Disponible o Desactivado."
       },
       "locales": {
-        "title": "Versiones localizadas",
+        "title": "Idiomas y locales",
         "hint": "Nombre, descripción y notas de idioma por idioma. Las instrucciones siguen en el idioma de origen en v1.",
         "authored": "Escrita",
         "machine": "Automática",
@@ -6372,7 +6372,49 @@
       "discardDraftNotice": "Borrador descartado.",
       "restoreTitle": "¿Restaurar la versión {{version}}?",
       "restoreBody": "Restaurar la versión {{version}} la publica inmediatamente como nueva versión actual y descarta cualquier borrador pendiente sin publicar. Las nuevas respuestas la usan desde el próximo mensaje.",
-      "restoreConfirm": "Restaurar y publicar"
+      "restoreConfirm": "Restaurar y publicar",
+      "saveCreate": "Guardar y crear",
+      "saveDisabledConflict": "Vuelve a cargar la persona antes de guardar de nuevo.",
+      "saveDisabledInvalid": "Corrige los campos marcados antes de guardar.",
+      "saveDisabledClean": "No hay cambios sin guardar.",
+      "reload": "Recargar persona",
+      "contextTitle": "Modelo y entorno",
+      "modelInfo": "Usa tu modelo de chat configurado y la asignación de tareas. Las personas nunca eligen un LLM.",
+      "openAiSettings": "Abrir ajustes de IA",
+      "immutableKey": "Clave {{key}} · ID {{id}}",
+      "descriptionCounter": "{{count}} / {{max}} caracteres",
+      "sourceBadge": "Origen",
+      "customBadge": "Personalizado",
+      "resetDescription": "Restablecer al origen",
+      "compareRevision": "Comparar revisión",
+      "compareHide": "Ocultar comparación",
+      "compareTitle": "Borrador sin guardar vs versión publicada actual",
+      "compareEmpty": "No hay cambios respecto a la versión publicada actual.",
+      "publishedVersion": "Versión publicada",
+      "unsavedDraft": "Borrador sin guardar",
+      "toolRules": {
+        "title": "Reglas de herramientas",
+        "hint": "Permite, deniega o hereda cada herramienta para esta persona."
+      },
+      "generationHint": "Límites de solo lectura aplicados a las respuestas de esta persona.",
+      "generationDefault": "Usa los valores predeterminados configurados.",
+      "summary": {
+        "none": "Ninguna",
+        "overflow": "+{{count}}",
+        "localized": "{{count}} localizados",
+        "available": "{{count}} disponibles",
+        "enabled": "{{count}} activadas",
+        "default": "Predeterminado"
+      },
+      "previewJson": {
+        "title": "Vista previa JSON",
+        "description": "Carga de contrato de solo lectura para el borrador actual. Solo campos del contrato — sin secretos ni datos internos.",
+        "show": "Mostrar",
+        "hide": "Ocultar",
+        "copy": "Copiar",
+        "copied": "JSON copiado al portapapeles.",
+        "copyFailed": "No se pudo copiar el JSON. Selecciónalo y cópialo manualmente."
+      }
     },
     "fields": {
       "avatar": "Avatar",
@@ -6408,7 +6450,21 @@
       "searchLanguages": "Buscar idiomas",
       "searchLanguagesPlaceholder": "Buscar idiomas…",
       "clear": "Borrar",
-      "noLanguages": "Ningún idioma coincide"
+      "noLanguages": "Ningún idioma coincide",
+      "uploading": "Subiendo…",
+      "uploadProgress": "Subiendo {{percent}}%…",
+      "uploadFailed": "No se pudo subir esa imagen. Inténtalo de nuevo.",
+      "dropActive": "Suelta la imagen para usarla.",
+      "cropTitle": "Recortar imagen",
+      "cropDescription": "Previsualiza el recorte cuadrado y ajusta el zoom o la posición.",
+      "cropArea": "Vista previa del recorte. Usa las flechas para mover y más o menos para ampliar.",
+      "cropZoom": "Zoom",
+      "cropZoomIn": "Acercar",
+      "cropZoomOut": "Alejar",
+      "cropReset": "Restablecer recorte",
+      "cropApply": "Usar imagen",
+      "cancel": "Cancelar",
+      "cropClose": "Cerrar vista previa del recorte"
     },
     "diff": {
       "prompt": "Instrucciones",

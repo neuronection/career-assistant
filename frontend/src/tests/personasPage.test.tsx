@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
@@ -266,6 +266,52 @@ describe("personas list", () => {
 
     await user.click(screen.getByRole("button", { name: "Open Persona 21" }));
     expect(await screen.findByText("editor")).toBeInTheDocument();
+  });
+
+  it("renders asset avatar/tag thumbnails lazily with error fallback and rejects remote URLs", async () => {
+    const assetId = "a".repeat(64);
+    const thumb = `/api/v1/personas/media/${assetId}/thumb`;
+    personaApi.fetchPersonas.mockResolvedValue([
+      persona({
+        id: "p-asset",
+        name: "Asset coach",
+        avatar: { asset_id: assetId, url: thumb },
+        tags: [{ label: "Career", asset_id: assetId, url: thumb }],
+      }),
+      persona({
+        id: "p-remote",
+        name: "Remote coach",
+        is_mine: true,
+        avatar: { url: "https://evil.example/avatar.png" },
+        tags: [{ label: "Remote", image_url: "https://evil.example/logo.png" }],
+      }),
+    ]);
+    renderPersonal();
+    expect(await screen.findByText("Asset coach")).toBeInTheDocument();
+
+    const card = document.querySelector(
+      '[data-as="persona-card"][data-persona-id="p-asset"]',
+    ) as HTMLElement;
+    const avatarImg = card.querySelector(
+      '[data-as="persona-avatar"] img',
+    ) as HTMLImageElement;
+    expect(avatarImg).toHaveAttribute("src", thumb);
+    expect(avatarImg).toHaveAttribute("loading", "lazy");
+    const tagImg = card.querySelector('[data-as="persona-tag-chip"] img') as HTMLImageElement;
+    expect(tagImg).toHaveAttribute("src", thumb);
+    expect(tagImg).toHaveAttribute("loading", "lazy");
+
+    fireEvent.error(avatarImg);
+    await waitFor(() =>
+      expect(card.querySelector('[data-as="persona-avatar"] img')).toBeNull(),
+    );
+    expect(card.querySelector('[data-as="persona-avatar"] svg')).not.toBeNull();
+
+    const remoteCard = document.querySelector(
+      '[data-as="persona-card"][data-persona-id="p-remote"]',
+    ) as HTMLElement;
+    expect(remoteCard.querySelector("img")).toBeNull();
+    expect(remoteCard.innerHTML).not.toContain("evil.example");
   });
 
   it("filters cards by tags and hides delete on read-only rows", async () => {

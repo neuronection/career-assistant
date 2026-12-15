@@ -21,8 +21,24 @@ under `/settings/personas`, instance rows under `/settings/personas-admin`
   `PersonaAccentPicker`, `PersonaLocalesEditor`, `PersonaResponseLanguageField`,
   `PersonaVersionHistory`/`TextDiffView`, `PersonaPublishDialog` and
   `AdminResourceEditor`, with skeleton loading, inline validation, error/retry,
-  dirty guards, discard-draft and a read-only view for non-owned rows. Tool
-  rules model the full `{tool_key, mode}` `inherit|allow|deny` enum
+  dirty guards, discard-draft and a read-only view for non-owned rows. The
+  page is one focused identity block: avatar upload tile with initials/icon/
+  accent fallback, large name, immutable read-only `Key · ID` subtitle, one-line
+  description with a live character counter plus Source/Custom/Reset-to-source
+  indicator, and the tag editor. A context row shows read-only model/runtime
+  copy ("uses your configured chat model / task assignment") and links to AI
+  settings; personas never choose an LLM. The instructions section has a
+  **Compare revision** toggle (unsaved draft vs current published version via
+  `TextDiffView`) and a clear Unsaved changes badge; advanced groups
+  (`Tools`, `Tool rules`, `Skills`, `Generation`, `Languages & locales`) are
+  compact expandable rows with current-value summaries, `+N` overflow,
+  `aria-expanded` keyboard toggles and `#section` deep-link initial state.
+  **Preview JSON** shows a collapsed Show/Hide + Copy contract payload for the
+  current draft (contract fields only, no internal fields; copy success is
+  announced). The sticky footer uses `Save & Create` on create and `Save` on
+  edit, keeps admin `Publish`, disables save while invalid/submitting/conflict
+  with an explanation, and keeps reset/leave/discard/archive confirmations.
+  Tool rules model the full `{tool_key, mode}` `inherit|allow|deny` enum
   (`PersonaToolMatrix`) and round-trip unchanged; publish/version diffs render
   every section (instructions, identity/media, locales, tools, skills) with
   empty states; admin publish refreshes the draft revision and hash on a stale
@@ -33,10 +49,27 @@ under `/settings/personas`, instance rows under `/settings/personas-admin`
   preserved and can be added as custom tags; manual skill activation is disabled
   with an explanation; draft-backed admin rows hide duplicate; compact buttons
   keep 44 px touch targets at `max-sm` and chevrons use reduced motion.
-- `personaAdapter.ts` is the single API↔library boundary: library camelCase
-  (`avatarUrl`, `imageUrl`) maps to contract snake_case (`avatar.data_url`,
-  `tags[].image_url`) and `avatar: null` / `tags: []` clear explicitly; the
-  `personaAdapter.test.ts` fixture pins the real FastAPI payload shape.
+- Avatar/tag uploads use `uploadPersonaMedia` (`POST /personas/media?kind=…`
+  multipart FormData with an `onUploadProgress` callback in
+  `api/personas.ts`; 5 MiB pre-check). The picker maps the returned
+  `{asset_id,url,thumb_url}` to draft asset references and pre-fills the
+  thumbnail; the library handles crop/zoom, drag/drop, paste, progress and
+  removal. Any upload failure (including the `media_upload_disabled` 503
+  rollback flag, network/unavailable endpoint or validation failure) falls back
+  seamlessly to the existing client `data_url` encode path, so existing
+  `data_url` rows and import/export keep working.
+- `personaAdapter.ts` is the single API↔library boundary: it uses the shared
+  library contract helpers to carry `avatar.data_url` and
+  `avatar.{asset_id,url}` / `tags[].image_url` / `tags[].{asset_id,url}` through
+  list/detail/create/update/admin draft/publish/duplicate/restore and preview
+  JSON, mapping to library fields (`avatarUrl`, `avatarAssetId`,
+  `avatarThumbUrl`, tag `imageUrl`/`assetId`/`url`/`thumbUrl`). Detail responses
+  keep full media URLs while lists/bootstrap return `/thumb` paths; cards and
+  picker rows render asset/thumb URLs lazily with deterministic icon/initial
+  fallback. Remote/unsafe URLs are dropped instead of rendered or persisted;
+  `avatar: null` / `tags: []` clear explicitly; the
+  `personaAdapter.test.ts` fixture pins both the real data-URL payload and the
+  asset-reference shapes.
 - The chat picker uses the library `PersonaSwitcher`/`PersonaPickerScreen`
   with tag filters, avatar/tag chips and `onSetDefault`/`onManage`/`onRetry`
   (library 0.99.1 removes the New persona footer and per-row duplicate/copy

@@ -83,6 +83,110 @@ describe("persona library adapter (real API payload)", () => {
     });
   });
 
+  it("round-trips content-addressed avatar and tag asset references", () => {
+    const assetId = "a".repeat(64);
+    const base = `/api/v1/personas/media/${assetId}`;
+    const thumb = `${base}/thumb`;
+    const assetPayload = {
+      ...payload,
+      avatar: { asset_id: assetId, url: thumb },
+      tags: [
+        { label: "Career", icon: "🎯", asset_id: assetId, url: thumb },
+        { label: "Focus" },
+      ],
+    } satisfies Persona;
+
+    expect(apiAvatarToLibrary(assetPayload.avatar)).toEqual({
+      asset_id: assetId,
+      url: thumb,
+    });
+    const libraryTags = apiTagsToLibrary(assetPayload.tags);
+    expect(libraryTags).toEqual([
+      {
+        label: "Career",
+        icon: "🎯",
+        imageUrl: thumb,
+        url: thumb,
+        assetId: assetId,
+        thumbUrl: thumb,
+      },
+      { label: "Focus" },
+    ]);
+
+    const serialized = JSON.stringify(
+      mediaPayloadFromDraft({
+        avatar: apiAvatarToLibrary(assetPayload.avatar),
+        tags: libraryTags,
+      }),
+    );
+    expect(serialized).not.toContain("data_url");
+    expect(serialized).not.toContain("image_url");
+    expect(JSON.parse(serialized)).toEqual({
+      avatar: { asset_id: assetId, url: thumb },
+      tags: [
+        { label: "Career", icon: "🎯", asset_id: assetId, url: thumb },
+        { label: "Focus" },
+      ],
+    });
+
+    const card = personaToCardItem(assetPayload, { t: (key) => key });
+    expect(card).toMatchObject({
+      avatarUrl: thumb,
+      avatarAssetId: assetId,
+      avatarThumbUrl: thumb,
+    });
+    expect(card.tags?.[0]).toMatchObject({
+      assetId,
+      thumbUrl: thumb,
+    });
+  });
+
+  it("keeps full detail URLs while deriving thumb URLs for cards", () => {
+    const assetId = "b".repeat(64);
+    const full = `/api/v1/personas/media/${assetId}`;
+    const thumb = `${full}/thumb`;
+    const detailPayload = {
+      ...payload,
+      avatar: { asset_id: assetId, url: full },
+      tags: [{ label: "Career", asset_id: assetId, url: full }],
+    } satisfies Persona;
+    expect(apiAvatarToLibrary(detailPayload.avatar)).toEqual({
+      asset_id: assetId,
+      url: full,
+    });
+    expect(apiTagsToLibrary(detailPayload.tags)[0]).toMatchObject({
+      imageUrl: full,
+      url: full,
+      assetId,
+      thumbUrl: thumb,
+    });
+    expect(personaToCardItem(detailPayload, { t: (key) => key })).toMatchObject({
+      avatarUrl: full,
+      avatarAssetId: assetId,
+      avatarThumbUrl: thumb,
+    });
+  });
+
+  it("drops remote and unsafe media URLs instead of carrying them", () => {
+    expect(
+      apiAvatarToLibrary({
+        asset_id: null,
+        data_url: null,
+        url: "https://evil.example/avatar.png",
+      }),
+    ).toBeNull();
+    expect(
+      apiTagsToLibrary([{ label: "Bad", image_url: "https://evil.example/logo.png" }]),
+    ).toEqual([{ label: "Bad" }]);
+    expect(libraryAvatarToApi("https://evil.example/avatar.png")).toBeNull();
+    expect(
+      libraryTagsToApi([
+        { label: "Bad", imageUrl: "javascript:alert(1)" },
+        { label: "Bad2", imageUrl: "//evil.example/logo.png" },
+      ]),
+    ).toEqual([{ label: "Bad" }, { label: "Bad2" }]);
+  });
+
   it("keeps default/locked/imported/draft media state on card rows", () => {
     const t = (key: string) => key;
     const card = personaToCardItem(

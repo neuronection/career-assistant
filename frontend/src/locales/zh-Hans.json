@@ -6001,7 +6001,7 @@
       "sourceLanguage": "源语言",
       "languageNotes": "语言说明",
       "languageNotesHint": "作为提示附加；回复语言指令仍然优先。最多 500 个字符。",
-      "generation": "生成边界（只读）",
+      "generation": "生成",
       "inheritTools": "使用产品的默认工具",
       "inheritToolsOn": "在您更改之前，Persona 继承您已能使用的所有工具。",
       "inheritToolsOff": "选择工具会形成一个封闭集合。Persona 只能收窄您现有的工具。",
@@ -6077,7 +6077,7 @@
         "manualUnsupported": "暂不支持手动激活，会按关闭处理。请选择始终、可用或关闭。"
       },
       "locales": {
-        "title": "本地化版本",
+        "title": "语言与区域",
         "hint": "按语言设置名称、描述和语言说明。v1 中指令仍使用源语言。",
         "authored": "人工",
         "machine": "机器",
@@ -6206,7 +6206,49 @@
       "discardDraftNotice": "草稿已丢弃。",
       "restoreTitle": "恢复版本 {{version}}？",
       "restoreBody": "恢复版本 {{version}} 会立即将其发布为新的当前版本，并丢弃任何待处理的未发布草稿。新回复将从下一条消息起使用它。",
-      "restoreConfirm": "恢复并发布"
+      "restoreConfirm": "恢复并发布",
+      "saveCreate": "保存并创建",
+      "saveDisabledConflict": "请先重新加载 persona，然后再保存。",
+      "saveDisabledInvalid": "保存前请修正标出的字段。",
+      "saveDisabledClean": "没有未保存的更改。",
+      "reload": "重新加载 persona",
+      "contextTitle": "模型与运行时",
+      "modelInfo": "使用您配置的聊天模型和任务分配。Persona 绝不选择 LLM。",
+      "openAiSettings": "打开 AI 设置",
+      "immutableKey": "键 {{key}} · ID {{id}}",
+      "descriptionCounter": "{{count}} / {{max}} 个字符",
+      "sourceBadge": "来源",
+      "customBadge": "自定义",
+      "resetDescription": "重置为来源",
+      "compareRevision": "比较修订",
+      "compareHide": "隐藏比较",
+      "compareTitle": "未保存草稿与当前已发布版本",
+      "compareEmpty": "与当前已发布版本相比没有更改。",
+      "publishedVersion": "已发布版本",
+      "unsavedDraft": "未保存草稿",
+      "toolRules": {
+        "title": "工具规则",
+        "hint": "为此 persona 允许、拒绝或继承每项工具。"
+      },
+      "generationHint": "应用于此 persona 回复的只读限制。",
+      "generationDefault": "使用已配置的默认值。",
+      "summary": {
+        "none": "无",
+        "overflow": "+{{count}}",
+        "localized": "{{count}} 个本地化",
+        "available": "{{count}} 个可用",
+        "enabled": "{{count}} 个已启用",
+        "default": "默认"
+      },
+      "previewJson": {
+        "title": "预览 JSON",
+        "description": "当前草稿的只读契约载荷。仅包含契约字段——没有密钥或内部数据。",
+        "show": "显示",
+        "hide": "隐藏",
+        "copy": "复制",
+        "copied": "已将 JSON 复制到剪贴板。",
+        "copyFailed": "无法复制 JSON。请选择并手动复制。"
+      }
     },
     "fields": {
       "avatar": "头像",
@@ -6242,7 +6284,21 @@
       "searchLanguages": "搜索语言",
       "searchLanguagesPlaceholder": "搜索语言…",
       "clear": "清除",
-      "noLanguages": "没有匹配的语言"
+      "noLanguages": "没有匹配的语言",
+      "uploading": "正在上传…",
+      "uploadProgress": "正在上传 {{percent}}%…",
+      "uploadFailed": "无法上传该图片。请重试。",
+      "dropActive": "拖放图片以使用。",
+      "cropTitle": "裁剪图片",
+      "cropDescription": "预览方形裁剪并调整缩放或位置。",
+      "cropArea": "裁剪预览。使用方向键移动，加号或减号缩放。",
+      "cropZoom": "缩放",
+      "cropZoomIn": "放大",
+      "cropZoomOut": "缩小",
+      "cropReset": "重置裁剪",
+      "cropApply": "使用图片",
+      "cancel": "取消",
+      "cropClose": "关闭裁剪预览"
     },
     "diff": {
       "prompt": "指令",

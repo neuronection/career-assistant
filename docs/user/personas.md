@@ -31,37 +31,58 @@ default, version history, and delete for your own rows.
 
 The editor covers:
 
-- **Identity** — avatar upload (PNG/JPEG/WebP, cropped square; icon/accent
-  fallback), name (1–40, unique across your personas and published shared
-  personas after Unicode normalization/case folding), one-line description,
-  the full contract icon and accent vocabulary, and up to eight tags with an
-  optional short icon/emoji or small uploaded logo.
+- **Identity** — avatar upload (PNG/JPEG/WebP, cropped square; drag/drop, paste
+  and mobile picker/camera input; icon/initials/accent fallback), name (1–40,
+  unique across your personas and published shared personas after Unicode
+  normalization/case folding), a read-only **Key · ID** subtitle once saved, a
+  one-line description with a live character counter and Source/Custom reset
+  control, the full contract icon and accent vocabulary, and up to eight tags
+  with an optional short icon/emoji or small uploaded logo. Uploaded images are
+  stored as authenticated content-addressed assets with thumbnails; if the
+  upload endpoint is unavailable or disabled (the `ai.personas_media_upload_enabled`
+  rollback flag) the editor transparently falls back to the portable inline
+  image format, and existing inline images keep working.
+- **Model & runtime** — read-only info explaining that the persona uses your
+  configured chat model and task assignment (a persona never chooses an LLM),
+  with a link to AI settings.
 - **Instructions** — plain text with the career variable chips. Unknown
   variables and the 8 KB hard cap block saving; the preview uses sample values
-  only. Reply language is a searchable Auto/Combobox control.
-- **Tools** — inherit the product defaults, or set each tool's rule to
-  **Inherit**, **Allow** or **Deny**. The matrix shows risk badges, tools you
-  have not been granted, and the always-on `load_skill` row. It only narrows
-  what you already have, and every stored rule state is preserved.
+  only. Reply language is a searchable Auto/Combobox control. **Compare
+  revision** opens a diff between your unsaved draft and the current published
+  version, and **Unsaved changes** is shown clearly while editing.
+- **Tools / Tool rules** — inherit the product defaults, or set each tool's
+  rule to **Inherit**, **Allow** or **Deny**. The matrix shows risk badges,
+  tools you have not been granted, and the always-on `load_skill` row. It only
+  narrows what you already have, and every stored rule state is preserved.
 - **Skills** — when the instance has published skill packs, choose the
   activation, an optional pinned version (otherwise the latest published one)
   and default variables; both selections are Comboboxes. Manual activation is
   not supported yet and is disabled with an explanation.
-- **Localized versions** — a locale dropdown with source/authored/machine/
+- **Generation** — read-only bounds applied to replies, or the configured
+  defaults.
+- **Languages & locales** — a locale dropdown with source/authored/machine/
   needs-review/not-localized badges and per-locale name, description and
   language notes; the **Source language** select lives here. Any valid BCP-47
   tag (including tags outside the six product locales, e.g. `pt-BR`) is
   preserved and can be added with the custom locale field. Instructions stay
   in the source language in v1. Locale names, descriptions and notes are
   length-checked with inline errors.
+- **Preview JSON** — Show/Hide and Copy for the read-only contract payload of
+  the current draft (contract fields only, no secrets or internal data).
 - **Version history** — compare any version in a side-by-side diff (personal
   versions use your own diff route); the version list/labels remain available
   while comparing. Restoring is an admin action.
 - **Default** — make this persona the one new conversations start with.
 
-Save with the button or `Cmd`/`Ctrl`+`S`. Unsaved changes guard navigation and
-a reload; a failed save keeps your draft and offers Retry. Duplicate turns any
-visible persona into your own copy and names any tools that had to be dropped.
+Tools, tool rules, skills, generation and locales are compact expandable rows
+with a current-value summary (`+N` when long) that expand inline from the
+keyboard and can be deep-linked. Save with the sticky footer button (`Save &
+Create` on new personas, `Save` on edits) or `Cmd`/`Ctrl`+`S`. The save button
+is disabled with an explanation while the form is invalid, saving or in
+conflict; the footer also carries admin Publish. Unsaved changes guard
+navigation and a reload, Cancel/discard and archive ask for confirmation, and a
+failed save keeps your draft and offers Retry. Duplicate turns any visible
+persona into your own copy and names any tools that had to be dropped.
 When opened from a card or settings route, the focused settings shell shows a
 single settings menu and a history-aware **Back to app** control instead of the
 primary app sidebar; the persona editor keeps **Back to personas** in its own
