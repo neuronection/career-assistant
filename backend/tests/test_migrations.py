@@ -17,7 +17,7 @@ from alembic.config import Config
 
 from alembic import command
 
-BASELINE = "0031"
+BASELINE = "0032"
 
 
 def _configured() -> Config:

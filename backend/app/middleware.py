@@ -283,6 +283,11 @@ class ProfileBindingMiddleware:
 
 
 PERSONA_MAX_REQUEST_BYTES = 2 * 1024 * 1024
+PERSONA_MEDIA_MAX_REQUEST_BYTES = 5 * 1024 * 1024
+_PERSONA_MEDIA_UPLOAD_PATHS = (
+    "/api/v1/personas/media",
+    "/api/v1/ai/personas/media",
+)
 _PERSONA_BODY_PREFIXES = (
     "/api/v1/personas",
     "/api/v1/admin/personas",
@@ -293,6 +298,12 @@ _PERSONA_BODY_PREFIXES = (
     "/api/v1/ai/persona-defaults",
     "/api/v1/ai/admin/persona-defaults",
 )
+
+
+def _persona_body_limit(path: str, method: str) -> int:
+    if method == "POST" and path in _PERSONA_MEDIA_UPLOAD_PATHS:
+        return PERSONA_MEDIA_MAX_REQUEST_BYTES
+    return PERSONA_MAX_REQUEST_BYTES
 
 
 async def _send_persona_payload_too_large(send) -> None:
@@ -347,10 +358,11 @@ class PersonaBodyLimitMiddleware:
             key.decode("latin-1").lower(): value.decode("latin-1")
             for key, value in scope.get("headers", [])
         }
+        limit = _persona_body_limit(path, str(scope.get("method") or ""))
         raw = headers.get("content-length")
         if raw is not None:
             try:
-                too_large = int(raw) > PERSONA_MAX_REQUEST_BYTES
+                too_large = int(raw) > limit
             except ValueError:
                 too_large = False
             if too_large:
@@ -365,7 +377,7 @@ class PersonaBodyLimitMiddleware:
                 break
             chunk = message.get("body") or b""
             total += len(chunk)
-            if total > PERSONA_MAX_REQUEST_BYTES:
+            if total > limit:
                 await _send_persona_payload_too_large(send)
                 return
             buffered.append(message)

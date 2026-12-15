@@ -360,6 +360,11 @@ class Settings(BaseSettings):
     # Persona media writes per user per minute (0 disables the bucket). The
     # global default bucket still applies; this bounds upload-heavy edits.
     ratelimit_persona_writes: int = 60
+    # Rollback kill-switch for server-mediated persona media uploads; the
+    # DB instance setting `ai.personas_media_upload_enabled` overrides it.
+    # Disabled rejects uploads (503 media_upload_disabled) while existing
+    # asset references stay readable and inline data_url writes still work.
+    personas_media_upload_enabled: bool = True
 
     # Local data directory (desktop profile). Empty → platform default
     # (default_data_dir above). Auth keys and per-instance state live in

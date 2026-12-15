@@ -312,6 +312,8 @@ class CareerUserStore:
     @staticmethod
     def _delete_uploaded_files(session: Session, user_id: uuid.UUID) -> None:
         from app.models.document_model import Document
+        from app.models.persona_model import AIPersonaMediaAsset
+        from app.services.persona_media_store import delete_asset_objects_sync
         from app.services.profile.document_storage import DocumentStorage
         from app.storage.object_storage import StorageError
 
@@ -323,6 +325,10 @@ class CareerUserStore:
             # read-only (the orphan is collectable).
             with contextlib.suppress(StorageError, OSError):
                 storage.delete(document)
+        assets = session.scalars(
+            select(AIPersonaMediaAsset).where(AIPersonaMediaAsset.owner_user_id == user_id)
+        ).all()
+        delete_asset_objects_sync(assets)
 
     def activity_counts(self) -> dict[str, int]:
         """Product-defined activity per user (identity-auth §12): match

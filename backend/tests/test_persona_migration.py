@@ -27,6 +27,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 PERSONA_TABLES = {
     "ai_personas",
     "ai_persona_drafts",
+    "ai_persona_media_assets",
     "ai_persona_versions",
     "ai_persona_locales",
     "ai_persona_tool_rules",
@@ -83,6 +84,17 @@ def test_persona_migration_roundtrips_on_sqlite(tmp_path, monkeypatch):
     tables = _tables(path)
     assert tables >= PERSONA_TABLES
     assert {"avatar", "tags"} <= _columns(path, "ai_personas")
+    assert {
+        "asset_id",
+        "sha256",
+        "object_key",
+        "thumb_object_key",
+        "bytes",
+        "thumb_width",
+        "thumb_height",
+        "thumb_bytes",
+    } <= _columns(path, "ai_persona_media_assets")
+    assert {"data", "thumb_data"}.isdisjoint(_columns(path, "ai_persona_media_assets"))
     assert {"persona_id", "persona_locale"} <= _columns(path, "chat_sessions")
     assert {
         "persona_version_id",

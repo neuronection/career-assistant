@@ -257,9 +257,21 @@ scan claim. Personas apply data-minimization, log/audit/error redaction and
 server-side media hardening: only typed bounded metadata and re-encoded images
 without EXIF/GPS are stored; audit rows carry ids/keys/hashes/reasons only
 (never raw prompt, description, tag, locale, provider payload or media);
-validation errors do not echo raw payloads; persona writes are body-capped,
-rate-limited, ownership-checked, admin step-up gated where instance-scoped,
-and audited in the same transaction as the mutation.
+validation errors do not echo raw payloads; persona writes are body-capped
+(2 MiB JSON; 5 MiB raw media upload before re-encode), rate-limited,
+ownership-checked, admin step-up gated where instance-scoped, and audited in
+the same transaction as the mutation. Uploaded persona media bytes live in the configured family object store
+(local filesystem on desktop/self-host, S3/Azure Blob on cloud deployments)
+under content-addressed tenant/user-scoped keys with metadata-only DB rows and
+bounded thumbnails; media is served only to authenticated callers who own the
+asset or see a referencing persona (404 otherwise; provider failures map to
+clean 503s with no detail leak) with private immutable cache headers and
+`nosniff`, objects + metadata are reclaimed when unreferenced, and media is
+covered by local backup/restore (object root) and export (bytes read from the
+store); the
+`ai.personas_media_upload_enabled` instance setting (or
+`CAREER_PERSONAS_MEDIA_UPLOAD_ENABLED` fallback) can disable uploads without
+breaking existing references or inline data URLs.
 
 ## The AI trust boundary
 

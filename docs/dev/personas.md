@@ -156,38 +156,100 @@ deterministic contract slugs (≤64, min 2) with deterministic collision suffixe
 
 ## Avatar and tag media validation
 
-Personas may carry an optional `avatar` (`{data_url}`) and up to eight authored
-`tags` (`{label, icon?, image_url?}`), stored on the identity row (migration
-`0030`; draft copies live on `ai_persona_drafts`) and returned by
-list/bootstrap/detail. Media is server-mediated and fails closed:
+Personas may carry an optional `avatar` (`{data_url}` or `{asset_id, url?}`) and
+up to eight authored `tags` (`{label, icon?, image_url?, asset_id?, url?}`),
+stored on the identity row (migrations `0030`/`0032`; draft copies live on
+`ai_persona_drafts`) and returned by list/bootstrap/detail. Media is
+server-mediated and fails closed:
 
-- Only `data:image/(png|jpeg|webp);base64,...` is accepted; remote URLs, SVG
-  and other types are 422 (`invalid_avatar` / `invalid_tags`).
+- Only `data:image/(png|jpeg|webp);base64,...` or a same-origin uploaded asset
+  reference is accepted; remote URLs, arbitrary schemes/query/traversal, SVG
+  and other types are 422 (`invalid_avatar` / `invalid_tags`). `url` requires
+  `asset_id` and must match `/api/v1/personas/media/<sha256>` or its `/thumb`
+  variant; the server canonicalizes the reference from `asset_id`.
 - The base64 payload length is checked **before decoding** against the decoded
   cap; decoded caps are 96 KiB avatar, 32 KiB per tag logo, and 350 KiB
-  aggregate avatar + tag media per persona request.
+  aggregate avatar + tag media per persona request (referenced asset canonical
+  sizes count toward the aggregate too).
 - Pillow decodes the header and payload (dimension cap 4096×4096 and pixel cap
   16.7M, decompression-bomb warnings fail closed); magic bytes and Pillow
   format must match the declared MIME. Animated images (GIF rejected by type;
   animated WebP/APNG by frame count) and corrupt/truncated data fail with 422.
 - EXIF orientation is applied, EXIF/GPS and metadata are stripped, the image is
   re-encoded canonically in its declared PNG/JPEG/WebP format (long edge
-  downscaled to 1024 avatar / 512 tag), and an output still over the decoded
+  downscaled to 512 avatar / 128 tag), and an output still over the decoded
   cap is rejected.
 - Labels are trimmed to 1–32 chars and unique case-insensitively after NFKC
   normalization; optional icons are ≤16 chars and empty optional values are
   dropped. Error messages never echo tag/label content.
+
+### Uploaded asset references
+
+`POST /api/v1/personas/media?kind=avatar|tag` accepts multipart/form-data with
+one `file` field (documented in OpenAPI), requires the current session, and is
+rate-limited with the persona write bucket. The raw multipart body is capped at
+5 MiB before decoding (413 `payload_too_large`, stream-counted for
+chunked/headerless bodies); the same image validation/re-encode pipeline
+applies (magic/MIME match, dimension/pixel caps, animation/SVG/GIF/decompression
+bomb rejection, EXIF/GPS strip + orientation, canonical output avatar
+≤512×512 and ≤96 KiB, tag ≤128×128 and ≤32 KiB). The server stores canonical
+bytes plus a bounded thumbnail (avatar ≤128×128, tag ≤64×64) in the configured
+family object store (`app.storage`: local filesystem on desktop/self-host, S3
+or Azure Blob on cloud deployments) under opaque tenant/user-scoped
+content-addressed keys (`tenants/<owner_user_id>/persona-media/<sha256>` and
+`…/<sha256>-thumb`; no user filenames or public bucket URLs). Metadata rows in
+`ai_persona_media_assets`, keyed per uploader by the lowercase SHA-256 content
+address and kind, keep only the content type/dimensions/sizes and object keys
+(no inline blobs). The response is `PersonaMediaAssetRead`
+`{asset_id, kind, url, thumb_url, width, height, bytes, content_type, sha256}`.
+Object I/O runs through `anyio.to_thread` with the `current_store()` seam; a
+metadata row is inserted only after both puts succeed and partial put/flush
+failures delete any already-written object. The same content id re-uploads
+idempotently. Persona create/update/admin/draft writes accept
+`{asset_id, url?}` references after verifying the asset exists for the caller
+(owned or referenced by a visible published system persona), matches the media
+kind (avatar vs tag), and the URL is canonical; unknown/mismatched references
+are typed 422s. Draft staging, publish promotion, restore and duplicate all
+preserve references; duplicate copies share the content-addressed asset row and
+objects.
+
+`GET /api/v1/personas/media/{asset_id}` and `/thumb` require the current user,
+read the object from the configured store for owned assets or assets referenced
+by a persona visible to that user (cross-user/cross-tenant and
+unknown/malformed ids or missing objects are 404), map provider storage errors
+to clean 503s without leaking provider detail, and return the stored canonical
+content type with `Cache-Control: private, max-age=31536000, immutable`, a
+content-address `ETag` and `X-Content-Type-Options: nosniff`.
+Reference shapes carry `asset_id` + canonical `url` with no base64 payload:
+detail/editor responses use the full media path, while list/bootstrap responses
+use the `/thumb` path. Existing `data_url` rows remain validated and served
+unchanged, and list/bootstrap apply the 512 KiB aggregate data-URL budget plus
+`limit`/`offset` paging.
+
+Replacing media, deleting a persona, archiving a system persona, discarding a
+draft or publishing over an old identity reclaims object bytes (canonical +
+thumb) and metadata rows whose content id no live persona or draft references;
+assets still shared by another persona (for example a duplicate) are kept.
+Account deletion cascades metadata through the uploader foreign key and the
+auth-store erasure hook removes owned objects; `purge_owner_assets` deletes both
+owned objects and rows. The user export archive reads media bytes from object
+storage and includes `persona_media.json` + `persona_media/` files; desktop
+SQLite backup/restore carries the local object-store root under `uploads/`
+(cloud deployments rely on the configured object provider for blob durability). The operator kill-switch is the instance setting
+`ai.personas_media_upload_enabled` (default true; `CAREER_PERSONAS_MEDIA_UPLOAD_ENABLED`
+is the default fallback while the setting row is absent). When disabled, uploads
+return 503 `media_upload_disabled` and new client asset references are rejected
+the same way, while existing asset references stay readable and `data_url`
+writes continue to work.
 
 PATCH semantics are explicit: omitted fields preserve, `avatar: null` clears
 the avatar, and `tags: null` or `tags: []` clears tags. Persona mutation bodies
 are capped at 2 MiB before JSON parsing (413 `payload_too_large`); the
 middleware counts the actual request stream (including chunked/headerless
 requests without `Content-Length`) and replays valid bodies, while both routers
-keep the header fast-path check. Persona writes have a per-user rate bucket
+keep the header fast-path check. The upload route's raw body cap is 5 MiB.
+Persona writes have a per-user rate bucket
 (`CAREER_RATELIMIT_PERSONA_WRITES`, default 60/min, 429 `rate_limited`).
-List/bootstrap responses return `data:` URLs only and apply a 512 KiB aggregate
-media budget (later rows' images are stripped) plus `limit`/`offset` paging on
-list endpoints.
 
 ## Contract limits and migration policy
 
@@ -198,8 +260,13 @@ name ≤40, description ≤120, language notes ≤500, locale code ≤35 with
 `max_tokens` ≤65536 and `stop` ≤4 items of 1–64 chars, icons and accents from
 the closed contract vocabularies, tool rule modes `inherit|allow|deny`.
 
-Migration `0031_persona_draft_limits` adds the draft table, aligns the
-column/check limits and normalizes legacy data in a documented one-way policy:
+Migration `0032_persona_media_assets` adds the per-uploader content-addressed
+persona media metadata table (content type/dimensions/size, opaque canonical +
+thumbnail object keys, unique `(owner_user_id, asset_id, kind)` with uploader
+cascade) used by uploaded avatar/tag references; the bytes themselves live in
+the configured family object store (local/S3/Azure Blob). Migration `0031_persona_draft_limits` adds the draft
+table, aligns the column/check limits and normalizes legacy data in a documented
+one-way policy:
 overlong names/descriptions/notes/prompt/locale fields are truncated to the
 contract limit (name collisions get deterministic numeric suffixes and keys
 are re-slugged when needed), legacy seed icons/accents are mapped
@@ -256,7 +323,17 @@ Tests cover audit/error redaction and injected audit-failure rollback.
   `Content-Length`), dead-helper/seed contract checks.
 - `backend/tests/test_persona_authz.py` — authz, IDOR, validation, alias parity,
   media round-trip.
-- `backend/tests/test_persona_migration.py` — 0027–0031 upgrade/downgrade on
+- `backend/tests/test_persona_media_upload.py` — upload canonical caps,
+  thumbnails, EXIF strip/orientation, oversize/malformed/bomb/animation/SVG/MIME
+  rejections, kill-switch rollback, rate limit, metadata-only rows with
+  tenant-scoped object keys + bytes in the configured store, asset-reference
+  detail/list/bootstrap shapes and 422 validation, admin draft/publish
+  preservation, duplicate sharing with replace/delete/archive/draft reclaim,
+  cross-user/identical-content authz/unknown/malformed paths, missing-object
+  404 + clean storage-error 503s, purge/account-erasure cascade, fake
+  non-local object-store/partial-put cleanup, export and desktop local
+  object-root backup/restore media inclusion.
+- `backend/tests/test_persona_migration.py` — 0027–0032 upgrade/downgrade on
   SQLite + Postgres, legacy normalization/backfill, seeds, inventories.
 - `backend/tests/test_openapi_contract.py` / `test_api_surface.py` — OpenAPI
   schema limits/provenance and canonical/alias route manifests.

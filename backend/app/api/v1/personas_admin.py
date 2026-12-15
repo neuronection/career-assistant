@@ -92,8 +92,10 @@ def _persona_out(
     user: User,
     default_id: uuid.UUID | None = None,
     default_locked: bool = False,
+    thumbnail: bool = False,
 ) -> PersonaOut:
     identity = persona_service.effective_identity(persona)
+    avatar, tags = persona_service.display_persona_media(identity, thumbnail=thumbnail)
     is_default = bool(default_id is not None and persona.id == default_id)
     return PersonaOut(
         id=persona.id,
@@ -103,8 +105,8 @@ def _persona_out(
         description=identity["description"],
         icon=identity["icon"],
         accent=identity["accent"],
-        avatar=identity["avatar"],
-        tags=list(identity["tags"] or []),
+        avatar=avatar,
+        tags=tags,
         status=persona.status,
         copyable=persona.copyable,
         forked_from_id=persona.forked_from_id,
@@ -189,7 +191,14 @@ async def list_personas(
     default_id, locked = await persona_service.persona_out_default_state(db, admin, admin=True)
     persona_service.enforce_list_media_budget(rows)
     return [
-        _persona_out(row, user=admin, default_id=default_id, default_locked=locked) for row in rows
+        _persona_out(
+            row,
+            user=admin,
+            default_id=default_id,
+            default_locked=locked,
+            thumbnail=True,
+        )
+        for row in rows
     ]
 
 

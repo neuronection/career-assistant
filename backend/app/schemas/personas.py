@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
 LOCALE_PATTERN = r"^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"
 PersonaIcon = Literal[
@@ -106,13 +106,57 @@ class PersonaVersionOut(BaseModel):
 
 
 class PersonaAvatar(_StrictModel):
-    data_url: str
+    data_url: str | None = None
+    asset_id: str | None = None
+    url: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler):
+        data = handler(self)
+        if self.data_url is None:
+            data.pop("data_url", None)
+        if self.asset_id is not None:
+            data.pop("data_url", None)
+            if self.url is None:
+                data.pop("url", None)
+        else:
+            data.pop("asset_id", None)
+            data.pop("url", None)
+        return data
 
 
 class PersonaTag(_StrictModel):
     label: str
     icon: str | None = None
     image_url: str | None = None
+    asset_id: str | None = None
+    url: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler):
+        data = handler(self)
+        if self.asset_id is not None:
+            data.pop("image_url", None)
+            if self.icon is None:
+                data.pop("icon", None)
+            if self.url is None:
+                data.pop("url", None)
+        else:
+            data.pop("asset_id", None)
+            data.pop("url", None)
+        return data
+
+
+class PersonaMediaAssetRead(BaseModel):
+    asset_id: str
+    kind: Literal["avatar", "tag"]
+    url: str
+    thumb_url: str
+    width: int
+    height: int
+    bytes: int
+    content_type: str
+    sha256: str
 
 
 class PersonaCreate(_StrictModel):
