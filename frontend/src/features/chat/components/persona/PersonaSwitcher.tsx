@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
@@ -213,7 +213,6 @@ function usePersonaActions(close: () => void) {
   // editor. onManage remains the picker entry point to that page.
   const navigate = useNavigate();
   const chat = useCareerChatContext();
-  const [actionError, setActionError] = useState<string | null>(null);
 
   const select = (persona: PersonaItem) => {
     close();
@@ -227,12 +226,10 @@ function usePersonaActions(close: () => void) {
     void chat.setDefaultPersona(apiPersona(persona));
   };
   const retry = () => {
-    if (actionError) setActionError(null);
-    else chat.retryPersonas();
+    chat.retryPersonas();
   };
   return {
     chat,
-    actionError,
     select,
     manage,
     setDefault,
@@ -260,9 +257,9 @@ function PersonaPickerControls({
         chat.personaBootstrap?.default?.locked ? undefined : actions.setDefault
       }
       onManage={actions.manage}
-      onRetry={chat.personaError || actions.actionError ? actions.retry : undefined}
+      onRetry={chat.personaError ? actions.retry : undefined}
       loading={chat.personaLoading}
-      error={actions.actionError ?? chat.personaError}
+      error={chat.personaError}
       size={variant === "page" ? "md" : "sm"}
       disabled={!chat.personaOnline}
       disabledReason={chat.personaOnline ? undefined : t("chat.persona.offline")}
@@ -339,10 +336,10 @@ export function PersonaInlinePicker() {
           chat.personaBootstrap?.default?.locked ? undefined : actions.setDefault
         }
         onManage={actions.manage}
-        onRetry={chat.personaError || actions.actionError ? actions.retry : undefined}
+        onRetry={chat.personaError ? actions.retry : undefined}
         onClose={close}
         loading={chat.personaLoading}
-        error={actions.actionError ?? chat.personaError}
+        error={chat.personaError}
         labels={labels}
         autoFocusSearch
       />

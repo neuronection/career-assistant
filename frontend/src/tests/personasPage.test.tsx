@@ -44,7 +44,7 @@ function persona(overrides: Record<string, unknown> = {}) {
     scope: "user",
     name: "My coach",
     description: "Blunt interview practice.",
-    icon: "bot",
+    icon: "sparkles",
     accent: "ai",
     status: "draft",
     copyable: true,
@@ -235,6 +235,14 @@ describe("personas list", () => {
     await expectNoA11yViolations(screen.getByTestId("settings-personas"));
   });
 
+  it("uses 44px touch targets for the list's compact buttons", async () => {
+    renderPersonal();
+    await screen.findByText("My coach");
+    expect(screen.getByRole("button", { name: "New persona" }).className).toContain(
+      "max-sm:min-h-11",
+    );
+  });
+
   it("paginates the card grid and opens a card on its deep-linkable route", async () => {
     const user = userEvent.setup();
     const many = Array.from({ length: 25 }, (_, index) =>
@@ -347,8 +355,108 @@ describe("instance personas admin", () => {
       expect(personaApi.publishPersona).toHaveBeenCalledWith("p-admin", {
         change_note: "Tightened the intro.",
         confirm_diff_hash: "diff-hash",
+        expected_revision: 0,
       }),
     );
+  });
+
+  it("retries a stale publish with the refreshed revision and diff hash", async () => {
+    const user = userEvent.setup();
+    const listed = persona({
+      id: "p-admin",
+      key: "career-general",
+      scope: "system",
+      name: "General guide",
+      status: "published",
+      has_draft: true,
+      draft_revision: 3,
+      is_mine: false,
+    });
+    personaApi.listAdminPersonas.mockResolvedValue([listed]);
+    const firstDetail = detail({ ...listed, draft_revision: 3, has_draft: true });
+    const freshDetail = detail({ ...listed, draft_revision: 4, has_draft: true });
+    let fetches = 0;
+    personaApi.fetchAdminPersona.mockImplementation(async () => {
+      fetches += 1;
+      return fetches === 1 ? firstDetail : freshDetail;
+    });
+    personaApi.diffPersonaVersion
+      .mockResolvedValueOnce({
+        diff_hash: "hash-old",
+        from_version: 2,
+        to_version: 3,
+        prompt_diff: "+ Old change.",
+        identity_diff: [],
+        locale_diff: [],
+        tool_diff: [],
+        skill_diff: [],
+      })
+      .mockResolvedValueOnce({
+        diff_hash: "hash-new",
+        from_version: 2,
+        to_version: 3,
+        prompt_diff: "+ New change.",
+        identity_diff: [],
+        locale_diff: [],
+        tool_diff: [],
+        skill_diff: [],
+      });
+    const stale = Object.assign(new Error("changed"), { name: "PersonaApiError" });
+    personaApi.asPersonaApiError.mockImplementation((error: unknown) => {
+      if (error === stale) {
+        return { status: 409, code: "diff_changed", message: "The draft changed" };
+      }
+      return {
+        status: 500,
+        code: null,
+        message: error instanceof Error ? error.message : String(error),
+      };
+    });
+    personaApi.publishPersona
+      .mockRejectedValueOnce(stale)
+      .mockResolvedValueOnce(persona({ id: "p-admin", status: "published" }));
+    renderAdmin();
+
+    await user.click(await screen.findByRole("button", { name: "Publish General guide" }));
+    await user.type(await screen.findByLabelText("Change note"), "Retry me");
+    await user.click(screen.getByRole("button", { name: "Publish version" }));
+    expect(
+      await screen.findByText(/draft changed since you opened this dialog/i),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("+ New change.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Publish version" }));
+    await waitFor(() =>
+      expect(personaApi.publishPersona).toHaveBeenLastCalledWith("p-admin", {
+        change_note: "Retry me",
+        confirm_diff_hash: "hash-new",
+        expected_revision: 4,
+      }),
+    );
+  });
+
+  it("renders identity/media-only diffs in the admin publish dialog", async () => {
+    const user = userEvent.setup();
+    personaApi.diffPersonaVersion.mockResolvedValue({
+      diff_hash: "identity-hash",
+      from_version: 1,
+      to_version: 2,
+      prompt_diff: "",
+      identity_diff: [{ key: "avatar", before: null, after: { sha256: "abc" } }],
+      locale_diff: [],
+      tool_diff: [],
+      skill_diff: [],
+    });
+    renderAdmin();
+
+    await user.click(await screen.findByRole("button", { name: "Publish General guide" }));
+    const sections = await screen.findByTestId("persona-diff-sections");
+    expect(within(sections).getByText("Identity & media")).toBeInTheDocument();
+    expect(within(sections).getByText("Avatar:")).toBeInTheDocument();
+    expect(within(sections).getByText("Image attached")).toBeInTheDocument();
+    expect(within(sections).getByText("No instruction changes.")).toBeInTheDocument();
+    expect(within(sections).getByText("No locale changes.")).toBeInTheDocument();
+    expect(within(sections).getByText("No tool changes.")).toBeInTheDocument();
+    expect(within(sections).getByText("No skill changes.")).toBeInTheDocument();
   });
 
   it("locks the instance default from the header", async () => {
@@ -370,7 +478,7 @@ describe("instance personas admin", () => {
     expect(personaApi.listAdminPersonas).not.toHaveBeenCalled();
   });
 
-  it("shows a draft-pending badge and duplicates via the scoped admin endpoint", async () => {
+  it("hides duplicate on draft-backed rows and duplicates clean rows via the admin endpoint", async () => {
     const user = userEvent.setup();
     personaApi.listAdminPersonas.mockResolvedValue([
       persona({
@@ -382,17 +490,26 @@ describe("instance personas admin", () => {
         has_draft: true,
         draft_revision: 3,
       }),
+      persona({
+        id: "p-clean",
+        key: "career-clean",
+        scope: "system",
+        name: "Clean guide",
+        status: "published",
+        has_draft: false,
+      }),
     ]);
     personaApi.duplicateAdminPersona.mockResolvedValue(
-      persona({ id: "p-copy", name: "Copy of General guide", scope: "system" }),
+      persona({ id: "p-copy", name: "Copy of Clean guide", scope: "system" }),
     );
     renderAdmin();
     expect(await screen.findByText("Draft pending")).toBeInTheDocument();
-    await user.click(
-      screen.getByRole("button", { name: "Duplicate General guide" }),
-    );
+    expect(
+      screen.queryByRole("button", { name: "Duplicate General guide" }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Duplicate Clean guide" }));
     await waitFor(() =>
-      expect(personaApi.duplicateAdminPersona).toHaveBeenCalledWith("p-admin"),
+      expect(personaApi.duplicateAdminPersona).toHaveBeenCalledWith("p-clean"),
     );
   });
 

@@ -249,7 +249,12 @@ export function Personas() {
         title={t("personas.list.title")}
         description={t("personas.list.description")}
         actions={
-          <Button type="button" size="sm" onClick={() => navigate("/settings/personas/new")}>
+          <Button
+            type="button"
+            size="sm"
+            className="max-sm:min-h-11"
+            onClick={() => navigate("/settings/personas/new")}
+          >
             <Plus className="h-4 w-4" aria-hidden />
             {t("personas.list.new")}
           </Button>
@@ -365,6 +370,7 @@ export function Personas() {
                 type="button"
                 size="sm"
                 variant="outline"
+                className="max-sm:min-h-11"
                 disabled={safePage <= 1}
                 onClick={() => setPage(Math.max(1, safePage - 1))}
               >
@@ -374,6 +380,7 @@ export function Personas() {
                 type="button"
                 size="sm"
                 variant="outline"
+                className="max-sm:min-h-11"
                 disabled={safePage >= totalPages}
                 onClick={() => setPage(Math.min(totalPages, safePage + 1))}
               >

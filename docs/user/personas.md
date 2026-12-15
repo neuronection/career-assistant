@@ -32,25 +32,31 @@ default, version history, and delete for your own rows.
 The editor covers:
 
 - **Identity** — avatar upload (PNG/JPEG/WebP, cropped square; icon/accent
-  fallback), name (1–40, unique within your scope), one-line description,
+  fallback), name (1–40, unique across your personas and published shared
+  personas after Unicode normalization/case folding), one-line description,
   the full contract icon and accent vocabulary, and up to eight tags with an
   optional short icon/emoji or small uploaded logo.
 - **Instructions** — plain text with the career variable chips. Unknown
   variables and the 8 KB hard cap block saving; the preview uses sample values
   only. Reply language is a searchable Auto/Combobox control.
-- **Tools** — inherit the product defaults, or switch to a closed set. The
-  matrix shows risk badges, tools you have not been granted, and the always-on
-  `load_skill` row. It only narrows what you already have.
+- **Tools** — inherit the product defaults, or set each tool's rule to
+  **Inherit**, **Allow** or **Deny**. The matrix shows risk badges, tools you
+  have not been granted, and the always-on `load_skill` row. It only narrows
+  what you already have, and every stored rule state is preserved.
 - **Skills** — when the instance has published skill packs, choose the
   activation, an optional pinned version (otherwise the latest published one)
-  and default variables; both selections are Comboboxes.
+  and default variables; both selections are Comboboxes. Manual activation is
+  not supported yet and is disabled with an explanation.
 - **Localized versions** — a locale dropdown with source/authored/machine/
   needs-review/not-localized badges and per-locale name, description and
-  language notes; the **Source language** select lives here. Instructions stay
+  language notes; the **Source language** select lives here. Any valid BCP-47
+  tag (including tags outside the six product locales, e.g. `pt-BR`) is
+  preserved and can be added with the custom locale field. Instructions stay
   in the source language in v1. Locale names, descriptions and notes are
   length-checked with inline errors.
-- **Version history** — compare any version in a side-by-side text diff; the
-  version list/labels remain available while comparing.
+- **Version history** — compare any version in a side-by-side diff (personal
+  versions use your own diff route); the version list/labels remain available
+  while comparing. Restoring is an admin action.
 - **Default** — make this persona the one new conversations start with.
 
 Save with the button or `Cmd`/`Ctrl`+`S`. Unsaved changes guard navigation and
@@ -67,18 +73,23 @@ header.
 entry is hidden for non-admins, and the direct URL redirects). It lists only
 system rows in the same card grid, with a **Draft pending** badge when an
 unpublished draft exists, and publish (for drafts), archive, duplicate,
-default/lock and version-history actions. Publishing opens a dialog with the
-reviewed diff, a required change note and a disabled button when the draft is
-dirty; a stale diff hash refreshes the diff and asks you to publish again. The
-editor's preview renders the unsaved draft through the server's restricted
-renderer, so it matches what will ship once published. Archive removes a
-persona from the picker for new conversations without breaking existing ones;
-archiving asks you to type the name. **Discard draft** returns the persona to
-its published version. The admin locale editor shows authored/machine/needs
-review provenance and lets admins mark or unmark the active locale reviewed;
-review is server-controlled and audited. Default and lock control the
-instance-wide default; while locked, users cannot choose a different personal
-default.
+default/lock and version-history actions. Duplicate is hidden for draft-backed
+rows until the draft is published or discarded. Publishing opens a dialog with
+the reviewed diff (instructions, identity/media, locales, tools and skills
+sections), a required change note and a disabled button when the draft is
+dirty; a stale diff hash refreshes the diff and revision and asks you to
+publish again. The editor's preview renders the unsaved draft through the
+server's restricted renderer, so it matches what will ship once published.
+Archive removes a persona from the picker for new conversations without
+breaking existing ones; archiving asks you to type the name. **Discard draft**
+returns the persona to its published version. Restoring an older version asks
+for confirmation because it immediately publishes that version as a new
+current version and discards any pending unpublished draft. The admin locale
+editor shows authored/machine/needs review provenance and lets admins mark or
+unmark the active locale reviewed; review is server-controlled and audited and
+refreshes the draft revision without dropping unsaved edits. Default and lock
+control the instance-wide default; while locked, users cannot choose a
+different personal default.
 
 ## API paths
 

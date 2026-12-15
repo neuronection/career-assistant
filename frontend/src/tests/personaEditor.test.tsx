@@ -71,7 +71,7 @@ function detail(overrides: Record<string, unknown> = {}) {
     scope: "user",
     name: "My coach",
     description: "Blunt interview practice.",
-    icon: "bot",
+    icon: "sparkles",
     accent: "ai",
     status: "draft",
     copyable: true,
@@ -516,7 +516,7 @@ describe("persona editor", () => {
     expect(serialized).not.toContain("imageUrl");
   });
 
-  it("admin locale review state and source-language select move into the locale editor", async () => {
+  it("admin locale review refreshes the draft revision without dropping unsaved edits", async () => {
     const user = userEvent.setup();
     useAuthStore.setState({ user: { is_admin: true } as never });
     const adminDetail = detail({
@@ -534,18 +534,28 @@ describe("persona editor", () => {
           name: "Mein Coach",
           description: "Direkte Übung.",
           language_notes: "",
-          status: "needs-review",
+          status: "draft",
           source: "machine",
           reviewed_at: null,
         },
       ],
     });
-    personaApi.fetchAdminPersona.mockResolvedValue(adminDetail);
-    personaApi.reviewAdminLocale.mockResolvedValue({
+    const reviewedLocale = {
       ...adminDetail.locales![0],
       status: "published",
       reviewed_at: "2026-12-15T10:00:00Z",
+    };
+    const afterReview = detail({
+      ...adminDetail,
+      draft_revision: 6,
+      locales: [reviewedLocale],
     });
+    let adminFetches = 0;
+    personaApi.fetchAdminPersona.mockImplementation(async () => {
+      adminFetches += 1;
+      return adminFetches === 1 ? adminDetail : afterReview;
+    });
+    personaApi.reviewAdminLocale.mockResolvedValue(reviewedLocale);
     personaApi.updateAdminPersona.mockResolvedValue(
       detail({ ...adminDetail, default_locale: "de" }),
     );
@@ -557,15 +567,17 @@ describe("persona editor", () => {
 
     expect(screen.getByText("Machine")).toBeInTheDocument();
     expect(screen.getByText("Needs review")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Name"), "!");
     await user.click(screen.getByRole("button", { name: "Mark reviewed" }));
     await waitFor(() =>
       expect(personaApi.reviewAdminLocale).toHaveBeenCalledWith("p-admin", "de", true),
     );
+    await waitFor(() => expect(adminFetches).toBeGreaterThanOrEqual(2));
     expect(await screen.findByText("Reviewed")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("Instance coach!");
 
     await user.click(screen.getByRole("combobox", { name: "English" }));
     await user.click(await screen.findByRole("option", { name: /Deutsch/ }));
-    await user.type(screen.getByLabelText("Name"), "!");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(personaApi.updateAdminPersona).toHaveBeenCalledTimes(1),
@@ -574,8 +586,9 @@ describe("persona editor", () => {
       string,
       Record<string, unknown>,
     ];
+    expect(body.name).toBe("Instance coach!");
     expect(body.default_locale).toBe("de");
-    expect(body.expected_revision).toBe(5);
+    expect(body.expected_revision).toBe(6);
   });
 
   it("publishes with required note, expected revision and stale-hash recovery", async () => {
@@ -676,13 +689,31 @@ describe("persona editor", () => {
 
     await user.click(screen.getByRole("button", { name: "Compare version 1" }));
     await waitFor(() =>
-      expect(personaApi.diffPersonaVersion).toHaveBeenCalledWith("p-admin", 1),
+      expect(personaApi.diffPersonaVersion).toHaveBeenCalledWith("p-admin", 1, {
+        scope: "system",
+      }),
     );
     expect(document.querySelector('[data-as="text-diff-view"]')).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "Restore version 1" }));
+    const restoreDialog = await screen.findByRole("dialog", {
+      name: "Restore version 1?",
+    });
+    expect(restoreDialog).toHaveTextContent(/discards any pending unpublished draft/i);
+    await user.click(within(restoreDialog).getByRole("button", { name: "Cancel" }));
+    expect(personaApi.restorePersonaVersion).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Restore version 1" }));
+    const restoreDialog2 = await screen.findByRole("dialog", {
+      name: "Restore version 1?",
+    });
+    await user.click(
+      within(restoreDialog2).getByRole("button", { name: "Restore and publish" }),
+    );
     await waitFor(() =>
       expect(personaApi.restorePersonaVersion).toHaveBeenCalledWith("p-admin", 1),
     );
+    expect(
+      await screen.findByText(/Version 1 restored and published/i),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Discard draft" }));
     const dialog = await screen.findByRole("dialog", {
@@ -717,6 +748,319 @@ describe("persona editor", () => {
     expect(screen.getByText("Read-only")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+  });
+
+  it("round-trips deny and inherit tool rules unchanged", async () => {
+    const user = userEvent.setup();
+    personaApi.fetchPersona.mockResolvedValue(
+      detail({
+        tools: [
+          {
+            tool_key: "read_profile",
+            mode: "allow",
+            title: "Read your profile",
+            group: "retrieval",
+            risk_class: "read-only",
+            available: true,
+            entitled: true,
+          },
+          {
+            tool_key: "web_search",
+            mode: "deny",
+            title: "Web search",
+            group: "external",
+            risk_class: "read-only",
+            available: true,
+            entitled: true,
+          },
+          {
+            tool_key: "set_stage",
+            mode: "inherit",
+            title: "Move application stage",
+            group: "action",
+            risk_class: "state-changing",
+            available: true,
+            entitled: true,
+          },
+        ],
+      }),
+    );
+    await loadEditor();
+
+    const webGroup = screen.getByRole("radiogroup", {
+      name: "Tool access for Web search",
+    });
+    expect(within(webGroup).getByRole("radio", { name: "Deny" })).toBeChecked();
+    const stageGroup = screen.getByRole("radiogroup", {
+      name: "Tool access for Move application stage",
+    });
+    expect(within(stageGroup).getByRole("radio", { name: "Inherit" })).toBeChecked();
+
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    await waitFor(() => expect(personaApi.updatePersona).toHaveBeenCalledTimes(1));
+    const [, firstBody] = personaApi.updatePersona.mock.calls[0] as [
+      string,
+      Record<string, unknown>,
+    ];
+    expect(firstBody.tool_rules).toEqual([
+      { tool_key: "read_profile", mode: "allow" },
+      { tool_key: "web_search", mode: "deny" },
+      { tool_key: "set_stage", mode: "inherit" },
+    ]);
+
+    await user.click(within(stageGroup).getByRole("radio", { name: "Deny" }));
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    await waitFor(() => expect(personaApi.updatePersona).toHaveBeenCalledTimes(2));
+    const [, secondBody] = personaApi.updatePersona.mock.calls[1] as [
+      string,
+      Record<string, unknown>,
+    ];
+    expect(secondBody.tool_rules).toEqual([
+      { tool_key: "read_profile", mode: "allow" },
+      { tool_key: "web_search", mode: "deny" },
+      { tool_key: "set_stage", mode: "deny" },
+    ]);
+  });
+
+  it("blocks a cross-scope name collision after NFKC and casefold", async () => {
+    const user = userEvent.setup();
+    const mine = detail();
+    const system = detail({
+      id: "p-system",
+      key: "career-general",
+      scope: "system",
+      status: "published",
+      name: "Straße Guide",
+      is_mine: false,
+    });
+    personaApi.fetchPersonas.mockResolvedValue([mine, system]);
+    personaApi.fetchPersona.mockResolvedValue(mine);
+    await loadEditor();
+
+    const name = screen.getByLabelText("Name");
+    await user.clear(name);
+    await user.type(name, "STRASSE GUIDE");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    const alerts = screen
+      .getAllByRole("alert")
+      .map((node) => node.textContent)
+      .join(" ");
+    expect(alerts).toMatch(/already exists/);
+    expect(personaApi.updatePersona).not.toHaveBeenCalled();
+  });
+
+  it("sends expected_revision 0 on the first admin draft save and reports a conflict", async () => {
+    const user = userEvent.setup();
+    useAuthStore.setState({ user: { is_admin: true } as never });
+    const adminDetail = detail({
+      id: "p-admin",
+      scope: "system",
+      name: "Instance coach",
+      is_mine: false,
+    });
+    const conflict = Object.assign(new Error("conflict"), { name: "PersonaApiError" });
+    personaApi.fetchAdminPersona.mockResolvedValue(adminDetail);
+    personaApi.updateAdminPersona.mockRejectedValueOnce(conflict);
+    personaApi.asPersonaApiError.mockImplementation((error: unknown) => {
+      if (error === conflict) {
+        return { status: 409, code: "draft_conflict", message: "The draft changed" };
+      }
+      return {
+        status: 500,
+        code: null,
+        message: error instanceof Error ? error.message : String(error),
+      };
+    });
+    renderAdminEditor();
+    await screen.findByDisplayValue("Instance coach");
+
+    await user.type(screen.getByLabelText("Name"), "!");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(personaApi.updateAdminPersona).toHaveBeenCalledTimes(1),
+    );
+    const [, body] = personaApi.updateAdminPersona.mock.calls[0] as [
+      string,
+      Record<string, unknown>,
+    ];
+    expect(body.expected_revision).toBe(0);
+    expect(
+      (await screen.findAllByText(/draft changed since you loaded/i)).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByLabelText("Name")).toHaveValue("Instance coach!");
+  });
+
+  it("hides duplicate in the admin editor while a draft is pending", async () => {
+    useAuthStore.setState({ user: { is_admin: true } as never });
+    personaApi.fetchAdminPersona.mockResolvedValue(
+      detail({
+        id: "p-admin",
+        scope: "system",
+        name: "Instance coach",
+        is_mine: false,
+        has_draft: true,
+        draft_revision: 3,
+      }),
+    );
+    renderAdminEditor();
+    await screen.findByDisplayValue("Instance coach");
+    expect(
+      screen.queryByRole("button", { name: "Duplicate" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders identity/media-only publish diffs with every section", async () => {
+    const user = userEvent.setup();
+    useAuthStore.setState({ user: { is_admin: true } as never });
+    personaApi.fetchAdminPersona.mockResolvedValue(
+      detail({
+        id: "p-admin",
+        scope: "system",
+        name: "Instance coach",
+        is_mine: false,
+        draft_revision: 7,
+        has_draft: true,
+      }),
+    );
+    personaApi.diffPersonaVersion.mockResolvedValue({
+      diff_hash: "identity-hash",
+      from_version: 1,
+      to_version: 2,
+      prompt_diff: "",
+      identity_diff: [
+        { key: "name", before: "Old name", after: "Instance coach" },
+        { key: "avatar", before: null, after: { sha256: "abc123" } },
+      ],
+      locale_diff: [],
+      tool_diff: [],
+      skill_diff: [],
+    });
+    renderAdminEditor();
+    await screen.findByDisplayValue("Instance coach");
+    await user.click(screen.getByRole("button", { name: "Publish" }));
+
+    const sections = await screen.findByTestId("persona-diff-sections");
+    expect(within(sections).getByText("Identity & media")).toBeInTheDocument();
+    expect(within(sections).getByText("Old name")).toBeInTheDocument();
+    expect(within(sections).getByText("Avatar:")).toBeInTheDocument();
+    expect(within(sections).getByText("Image attached")).toBeInTheDocument();
+    expect(within(sections).getByText("No instruction changes.")).toBeInTheDocument();
+    expect(within(sections).getByText("No locale changes.")).toBeInTheDocument();
+    expect(within(sections).getByText("No tool changes.")).toBeInTheDocument();
+    expect(within(sections).getByText("No skill changes.")).toBeInTheDocument();
+  });
+
+  it("disables manual skill activation with a localized explanation", async () => {
+    const user = userEvent.setup();
+    await loadEditor();
+    expect(
+      screen.getByText(/Manual activation isn’t supported yet/i),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("combobox", { name: "Activation for Interview" }),
+    );
+    const manual = await screen.findByRole("option", {
+      name: "Manual (not supported)",
+    });
+    expect(manual).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("requires the typed name before archiving in the editor", async () => {
+    const user = userEvent.setup();
+    useAuthStore.setState({ user: { is_admin: true } as never });
+    personaApi.archivePersona.mockResolvedValue(
+      detail({ id: "p-admin", status: "archived" }),
+    );
+    renderAdminEditor();
+    await screen.findByDisplayValue("Instance coach");
+    await user.click(screen.getByRole("button", { name: "Archive" }));
+    const dialog = await screen.findByRole("dialog", { name: "Archive this persona?" });
+    const confirm = within(dialog).getByRole("button", { name: "Archive" });
+    expect(confirm).toBeDisabled();
+    await user.type(
+      within(dialog).getByLabelText("Type Instance coach to confirm"),
+      "Instance coach",
+    );
+    expect(confirm).toBeEnabled();
+    await user.click(confirm);
+    await waitFor(() =>
+      expect(personaApi.archivePersona).toHaveBeenCalledWith("p-admin"),
+    );
+  });
+
+  it("preserves an API locale tag outside the six product locales", async () => {
+    personaApi.fetchPersona.mockResolvedValue(
+      detail({
+        locales: [
+          {
+            id: "loc-pt",
+            locale: "pt-BR",
+            revision: 1,
+            name: "Coach PT-BR",
+            description: "Descrição",
+            language_notes: "Notas",
+            status: "published",
+            source: "authored",
+          },
+        ],
+      }),
+    );
+    await loadEditor();
+    expect(screen.getByDisplayValue("Coach PT-BR")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    await waitFor(() => expect(personaApi.updatePersona).toHaveBeenCalledTimes(1));
+    const [, body] = personaApi.updatePersona.mock.calls[0] as [
+      string,
+      Record<string, unknown>,
+    ];
+    expect(body.locales).toEqual([
+      {
+        locale: "pt-BR",
+        name: "Coach PT-BR",
+        description: "Descrição",
+        language_notes: "Notas",
+      },
+    ]);
+  });
+
+  it("adds a custom BCP-47 locale tag through the editor", async () => {
+    const user = userEvent.setup();
+    await loadEditor();
+    const addRegion = screen.getByTestId("persona-locale-custom-add");
+    const input = within(addRegion).getByLabelText("Custom locale tag");
+    await user.type(input, "not a tag");
+    expect(within(addRegion).getByRole("button", { name: "Add" })).toBeDisabled();
+    await user.clear(input);
+    await user.type(input, "zh-TW");
+    await user.click(within(addRegion).getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(personaApi.updatePersona).toHaveBeenCalledTimes(1));
+    const [, body] = personaApi.updatePersona.mock.calls[0] as [
+      string,
+      Record<string, unknown>,
+    ];
+    expect(body.locales).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ locale: "zh-TW", name: "My coach" }),
+      ]),
+    );
+  });
+
+  it("keeps 44px touch targets, reduced-motion chevrons and legible meta text", async () => {
+    await loadEditor();
+    expect(
+      screen.getByRole("button", { name: "Back to personas" }).className,
+    ).toContain("max-sm:min-h-11");
+    expect(
+      screen.getByRole("button", { name: "Make default" }).className,
+    ).toContain("max-sm:min-h-11");
+    const toggle = screen.getByTestId("settings-section-locales-toggle");
+    expect(toggle.querySelector("svg")?.getAttribute("class")).toContain(
+      "motion-reduce:transition-none",
+    );
+    const previewHint = screen.getByText(/Sample values only/);
+    expect(previewHint.className).not.toContain("text-[11px]");
   });
 
   it("has no axe violations with the editor and matrix open", async () => {

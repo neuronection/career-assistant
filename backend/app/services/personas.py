@@ -1588,6 +1588,12 @@ async def duplicate_persona(
         raise PersonaApiError(404, "not_found", "Persona not found")
     if not source.copyable:
         raise PersonaApiError(403, "not_copyable", "This persona cannot be duplicated")
+    if admin and await _draft_for_persona(db, source.id) is not None:
+        raise PersonaApiError(
+            409,
+            "draft_pending",
+            "Publish or discard the draft before duplicating this persona",
+        )
     source_version = await _current_version(db, source)
     if source_version is None:
         raise PersonaApiError(409, "persona_unavailable", "This persona has no content")

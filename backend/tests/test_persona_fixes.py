@@ -6,7 +6,9 @@ import base64
 import io
 import json
 import random
+import struct
 import uuid
+import zlib
 from pathlib import Path
 
 import pytest
@@ -122,6 +124,26 @@ async def test_deny_tool_rules_roundtrip_patch(client, db, auth_headers):
     detail = (await client.get(f"/api/v1/personas/{persona_id}", headers=auth_headers)).json()
     modes = {row["tool_key"]: row["mode"] for row in detail["tools"]}
     assert modes == {"search_jobs": "deny", "search_postings": "allow"}
+
+    # The exact editor payload (all modes including inherit) round-trips unchanged.
+    exact = [
+        {"tool_key": "search_jobs", "mode": "deny"},
+        {"tool_key": "my_experience", "mode": "allow"},
+        {"tool_key": "search_postings", "mode": "inherit"},
+    ]
+    patched = await client.patch(
+        f"/api/v1/personas/{persona_id}",
+        json={"tool_rules": exact},
+        headers=auth_headers,
+    )
+    assert patched.status_code == 200, patched.text
+    detail = (await client.get(f"/api/v1/personas/{persona_id}", headers=auth_headers)).json()
+    modes = {row["tool_key"]: row["mode"] for row in detail["tools"]}
+    assert modes == {
+        "search_jobs": "deny",
+        "my_experience": "allow",
+        "search_postings": "inherit",
+    }
 
 
 # --------------------------------------------------------------- admin draft/publish
@@ -576,6 +598,50 @@ async def test_locale_source_reviewed_persistence_and_immutability(client, db, a
     assert unreviewed.json()["reviewed_at"] is None
 
 
+async def test_admin_locale_review_bumps_draft_revision_and_next_save_succeeds(
+    client, db, auth_headers
+):
+    created = await _admin_create(
+        client,
+        auth_headers,
+        name="Review revision guide",
+        locales=[{"locale": "de", "name": "Basis", "source": "machine"}],
+    )
+    persona_id = created["id"]
+    before = (await client.get(f"/api/v1/admin/personas/{persona_id}", headers=auth_headers)).json()
+    assert before["draft_revision"] is None
+    assert before["has_draft"] is False
+
+    reviewed = await client.post(
+        f"/api/v1/admin/personas/{persona_id}/locales/de/review", headers=auth_headers
+    )
+    assert reviewed.status_code == 200, reviewed.text
+    after_review = (
+        await client.get(f"/api/v1/admin/personas/{persona_id}", headers=auth_headers)
+    ).json()
+    assert after_review["has_draft"] is True
+    assert after_review["draft_revision"] == 1
+
+    # A save using the stale pre-review revision is refused; the fresh revision succeeds.
+    stale = await client.patch(
+        f"/api/v1/admin/personas/{persona_id}",
+        json={"name": "Stale review save", "expected_revision": 0},
+        headers=auth_headers,
+    )
+    assert stale.status_code == 409
+    assert stale.json()["detail"]["code"] == "draft_conflict"
+    saved = await client.patch(
+        f"/api/v1/admin/personas/{persona_id}",
+        json={"name": "Reviewed save", "expected_revision": after_review["draft_revision"]},
+        headers=auth_headers,
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["draft_revision"] == 2
+    detail = (await client.get(f"/api/v1/admin/personas/{persona_id}", headers=auth_headers)).json()
+    assert detail["locales"][0]["reviewed_at"] is not None
+    assert detail["name"] == "Reviewed save"
+
+
 async def test_user_locale_edit_creates_new_version_and_keeps_old_row_identical(
     client, db, auth_headers
 ):
@@ -731,6 +797,62 @@ def _url_from_image(image: Image.Image, kind: str, *, quality: int = 90) -> str:
     else:
         image.save(buffer, format="PNG")
     return f"data:image/{kind};base64,{base64.b64encode(buffer.getvalue()).decode()}"
+
+
+def _png_with_declared_dimensions(width: int, height: int) -> bytes:
+    raw = bytearray(_image_bytes("png"))
+    raw[16:20] = struct.pack(">I", width)
+    raw[20:24] = struct.pack(">I", height)
+    crc = zlib.crc32(bytes(raw[12:29])) & 0xFFFFFFFF
+    raw[29:33] = struct.pack(">I", crc)
+    return bytes(raw)
+
+
+async def test_media_rejects_overlong_dimensions_and_decompression_bomb(client, db, auth_headers):
+    overlong = _url("png", size=(4097, 1))
+    bomb_raw = _png_with_declared_dimensions(50_000, 50_000)
+    bomb = f"data:image/png;base64,{base64.b64encode(bomb_raw).decode()}"
+    for index, data_url in enumerate((overlong, bomb)):
+        response = await client.post(
+            "/api/v1/personas",
+            json={
+                "name": f"Bad dimensions {index}",
+                "prompt_template": "Hi.",
+                "avatar": {"data_url": data_url},
+            },
+            headers=auth_headers,
+        )
+        assert response.status_code == 422, (index, response.text)
+        assert response.json()["detail"]["code"] == "invalid_avatar"
+
+
+async def test_media_strips_exif_metadata_and_applies_orientation(client, db, auth_headers):
+    marker = "EXIF_MARKER_123"
+    image = Image.new("RGB", (32, 16), (10, 20, 30))
+    exif = Image.Exif()
+    exif[0x010E] = marker
+    exif[0x0112] = 6
+    exif[0xA002] = 99_999
+    exif[0xA003] = 99_999
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", exif=exif)
+    data_url = f"data:image/jpeg;base64,{base64.b64encode(buffer.getvalue()).decode()}"
+    response = await client.post(
+        "/api/v1/personas",
+        json={
+            "name": "Exif oriented",
+            "prompt_template": "Hi.",
+            "avatar": {"data_url": data_url},
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 201, response.text
+    output_url = response.json()["avatar"]["data_url"]
+    output = base64.b64decode(output_url.split(",", 1)[1])
+    assert marker.encode() not in output
+    with Image.open(io.BytesIO(output)) as normalized:
+        assert normalized.size == (16, 32)
+        assert len(normalized.getexif()) == 0
 
 
 def test_media_reencode_output_cap_is_enforced(monkeypatch):
@@ -1046,6 +1168,23 @@ async def test_dangling_defaults_clear_or_block_on_delete_and_archive(client, db
     await client.get("/api/v1/personas/bootstrap", headers=member)
 
 
+async def test_admin_duplicate_refuses_draft_backed_persona(client, db, auth_headers):
+    created = await _admin_create(client, auth_headers, name="Draft duplicate source")
+    persona_id = created["id"]
+    patched = await client.patch(
+        f"/api/v1/admin/personas/{persona_id}",
+        json={"prompt_template": "Unpublished draft prompt."},
+        headers=auth_headers,
+    )
+    assert patched.status_code == 200, patched.text
+    blocked = await client.post(
+        f"/api/v1/admin/personas/{persona_id}/duplicate",
+        headers=auth_headers,
+    )
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["detail"]["code"] == "draft_pending"
+
+
 async def test_admin_duplicate_endpoint_one_transaction_copies_all_fields_and_audits(
     client, db, auth_headers, monkeypatch
 ):
@@ -1265,6 +1404,33 @@ async def test_list_media_budget_pagination_and_data_urls_only(client, db, auth_
     boot = (await client.get("/api/v1/personas/bootstrap", headers=auth_headers)).json()
     for row in boot["personas"]:
         assert row["avatar"] is None or row["avatar"]["data_url"].startswith("data:image/")
+
+
+async def test_persona_body_limit_counts_chunked_stream_without_content_length(
+    client, db, auth_headers
+):
+    oversized_chunk = b"x" * (256 * 1024)
+
+    async def oversized_body():
+        yield b'{"name":"Stream big","prompt_template":"'
+        for _ in range(10):
+            yield oversized_chunk
+        yield b'"}'
+
+    async def valid_body():
+        yield b'{"name":"Streamed valid'
+        yield b' guide","prompt_template":"Hi."}'
+
+    headers = {**auth_headers, "content-type": "application/json"}
+    for path in ("/api/v1/personas", "/api/v1/admin/personas"):
+        rejected = await client.post(path, content=oversized_body(), headers=headers)
+        assert rejected.status_code == 413, (path, rejected.text)
+        assert rejected.json()["detail"]["code"] == "payload_too_large"
+
+    # A chunked/headerless body under the cap still replays into the route.
+    created = await client.post("/api/v1/personas", content=valid_body(), headers=headers)
+    assert created.status_code == 201, created.text
+    assert created.json()["name"] == "Streamed valid guide"
 
 
 async def test_persona_body_limit_and_write_rate_limit_async(client, db, auth_headers, monkeypatch):

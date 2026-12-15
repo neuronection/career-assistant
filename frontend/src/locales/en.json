@@ -4739,7 +4739,6 @@
       "lockDefault": "Lock default",
       "unlockDefault": "Unlock default",
       "delete": "Delete",
-      "deleteAdmin": "Delete (archive)",
       "duplicate": "Duplicate",
       "duplicateName": "Copy of {{name}}",
       "defaultLocked": "The instance default is managed by your organization.",
@@ -4751,11 +4750,6 @@
       "icon": "Icon",
       "iconName": {
         "sparkles": "Sparkles",
-        "bot": "Bot",
-        "mic": "Microphone",
-        "file-text": "Document",
-        "briefcase-business": "Briefcase",
-        "user": "Person",
         "compass": "Compass",
         "briefcase": "Briefcase",
         "graduation-cap": "Graduation cap",
@@ -4829,7 +4823,13 @@
           "needsApproval": "Needs approval",
           "alwaysApproval": "Always requires approval",
           "phi": "PHI"
-        }
+        },
+        "mode": {
+          "inherit": "Inherit",
+          "allow": "Allow",
+          "deny": "Deny"
+        },
+        "modeFor": "Tool access for {{label}}"
       },
       "toolGroup": {
         "data": "Read your data",
@@ -4842,7 +4842,7 @@
       },
       "skills": {
         "title": "Skills",
-        "hint": "Choose how the persona uses the published skill packs. Packs can be always on, available on demand, manual only, or off.",
+        "hint": "Choose how the persona uses the published skill packs. Packs can be always on, available on demand, or off.",
         "version": "Latest published version: v{{version}}",
         "activationFor": "Activation for {{name}}",
         "variables": "Default variables",
@@ -4862,8 +4862,10 @@
           "always": "Always",
           "available": "Available",
           "manual": "Manual",
-          "off": "Off"
-        }
+          "off": "Off",
+          "manualUnsupportedOption": "Manual (not supported)"
+        },
+        "manualUnsupported": "Manual activation isn’t supported yet and is treated as off. Choose Always, Available or Off."
       },
       "locales": {
         "title": "Localized versions",
@@ -4900,7 +4902,10 @@
         "unmarkReviewed": "Unmark reviewed",
         "reviewNotice": "Locale marked reviewed.",
         "unreviewNotice": "Locale review cleared.",
-        "editorTitle": "Locale details"
+        "editorTitle": "Locale details",
+        "customLocale": "Custom locale tag",
+        "customLocalePlaceholder": "e.g. pt-BR",
+        "customLocaleDuplicate": "This locale is already added."
       },
       "history": {
         "title": "Version history",
@@ -4946,11 +4951,11 @@
         "noVersion": "This persona has no version to publish or duplicate yet.",
         "published": "Published. New replies use the new version from the next message.",
         "archived": "Archived. Existing conversations keep working.",
-        "restored": "Restored version {{version}} as a new draft."
+        "restored": "Version {{version}} restored and published. New replies use it from the next message."
       },
       "validation": {
         "nameLength": "Give the persona a name of 1–40 characters.",
-        "nameDuplicate": "A persona with this name already exists in this scope.",
+        "nameDuplicate": "A persona with that name already exists.",
         "descriptionLength": "Keep the description to 120 characters or fewer.",
         "languageNotesLength": "Keep language notes to 500 characters or fewer.",
         "promptTooLong": "The instructions exceed the 8 KB limit.",
@@ -4959,10 +4964,11 @@
         "toolsStale": "Remove tools that no longer exist before saving: {{tools}}",
         "toolsUnavailable": "You no longer have access to: {{tools}}. Remove them before saving.",
         "skillsStale": "These skill versions are unavailable: {{skills}}. Pick another version before saving.",
-        "localeUnsupported": "Choose one of the supported locales.",
+        "localeUnsupported": "Use a valid BCP-47 locale tag (2–35 characters, e.g. de or pt-BR).",
         "localeName": "Every locale row needs a name.",
         "localeLength": "Locale name, description or notes are too long.",
-        "responseLanguage": "Choose Auto or a supported reply language."
+        "responseLanguage": "Choose Auto or a supported reply language.",
+        "draftConflict": "The draft changed since you loaded it. Reload the persona and try again."
       },
       "leaveTitle": "Discard unsaved changes?",
       "leaveBody": "Your edits to this persona have not been saved.",
@@ -4971,8 +4977,6 @@
       "archiveBody": "New conversations will no longer offer it. Existing conversations keep working; their next replies use the last published version.",
       "deleteTitle": "Delete this persona?",
       "deleteBody": "Deleting a personal persona removes it from new conversations. Past turns keep their recorded attribution.",
-      "deleteAdminTitle": "Delete this instance persona?",
-      "deleteAdminBody": "Instance personas are archived, not erased. Existing conversations keep working.",
       "deleteEcho": "Type {{name}} to confirm",
       "publishTitle": "Publish this persona?",
       "publishBody": "Review the diff and add a change note before publishing.",
@@ -4990,7 +4994,10 @@
       "discardDraft": "Discard draft",
       "discardDraftTitle": "Discard the unpublished draft?",
       "discardDraftBody": "The draft edits will be removed and the persona returns to its published version.",
-      "discardDraftNotice": "Draft discarded."
+      "discardDraftNotice": "Draft discarded.",
+      "restoreTitle": "Restore version {{version}}?",
+      "restoreBody": "Restoring version {{version}} publishes it immediately as the new current version and discards any pending unpublished draft. New replies use it from the next message.",
+      "restoreConfirm": "Restore and publish"
     },
     "fields": {
       "avatar": "Avatar",
@@ -5027,6 +5034,29 @@
       "searchLanguagesPlaceholder": "Search languages…",
       "clear": "Clear",
       "noLanguages": "No languages match"
+    },
+    "diff": {
+      "prompt": "Instructions",
+      "identity": "Identity & media",
+      "locales": "Locales",
+      "tools": "Tools",
+      "skills": "Skills",
+      "promptEmpty": "No instruction changes.",
+      "identityEmpty": "No identity or media changes.",
+      "localesEmpty": "No locale changes.",
+      "toolsEmpty": "No tool changes.",
+      "skillsEmpty": "No skill changes.",
+      "none": "None",
+      "imageSet": "Image attached",
+      "localeRow": "Locale {{locale}}",
+      "field": {
+        "name": "Name",
+        "description": "Description",
+        "icon": "Icon",
+        "accent": "Accent",
+        "avatar": "Avatar",
+        "tags": "Tags"
+      }
     }
   },
   "chatView": {

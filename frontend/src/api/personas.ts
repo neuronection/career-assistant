@@ -282,15 +282,21 @@ export async function fetchPersonaVersions(id: string): Promise<PersonaVersion[]
   return data;
 }
 
+export type PersonaVersionDiffScope = "user" | "system";
+
 export async function diffPersonaVersion(
   id: string,
   version: number,
-  against?: number,
+  options: { against?: number; scope?: PersonaVersionDiffScope } = {},
 ): Promise<PersonaVersionDiff> {
-  const { data } = await api.get<PersonaVersionDiff>(
-    `/admin/personas/${id}/versions/${version}/diff`,
-    { params: against === undefined ? {} : { against } },
-  );
+  const scope = options.scope ?? "system";
+  const path =
+    scope === "user"
+      ? `/personas/${id}/versions/${version}/diff`
+      : `/admin/personas/${id}/versions/${version}/diff`;
+  const { data } = await api.get<PersonaVersionDiff>(path, {
+    params: options.against === undefined ? {} : { against: options.against },
+  });
   return data;
 }
 
