@@ -579,6 +579,30 @@
     },
     {
       "common_resource": "tools.personas",
+      "method": "DELETE",
+      "name": "discard_draft_api_v1_admin_personas__persona_id__draft_delete",
+      "path": "/api/v1/admin/personas/{persona_id}/draft"
+    },
+    {
+      "common_resource": "tools.personas",
+      "method": "POST",
+      "name": "duplicate_persona_api_v1_admin_personas__persona_id__duplicate_post",
+      "path": "/api/v1/admin/personas/{persona_id}/duplicate"
+    },
+    {
+      "common_resource": "tools.personas",
+      "method": "DELETE",
+      "name": "unreview_locale_api_v1_admin_personas__persona_id__locales__locale__review_delete",
+      "path": "/api/v1/admin/personas/{persona_id}/locales/{locale}/review"
+    },
+    {
+      "common_resource": "tools.personas",
+      "method": "POST",
+      "name": "review_locale_api_v1_admin_personas__persona_id__locales__locale__review_post",
+      "path": "/api/v1/admin/personas/{persona_id}/locales/{locale}/review"
+    },
+    {
+      "common_resource": "tools.personas",
       "method": "POST",
       "name": "preview_persona_api_v1_admin_personas__persona_id__preview_post",
       "path": "/api/v1/admin/personas/{persona_id}/preview"
@@ -1287,6 +1311,30 @@
     },
     {
       "common_resource": "tools.personas",
+      "method": "DELETE",
+      "name": "discard_draft_api_v1_ai_admin_personas__persona_id__draft_delete",
+      "path": "/api/v1/ai/admin/personas/{persona_id}/draft"
+    },
+    {
+      "common_resource": "tools.personas",
+      "method": "POST",
+      "name": "duplicate_persona_api_v1_ai_admin_personas__persona_id__duplicate_post",
+      "path": "/api/v1/ai/admin/personas/{persona_id}/duplicate"
+    },
+    {
+      "common_resource": "tools.personas",
+      "method": "DELETE",
+      "name": "unreview_locale_api_v1_ai_admin_personas__persona_id__locales__locale__review_delete",
+      "path": "/api/v1/ai/admin/personas/{persona_id}/locales/{locale}/review"
+    },
+    {
+      "common_resource": "tools.personas",
+      "method": "POST",
+      "name": "review_locale_api_v1_ai_admin_personas__persona_id__locales__locale__review_post",
+      "path": "/api/v1/ai/admin/personas/{persona_id}/locales/{locale}/review"
+    },
+    {
+      "common_resource": "tools.personas",
       "method": "POST",
       "name": "preview_persona_api_v1_ai_admin_personas__persona_id__preview_post",
       "path": "/api/v1/ai/admin/personas/{persona_id}/preview"
@@ -1545,6 +1593,12 @@
       "method": "PUT",
       "name": "put_persona_tools_api_v1_ai_personas__persona_id__tools_put",
       "path": "/api/v1/ai/personas/{persona_id}/tools"
+    },
+    {
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "diff_version_user_api_v1_ai_personas__persona_id__versions__version__diff_get",
+      "path": "/api/v1/ai/personas/{persona_id}/versions/{version}/diff"
     },
     {
       "method": "GET",
@@ -3551,6 +3605,12 @@
       "method": "PUT",
       "name": "put_persona_tools_api_v1_personas__persona_id__tools_put",
       "path": "/api/v1/personas/{persona_id}/tools"
+    },
+    {
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "diff_version_user_api_v1_personas__persona_id__versions__version__diff_get",
+      "path": "/api/v1/personas/{persona_id}/versions/{version}/diff"
     },
     {
       "method": "GET",

@@ -12,86 +12,198 @@ under `/settings/personas`, instance rows under `/settings/personas-admin`
 
 | Surface | Route | Rows | Actions |
 |---|---|---|---|
-| Personal | `/settings/personas` | visible user, system and built-in rows | create, edit/delete own, duplicate copyable, make default |
-| Admin | `/settings/personas-admin` | system rows only | create, edit, publish, archive/delete, duplicate, default, lock |
+| Personal | `/settings/personas` | visible user, system and built-in rows | create, edit/delete own, duplicate copyable, make default, diff own/visible published versions |
+| Admin | `/settings/personas-admin` | system rows only | create, edit draft, publish, discard draft, archive/delete, duplicate, default, lock, locale review, version diff/restore |
 
 The personal list is read-only for system rows; duplicating one creates a user
 copy (`POST /personas/{id}/duplicate`) and names any tools the caller no
 longer has. The admin editor sends one `PATCH /admin/personas/{id}` with the
 nested `tool_rules`, `skill_defaults` and `locales`, so the server keeps the
-version/audit transaction intact.
+version/audit transaction intact. `POST /admin/personas/{id}/duplicate` is the
+scoped one-transaction copy (step-up, same-transaction audit, fork link) and
+copies identity/media, version content, tool rules, skills, locales and
+generation config.
 
 The canonical API paths are resource-first: user rows at
-`/api/v1/personas` (+ `/bootstrap`, `/default`), admin rows at
-`/api/v1/admin/personas` (+ `/default`, `/default/lock`). The old
+`/api/v1/personas` (+ `/bootstrap`, `/default`, `/{id}/versions/{version}/diff`),
+admin rows at `/api/v1/admin/personas` (+ `/default`, `/default/lock`). The old
 `/api/v1/ai/personas`, `/api/v1/ai/admin/personas` and the noun
 `/api/v1/persona-defaults` paths stay mounted as deprecated aliases until the
 registered `2027-06-30` window closes; they return the same handler and
-dependencies plus `Deprecation`/`Sunset` headers.
+dependencies plus `Deprecation`/`Sunset` headers. Non-admin users can diff
+their own persona or visible published system versions through the user diff
+route; admin routes stay admin-only. Every admin mutation requires a fresh
+`persona_admin` step-up proof.
+
+## Draft, published version and publish
+
+Each system persona can have one `ai_persona_drafts` row (unique `persona_id`,
+FK cascade; career has no tenant/RLS, the persona row's system scope and the
+service ownership checks are the tenancy boundary). The draft stages identity
+and media (`name`, `name_normalized`, `description`, `icon`, `accent`,
+`avatar`, `tags`), a monotonic `revision` CAS counter, `updated_by`, and a
+pointer to the staged immutable `ai_persona_versions` row with draft locale
+children.
+
+- Admin `PATCH /admin/personas/{id}` and the admin child PUT routes stage
+  everything in the draft: the live `ai_personas` identity/media row and its
+  published version/locale rows stay byte-identical until publish. Consecutive
+  saves merge against the newest working version and keep one staged draft
+  version (same version number, new immutable row/children); every save bumps
+  `revision`.
+- Admin detail/list/preview read the draft view (`has_draft`, `draft_revision`,
+  draft identity/media/content/locales). User pickers, personal list, bootstrap
+  and detail read only published identity/media/content and hide unpublished
+  versions.
+- `PATCH` supports optimistic concurrency through `expected_revision` (body) or
+  `If-Match`; mismatch returns 409 `draft_conflict`. `publish` checks an
+  optional `expected_revision` and the `confirm_diff_hash` from the diff
+  endpoint, returning 409 `diff_changed` on any stale pending state.
+- The diff and hash cover prompt/tool/skill content, locale variants (including
+  source/source_hash/reviewed state) and identity/media (`identity_diff`,
+  `locale_diff`). An identity-only edit therefore produces a real diff and a
+  successful publish, never a `diff_changed` no-op. Publishing an
+  already-current persona with the current diff hash returns 200.
+- Publish is one compare-and-swap transaction: the persona row (and draft) are
+  locked, target/diff are recomputed under the lock, draft identity/media are
+  promoted onto `ai_personas`, the target version is marked published
+  (`published_at`, draft locales become `published`), `current_version_id` and
+  `status` move together, the draft is deleted, and the `persona.publish` audit
+  row lands in the same transaction. Any failure rolls every piece back.
+- `DELETE /admin/personas/{id}/draft` discards the draft, removes its staged
+  unpublished version and returns the editor to the published version.
+- Restore (`POST /admin/personas/{id}/versions/{version}/restore`) creates a new
+  published version (new `current_version_id`) with the **version-only** rule:
+  identity/media stay at their current published values; the restored content,
+  tool/skill rows and locale provenance/review fields come from the source
+  version. Restore also clears any pending draft and writes audit in the same
+  transaction.
+- Locale edits create new version children; published locale rows are never
+  mutated in place. Draft child rows are `draft` until publish, then
+  `published`. `source` (authored/machine), server-computed `source_hash`, and
+  `reviewed_by`/`reviewed_at` survive publish and restore. Clients may send
+  `source` but cannot supply `reviewed_by`/`reviewed_at`; review changes only
+  through the admin-only audited `POST/DELETE
+  /admin/personas/{id}/locales/{locale}/review` endpoints (step-up, same
+  transaction audit, draft staging). Unchanged locale rows preserve review;
+  changed content or source clears it.
+
+## Defaults
+
+Default resolution is shared by the turn service, bootstrap, get-default and
+list mapping: a locked system `ai_persona_defaults` row wins, then the user's
+default row, then the system default row, then the configured local/instance
+key (`CAREER_DEFAULT_PERSONA_KEY`), then the `career-general` built-in seed,
+then the oldest published system persona. Archived/deleted defaults are skipped
+and the chain continues. Lists map the effective default to `is_default` and
+`default_locked` (admin and user) instead of hardcoding False.
+
+Archiving a locked system default is refused with 409 `default_locked`;
+otherwise archiving or deleting a persona clears any defaults referencing it in
+the same transaction. Setting an archived persona as default is refused.
+User-scope names must be unique across the caller's own rows and published
+system rows (the editor's visible set); system-scope names are unique among
+system rows. Whitespace-only names return typed 422 `name_invalid`; keys are
+deterministic contract slugs (≤64, min 2) with deterministic collision suffixes.
 
 ## Avatar and tag media validation
 
 Personas may carry an optional `avatar` (`{data_url}`) and up to eight authored
 `tags` (`{label, icon?, image_url?}`), stored on the identity row (migration
-`0030`) and returned by list/bootstrap/detail. The server validates the shared
-`data:image/(png|jpeg|webp);base64,...` shape, decodes with base64 strictness,
-checks magic bytes against the declared type and enforces decoded caps: 96 KiB
-for the avatar and 32 KiB for a tag logo. Labels are trimmed to 1–32 chars and
-must be unique case-insensitively per persona; optional icons are trimmed to at
-most 16 chars, and empty optional icon/image values are dropped. Invalid
-payloads fail with typed 422 errors; icon/accent behaviour is unchanged.
+`0030`; draft copies live on `ai_persona_drafts`) and returned by
+list/bootstrap/detail. Media is server-mediated and fails closed:
 
-## Editor contract
+- Only `data:image/(png|jpeg|webp);base64,...` is accepted; remote URLs, SVG
+  and other types are 422 (`invalid_avatar` / `invalid_tags`).
+- The base64 payload length is checked **before decoding** against the decoded
+  cap; decoded caps are 96 KiB avatar, 32 KiB per tag logo, and 350 KiB
+  aggregate avatar + tag media per persona request.
+- Pillow decodes the header and payload (dimension cap 4096×4096 and pixel cap
+  16.7M, decompression-bomb warnings fail closed); magic bytes and Pillow
+  format must match the declared MIME. Animated images (GIF rejected by type;
+  animated WebP/APNG by frame count) and corrupt/truncated data fail with 422.
+- EXIF orientation is applied, EXIF/GPS and metadata are stripped, the image is
+  re-encoded canonically in its declared PNG/JPEG/WebP format (long edge
+  downscaled to 1024 avatar / 512 tag), and an output still over the decoded
+  cap is rejected.
+- Labels are trimmed to 1–32 chars and unique case-insensitively after NFKC
+  normalization; optional icons are ≤16 chars and empty optional values are
+  dropped. Error messages never echo tag/label content.
 
-`components/settings/personas/PersonaEditor.tsx` is the single editor for both
-scopes. It uses the shared `AdminResourceEditor` save bar and
-`SettingsSectionCard`s, and composes:
+PATCH semantics are explicit: omitted fields preserve, `avatar: null` clears
+the avatar, and `tags: null` or `tags: []` clears tags. Persona mutation bodies
+are capped at 2 MiB before JSON parsing (413 `payload_too_large`) and persona
+writes have a per-user rate bucket (`CAREER_RATELIMIT_PERSONA_WRITES`, default
+60/min, 429 `rate_limited`). List/bootstrap responses return `data:` URLs only
+and apply a 512 KiB aggregate media budget (later rows' images are stripped)
+plus `limit`/`offset` paging on list endpoints.
 
-- `TemplatePromptField` with `PERSONA_VARIABLES` (mirrors
-  `backend/app/ai/personas/variables.py`). The library already blocks unknown
-  tokens, unsupported syntax, substitutions over 100 and the 8 KB cap; the
-  editor repeats the checks before saving so a stale library cannot bypass them.
-- `PersonaToolMatrix`, an adapter over the library `ToolAccessMatrix`. The
-  catalogue comes from `GET /personas/bootstrap`; `available && entitled`
-  becomes selectable, unavailable rows keep their reason, and a synthetic
-  `load_skill` row is always-on because the main-chat registry excludes internal
-  infrastructure.
-- Locale variants restricted to `en, de, el, es, fr, zh-Hans`; the picker uses
-  the library endonyms and the editor labels authored/machine and needs-review.
-- A skill-pack picker that groups the published versions per key. A default may
-  follow the latest published version (null pin) or pin one immutable version
-  UUID; the option and badge show the number and whether it is the current
-  version. A pin that is no longer listed is flagged and blocks saving with the
-  typed `skillsStale` error (the server independently answers `skill_unavailable`).
-- A sample-value preview: the user surface renders locally, while the admin
-  surface calls `POST /admin/personas/{id}/preview` so an unsaved draft is
-  rendered by the same restricted renderer + allowlist as production. The
-  endpoint never persists and rejects unknown/malicious tokens.
+## Contract limits and migration policy
 
-The editor is a full page (`/settings/personas/:id`, `.../new`), not a modal.
-Dirty state drives `beforeunload` and `Cmd`/`Ctrl`+`S`; a failed save leaves the
-draft untouched. Publish fetches the latest version diff, requires a change note
-and sends its `diff_hash`; a changed hash surfaces as a retryable server error.
+API validators, OpenAPI and DB columns/CHECKs share the persona contract limits:
+name ≤40, description ≤120, language notes ≤500, locale code ≤35 with
+`^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$`, locale name/description/notes
+≤40/120/500, prompt ≤8192 bytes (restricted renderer cap), generation
+`max_tokens` ≤65536 and `stop` ≤4 items of 1–64 chars, icons and accents from
+the closed contract vocabularies, tool rule modes `inherit|allow|deny`.
 
-## Accessibility and i18n
+Migration `0031_persona_draft_limits` adds the draft table, aligns the
+column/check limits and normalizes legacy data in a documented one-way policy:
+overlong names/descriptions/notes/prompt/locale fields are truncated to the
+contract limit (name collisions get deterministic numeric suffixes and keys
+are re-slugged when needed), legacy seed icons/accents are mapped
+(`mic`→`message-circle`, `file-text`→`book-open`, `teal`→`ai`, `amber`→`warning`)
+with unknown values falling back to `sparkles`/`neutral`, and personas with an
+unpublished working version get a backfilled draft row. Downgrade drops the
+draft table and restores the old widths after deterministically truncating
+locale codes to the old 20-character constraint; the normalization itself is
+not reconstructed (backup/restore is the rollback path).
 
-Tool groups are library `fieldset`/`legend`s, error summaries and field errors
-use `role=alert`, counters use `aria-live=polite`, and rows expose the native
-switch role. Persona names and descriptions are data, never `t()`; every new UI
-key exists in all six locale dictionaries and the editor labels a missing
-translation rather than showing a raw key.
+## Skills, tool rules and authoring
+
+Tool rule modes round-trip the contract enum `inherit|allow|deny` (no `ask`
+mode). Skill activation accepts `always`, `available`, `manual` and `off`;
+`manual` is stored and resolves as off with `reason=activation_unsupported`
+until a skill command exists. Pinned `skill_version_id`/`skill_key` defaults
+must reference a visible published pack — system scope only system packs, user
+scope system + own published packs; cross-user/unpublished pins are 422
+`skill_unavailable`. Duplicate copies all skill defaults including manual.
+
+The editor remains the single editor for both scopes (`PersonaEditor.tsx`).
+`TemplatePromptField` mirrors the restricted `{{variable}}` allowlist and 8 KB
+cap; the server re-runs the authoring guard and rejects engine escalation
+(`jinja_sandboxed` is 422 `engine_not_assignable`). Tool groups stay
+library `fieldset`/`legend`s, errors use `role=alert`, and persona
+names/descriptions are data, never `t()`. Legacy persona route aliases remain
+mounted through 2027-06-30; tests use canonical paths with explicit alias
+coverage.
+
+## Security and data-minimization conclusion
+
+Career has **no health PHI detector or attestation workflow** and makes no PHI
+scan claim. Persona handling applies the career-wide data-minimization posture:
+only bounded typed metadata and normalized media are stored; audit resource
+references carry ids/keys/hashes/reasons only (never raw prompt, description,
+tag, locale, provider payload or media); validation errors do not echo raw
+payload content; media is re-encoded with metadata stripped; all admin
+mutations are step-up gated and audited in the same transaction as the write.
+Tests cover audit/error redaction and injected audit-failure rollback.
 
 ## Tests
 
-- `frontend/src/tests/personaEditor.test.tsx` — load, matrix groups/risks,
-  always-on rows, validation, Ctrl+S/beforeunload, save-error draft retention,
-  create, axe.
-- `frontend/src/tests/personasPage.test.tsx` — list badges/search, error/retry,
-  duplicate/dropped tools, typed-echo delete, admin publish diff/note, default
-  lock and the non-admin redirect.
-- `frontend/src/tests/adminSurface.test.ts` — `tools.personas` canonical
-  user/admin rows, the `/ai` + noun deprecated aliases, permission, audit and
-  destructive/step-up declaration.
-- `backend/tests/test_api_surface.py` — canonical paths, deprecated aliases,
-  unique operation ids and extracted/source route agreement.
-- `frontend/src/tests/settingsMap.test.ts` — the two tabs and the domain home.
+- `backend/tests/test_persona_fixes.py` — draft/publish CAS, identity/media
+  separation, consecutive drafts, identity-only diff/publish, publish-current,
+  discard, restore, locale provenance/review, media hardening, clear semantics,
+  limits/name/key, cross-scope uniqueness, manual skills, user diff authz,
+  default precedence/dangling defaults, admin list default state, admin
+  duplicate transactionality, step-up, audit redaction, list media budget,
+  body/rate limits, dead-helper/seed contract checks.
+- `backend/tests/test_persona_authz.py` — authz, IDOR, validation, alias parity,
+  media round-trip.
+- `backend/tests/test_persona_migration.py` — 0027–0031 upgrade/downgrade on
+  SQLite + Postgres, legacy normalization/backfill, seeds, inventories.
+- `backend/tests/test_openapi_contract.py` / `test_api_surface.py` — OpenAPI
+  schema limits/provenance and canonical/alias route manifests.
+- `frontend/src/tests/personaEditor.test.tsx`, `personasPage.test.tsx`,
+  `adminSurface.test.ts`, `settingsMap.test.ts` — editor/list/admin surface
+  (Wave 1 frontend updates follow this backend contract).

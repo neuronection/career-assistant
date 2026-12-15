@@ -42,6 +42,7 @@ import {
   setAdminDefault,
   setAdminDefaultLock,
   type Persona,
+  type PersonaCreate,
   type PersonaDefault,
   type PersonaVersionDiff,
 } from "@/api/personas";
@@ -304,8 +305,8 @@ export function PersonasAdmin() {
       const copy = await createAdminPersona({
         name: t("personas.editor.duplicateName", { name: persona.name }).slice(0, 40),
         description: detail.description,
-        icon: detail.icon,
-        accent: detail.accent,
+        icon: detail.icon as PersonaCreate["icon"],
+        accent: detail.accent as PersonaCreate["accent"],
         prompt_template: version.prompt_template,
         default_locale: version.default_locale,
         response_language: version.response_language,

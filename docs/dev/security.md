@@ -250,6 +250,17 @@ to start with:
 Development and test boot freely. Production otherwise starts with AI
 unconfigured (503s) until an admin sets a provider.
 
+## Persona data-minimization conclusion
+
+Career has **no health PHI detector or attestation workflow** and makes no PHI
+scan claim. Personas apply data-minimization, log/audit/error redaction and
+server-side media hardening: only typed bounded metadata and re-encoded images
+without EXIF/GPS are stored; audit rows carry ids/keys/hashes/reasons only
+(never raw prompt, description, tag, locale, provider payload or media);
+validation errors do not echo raw payloads; persona writes are body-capped,
+rate-limited, ownership-checked, admin step-up gated where instance-scoped,
+and audited in the same transaction as the mutation.
+
 ## The AI trust boundary
 
 - **Model output is untrusted** — validated into typed pydantic shapes before

@@ -108,7 +108,21 @@ result is now folded into the baseline; the lesson stays.
 Both revisions are covered by fresh SQLite and temp-Postgres round-trip/data
 tests; the head literals live in `test_migrations.py` and `test_autopilot.py`.
 
-The current head is **`0025`**. Recent additions: `0018` is the seed-provider
+The current head is **`0031`**. Recent additions: `0027`–`0030` are the
+persona schema, built-in seeds, step-up proof store and avatar/tags columns;
+`0031_persona_draft_limits` adds `ai_persona_drafts` (one staged working copy
+per system persona with revision CAS and staged version pointer), aligns
+persona column lengths/CHECK constraints with the contract (name 40,
+description 120, locale code 35, locale fields 40/120/500, prompt 8192,
+response language 35), normalizes legacy overlong rows (deterministic
+truncation/re-slugging), maps legacy seed icons/accents to the contract enums
+(`mic`→`message-circle`, `file-text`→`book-open`, `teal`→`ai`,
+`amber`→`warning`, unknown→`sparkles`/`neutral`), and backfills draft rows for
+personas that already had an unpublished working version. Downgrade drops the
+draft table and restores old widths after truncating locale codes to the old
+20-char constraint; normalized data is not reconstructed (backup/restore is the
+one-way policy). Covered by SQLite + temp-Postgres round-trip/data tests in
+`tests/test_persona_migration.py`. Earlier additions: `0018` is the seed-provider
 schema (sources, versions, runs, presets/endpoints, subscriptions/prefs,
 provenance, deferred refs, migration archive; `job_sources` provenance columns;
 widened schedule vocabulary), `0019` folds the legacy stored
@@ -136,7 +150,7 @@ published; `0022` drops the table/indexes/columns and the status), `0023`
 drops the device-fact columns, `0024` un-folds only marked rows, and `0025`
 is an intentional no-op. The historical list below starts at `0004`.
 
-## Later revisions (`0004`–`0012`, historical; head `0025`)
+## Later revisions (`0004`–`0012`, historical; head `0031`)
 
 - `0004_ai_cost_provenance` — call-time cost columns on `ai_generations`
   (cost, usage/price provenance, estimate method) and the new

@@ -66,6 +66,8 @@ audit_events.details :: typed-out bounded display metadata (is_admin/is_active; 
 # plan 87a personas: every payload is a server-projected closed shape (plan 87 §4.6/§4.7).
 ai_personas.avatar :: typed-out optional validated avatar data URL ({data_url}, png/jpeg/webp decoded <= 96 KiB)
 ai_personas.tags :: typed-out optional bounded tag list (<= 8 unique labels, icon <= 16 chars, logo data URL decoded <= 32 KiB)
+ai_persona_drafts.avatar :: typed-out staged avatar data URL (published values immutable until publish)
+ai_persona_drafts.tags :: typed-out staged bounded tag list (published values immutable until publish)
 ai_persona_versions.variables_schema :: typed-out server projection of the code allowlist (additionalProperties false)
 ai_persona_versions.generation_config :: typed-out bounded generation schema (unknown keys rejected)
 ai_persona_skill_defaults.variables :: typed-out scalar map validated by the skill's variables_schema

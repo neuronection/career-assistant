@@ -328,6 +328,8 @@ function personaFromItem(item: PersonaItem): Persona {
     copyable: item.copyable ?? true,
     is_default: item.isDefault ?? false,
     is_mine: item.scope === "user",
+    default_locked: false,
+    has_draft: false,
     created_at: "",
     updated_at: "",
   };

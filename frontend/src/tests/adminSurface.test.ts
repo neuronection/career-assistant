@@ -270,12 +270,12 @@ describe("admin-surface contract conformance (plan 88)", () => {
     expect(resource?.baseline?.audit?.required).toBe(true);
 
     const personaRoutes = routes.filter((route) => route.resource === "tools.personas");
-    expect(personaRoutes).toHaveLength(68);
+    expect(personaRoutes).toHaveLength(78);
 
     const userRoutes = personaRoutes.filter((route) => route.variant === "user");
     const adminRoutes = personaRoutes.filter((route) => route.variant === "admin-tenant");
-    expect(userRoutes).toHaveLength(36);
-    expect(adminRoutes).toHaveLength(32);
+    expect(userRoutes).toHaveLength(38);
+    expect(adminRoutes).toHaveLength(40);
 
     const canonicalUser = [
       "GET /api/v1/personas",
@@ -347,7 +347,7 @@ describe("admin-surface contract conformance (plan 88)", () => {
     // The deprecated aliases stay mounted: the whole /ai prefixes and the two
     // old default nouns. Each points at a canonical path and is registered.
     const aliasRoutes = personaRoutes.filter((route) => route.alias_of);
-    expect(aliasRoutes).toHaveLength(39);
+    expect(aliasRoutes).toHaveLength(44);
     for (const route of aliasRoutes) {
       expect(route.deprecated, `${route.method} ${route.path}: deprecated`).toBe(true);
       expect(route.alias_kind, `${route.method} ${route.path}: alias_kind`).toMatch(

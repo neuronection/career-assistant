@@ -13,6 +13,22 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+LOCALE_PATTERN = r"^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"
+PersonaIcon = Literal[
+    "sparkles",
+    "compass",
+    "briefcase",
+    "graduation-cap",
+    "heart-pulse",
+    "search",
+    "focus",
+    "book-open",
+    "message-circle",
+    "wand",
+]
+PersonaAccent = Literal["primary", "ai", "success", "warning", "neutral"]
+LocaleSource = Literal["authored", "machine"]
+
 
 class _StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -53,10 +69,11 @@ class SkillDefaultOut(BaseModel):
 
 
 class LocaleVariantIn(_StrictModel):
-    locale: str = Field(min_length=2, max_length=20)
+    locale: str = Field(min_length=2, max_length=35, pattern=LOCALE_PATTERN)
     name: str = Field(min_length=1, max_length=40)
     description: str = Field(default="", max_length=120)
     language_notes: str = Field(default="", max_length=500)
+    source: LocaleSource | None = None
 
 
 class LocaleVariantOut(BaseModel):
@@ -68,6 +85,9 @@ class LocaleVariantOut(BaseModel):
     language_notes: str
     status: str
     source: str
+    source_hash: str | None = None
+    reviewed_by: UUID | None = None
+    reviewed_at: datetime | None = None
 
 
 class PersonaVersionOut(BaseModel):
@@ -85,11 +105,11 @@ class PersonaVersionOut(BaseModel):
     created_at: datetime
 
 
-class PersonaAvatar(BaseModel):
+class PersonaAvatar(_StrictModel):
     data_url: str
 
 
-class PersonaTag(BaseModel):
+class PersonaTag(_StrictModel):
     label: str
     icon: str | None = None
     image_url: str | None = None
@@ -98,40 +118,43 @@ class PersonaTag(BaseModel):
 class PersonaCreate(_StrictModel):
     name: str = Field(min_length=1, max_length=40)
     description: str = Field(default="", max_length=120)
-    icon: str = Field(default="sparkles", max_length=40)
-    accent: str = Field(default="neutral", max_length=20)
+    icon: PersonaIcon = "sparkles"
+    accent: PersonaAccent = "neutral"
     avatar: PersonaAvatar | None = None
     tags: list[PersonaTag] = Field(default_factory=list)
     key: str | None = Field(default=None, max_length=64)
     prompt_template: str = ""
     template_engine: str | None = None
-    default_locale: str = Field(default="en", min_length=2, max_length=20)
-    response_language: str = Field(default="auto", max_length=20)
+    default_locale: str = Field(default="en", min_length=2, max_length=35, pattern=LOCALE_PATTERN)
+    response_language: str = Field(default="auto", max_length=35)
     language_notes: str = Field(default="", max_length=500)
     generation_config: dict = Field(default_factory=dict)
     copyable: bool = True
-    tool_rules: list[ToolRuleIn] = Field(default_factory=list)
-    skill_defaults: list[SkillDefaultIn] = Field(default_factory=list)
-    locales: list[LocaleVariantIn] = Field(default_factory=list)
+    tool_rules: list[ToolRuleIn] = Field(default_factory=list, max_length=200)
+    skill_defaults: list[SkillDefaultIn] = Field(default_factory=list, max_length=20)
+    locales: list[LocaleVariantIn] = Field(default_factory=list, max_length=50)
 
 
 class PersonaUpdate(_StrictModel):
     name: str | None = Field(default=None, min_length=1, max_length=40)
     description: str | None = Field(default=None, max_length=120)
-    icon: str | None = Field(default=None, max_length=40)
-    accent: str | None = Field(default=None, max_length=20)
+    icon: PersonaIcon | None = None
+    accent: PersonaAccent | None = None
     avatar: PersonaAvatar | None = None
     tags: list[PersonaTag] | None = None
     prompt_template: str | None = None
     template_engine: str | None = None
-    default_locale: str | None = Field(default=None, min_length=2, max_length=20)
-    response_language: str | None = Field(default=None, max_length=20)
+    default_locale: str | None = Field(
+        default=None, min_length=2, max_length=35, pattern=LOCALE_PATTERN
+    )
+    response_language: str | None = Field(default=None, max_length=35)
     language_notes: str | None = Field(default=None, max_length=500)
     generation_config: dict | None = None
     copyable: bool | None = None
-    tool_rules: list[ToolRuleIn] | None = None
-    skill_defaults: list[SkillDefaultIn] | None = None
-    locales: list[LocaleVariantIn] | None = None
+    tool_rules: list[ToolRuleIn] | None = Field(default=None, max_length=200)
+    skill_defaults: list[SkillDefaultIn] | None = Field(default=None, max_length=20)
+    locales: list[LocaleVariantIn] | None = Field(default=None, max_length=50)
+    expected_revision: int | None = Field(default=None, ge=0)
 
 
 class DuplicateIn(_StrictModel):
@@ -153,6 +176,9 @@ class PersonaOut(BaseModel):
     forked_from_id: UUID | None = None
     current_version_id: UUID | None = None
     is_default: bool = False
+    default_locked: bool = False
+    has_draft: bool = False
+    draft_revision: int | None = None
     is_mine: bool = False
     dropped_tool_keys: list[str] = Field(default_factory=list)
     created_at: datetime
@@ -237,7 +263,7 @@ class PersonaDefaultLockIn(_StrictModel):
 
 class PersonaSwitchIn(_StrictModel):
     persona_id: UUID
-    locale: str | None = Field(default=None, min_length=2, max_length=20)
+    locale: str | None = Field(default=None, min_length=2, max_length=35, pattern=LOCALE_PATTERN)
 
 
 class PersonaSwitchOut(BaseModel):
@@ -249,6 +275,7 @@ class PersonaSwitchOut(BaseModel):
 class PublishIn(_StrictModel):
     change_note: str = Field(min_length=1, max_length=500)
     confirm_diff_hash: str = Field(min_length=1, max_length=64)
+    expected_revision: int | None = Field(default=None, ge=0)
 
 
 class VersionDiffOut(BaseModel):
@@ -257,6 +284,8 @@ class VersionDiffOut(BaseModel):
     prompt_diff: str
     tool_diff: list[dict] = Field(default_factory=list)
     skill_diff: list[dict] = Field(default_factory=list)
+    identity_diff: list[dict] = Field(default_factory=list)
+    locale_diff: list[dict] = Field(default_factory=list)
     diff_hash: str
 
 

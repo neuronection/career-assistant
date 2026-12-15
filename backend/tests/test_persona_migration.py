@@ -12,6 +12,7 @@ import importlib.util
 import json
 import sqlite3
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,7 @@ from tests.test_migrations import _configured, _pg_admin, _pg_drop, uuid_seed
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PERSONA_TABLES = {
     "ai_personas",
+    "ai_persona_drafts",
     "ai_persona_versions",
     "ai_persona_locales",
     "ai_persona_tool_rules",
@@ -145,6 +147,252 @@ def test_persona_migration_roundtrips_on_sqlite(tmp_path, monkeypatch):
 
 def _decode_json(value):
     return json.loads(value) if isinstance(value, str) else value
+
+
+_LEGACY_PERSONA_ID = uuid.UUID("11111111-1111-1111-1111-111111111111")
+_LEGACY_VERSION_1 = uuid.UUID("22222222-2222-2222-2222-222222222222")
+_LEGACY_VERSION_2 = uuid.UUID("33333333-3333-3333-3333-333333333333")
+_LEGACY_LOCALE_ID = uuid.UUID("44444444-4444-4444-4444-444444444444")
+
+
+def _seed_legacy_0031(engine: sa.Engine) -> None:
+    personas = sa.table(
+        "ai_personas",
+        sa.column("id", sa.Uuid()),
+        sa.column("key", sa.String()),
+        sa.column("seed_key", sa.String()),
+        sa.column("scope", sa.String()),
+        sa.column("user_id", sa.Uuid()),
+        sa.column("name", sa.String()),
+        sa.column("name_normalized", sa.String()),
+        sa.column("description", sa.String()),
+        sa.column("icon", sa.String()),
+        sa.column("accent", sa.String()),
+        sa.column("status", sa.String()),
+    )
+    versions = sa.table(
+        "ai_persona_versions",
+        sa.column("id", sa.Uuid()),
+        sa.column("persona_id", sa.Uuid()),
+        sa.column("version", sa.Integer()),
+        sa.column("default_locale", sa.String()),
+        sa.column("response_language", sa.String()),
+        sa.column("prompt_template", sa.Text()),
+        sa.column("content_hash", sa.String()),
+        sa.column("published_at", sa.DateTime(timezone=True)),
+    )
+    locales = sa.table(
+        "ai_persona_locales",
+        sa.column("id", sa.Uuid()),
+        sa.column("version_id", sa.Uuid()),
+        sa.column("locale", sa.String()),
+        sa.column("name", sa.String()),
+        sa.column("description", sa.String()),
+        sa.column("language_notes", sa.String()),
+        sa.column("source_hash", sa.String()),
+        sa.column("content_hash", sa.String()),
+    )
+    with engine.begin() as conn:
+        conn.execute(
+            personas.insert().values(
+                id=_LEGACY_PERSONA_ID,
+                key="legacy-guide",
+                seed_key=None,
+                scope="system",
+                user_id=None,
+                name="A" * 55,
+                name_normalized="a" * 55,
+                description="D" * 150,
+                icon="mic",
+                accent="teal",
+                status="published",
+            )
+        )
+        conn.execute(
+            versions.insert().values(
+                id=_LEGACY_VERSION_1,
+                persona_id=_LEGACY_PERSONA_ID,
+                version=1,
+                default_locale="en-GB",
+                response_language="auto",
+                prompt_template="Base prompt",
+                content_hash="a" * 64,
+                published_at=datetime(2026, 12, 1, tzinfo=UTC),
+            )
+        )
+        conn.execute(
+            versions.insert().values(
+                id=_LEGACY_VERSION_2,
+                persona_id=_LEGACY_PERSONA_ID,
+                version=2,
+                default_locale="en-abcdefgh-abcdefg",
+                response_language="en-US",
+                prompt_template="Draft prompt",
+                content_hash="b" * 64,
+                published_at=None,
+            )
+        )
+        conn.execute(
+            locales.insert().values(
+                id=_LEGACY_LOCALE_ID,
+                version_id=_LEGACY_VERSION_1,
+                locale="en",
+                name="N" * 55,
+                description="E" * 150,
+                language_notes="L" * 480,
+                source_hash="c" * 64,
+                content_hash="d" * 64,
+            )
+        )
+
+
+async def _assert_legacy_0031_normalized(engine: sa.Engine) -> None:
+    personas = sa.table(
+        "ai_personas",
+        sa.column("id", sa.Uuid()),
+        sa.column("key", sa.String()),
+        sa.column("name", sa.String()),
+        sa.column("description", sa.String()),
+        sa.column("icon", sa.String()),
+        sa.column("accent", sa.String()),
+    )
+    versions = sa.table(
+        "ai_persona_versions",
+        sa.column("id", sa.Uuid()),
+        sa.column("default_locale", sa.String()),
+        sa.column("response_language", sa.String()),
+    )
+    locales = sa.table(
+        "ai_persona_locales",
+        sa.column("id", sa.Uuid()),
+        sa.column("locale", sa.String()),
+        sa.column("name", sa.String()),
+        sa.column("description", sa.String()),
+        sa.column("language_notes", sa.String()),
+    )
+    drafts = sa.table(
+        "ai_persona_drafts",
+        sa.column("persona_id", sa.Uuid()),
+        sa.column("revision", sa.Integer()),
+        sa.column("version_id", sa.Uuid()),
+        sa.column("name", sa.String()),
+    )
+    with engine.connect() as conn:
+        row = conn.execute(
+            sa.select(
+                personas.c.name, personas.c.description, personas.c.icon, personas.c.accent
+            ).where(personas.c.id == _LEGACY_PERSONA_ID)
+        ).one()
+        assert len(row.name) == 40
+        assert len(row.description) == 120
+        assert row.icon == "message-circle"
+        assert row.accent == "ai"
+        v2 = conn.execute(
+            sa.select(versions.c.default_locale).where(versions.c.id == _LEGACY_VERSION_2)
+        ).scalar_one()
+        assert len(v2) <= 35
+        locale = conn.execute(
+            sa.select(locales.c.name, locales.c.description, locales.c.language_notes).where(
+                locales.c.id == _LEGACY_LOCALE_ID
+            )
+        ).one()
+        assert len(locale.name) == 40
+        assert len(locale.description) == 120
+        assert len(locale.language_notes) <= 500
+        draft = conn.execute(
+            sa.select(drafts.c.revision, drafts.c.version_id, drafts.c.name).where(
+                drafts.c.persona_id == _LEGACY_PERSONA_ID
+            )
+        ).one()
+        assert draft.revision == 1
+        assert str(draft.version_id) == str(_LEGACY_VERSION_2)
+        assert len(draft.name) == 40
+
+
+def test_persona_draft_and_limits_migration_roundtrips_on_sqlite(tmp_path, monkeypatch):
+    path, db_url = _sqlite_path(tmp_path, "persona-draft-limits.db")
+    monkeypatch.setenv("CAREER_DATABASE_URL", db_url)
+    monkeypatch.setattr(settings, "database_url", db_url, raising=False)
+    config = _configured()
+    from alembic import command
+
+    command.upgrade(config, "0030")
+    engine = sa.create_engine(_sync_url(db_url))
+    try:
+        _seed_legacy_0031(engine)
+    finally:
+        engine.dispose()
+    command.upgrade(config, "head")
+    engine = sa.create_engine(_sync_url(db_url))
+    try:
+        asyncio.run(_assert_legacy_0031_normalized(engine))
+        assert "ai_persona_drafts" in _tables(path)
+        con = sqlite3.connect(path)
+        try:
+            seeds = dict(
+                con.execute(
+                    "SELECT seed_key, icon FROM ai_personas WHERE seed_key IS NOT NULL"
+                ).fetchall()
+            )
+            assert seeds == {
+                "career-general": "sparkles",
+                "career-interview-coach": "message-circle",
+                "career-cv-editor": "book-open",
+            }
+        finally:
+            con.close()
+    finally:
+        engine.dispose()
+    command.downgrade(config, "0030")
+    assert "ai_persona_drafts" not in _tables(path)
+    engine = sa.create_engine(_sync_url(db_url))
+    try:
+        with engine.connect() as conn:
+            default_locale = conn.execute(
+                sa.text("SELECT default_locale FROM ai_persona_versions WHERE version = 2")
+            ).scalar_one()
+            assert len(default_locale) <= 20
+    finally:
+        engine.dispose()
+    command.upgrade(config, "head")
+    assert "ai_persona_drafts" in _tables(path)
+
+
+def test_persona_draft_and_limits_migration_roundtrips_on_postgres(tmp_path, monkeypatch):
+    base = make_url(settings.database_url)
+    if base.get_backend_name() != "postgresql":
+        pytest.skip("postgres lane only")
+    name = f"career_persona_draft_{uuid_seed()}"
+    admin = base.set(database="postgres").render_as_string(hide_password=False)
+    temp = base.set(database=name).render_as_string(hide_password=False)
+    asyncio.run(_pg_admin(admin, f'CREATE DATABASE "{name}"'))
+    try:
+        monkeypatch.setenv("CAREER_DATABASE_URL", temp)
+        monkeypatch.setattr(settings, "database_url", temp, raising=False)
+        config = _configured()
+        from alembic import command
+
+        command.upgrade(config, "0030")
+        engine = sa.create_engine(_sync_url(temp))
+        try:
+            _seed_legacy_0031(engine)
+        finally:
+            engine.dispose()
+        command.upgrade(config, "head")
+        engine = sa.create_engine(_sync_url(temp))
+        try:
+            asyncio.run(_assert_legacy_0031_normalized(engine))
+        finally:
+            engine.dispose()
+        command.downgrade(config, "0030")
+        engine = sa.create_engine(_sync_url(temp))
+        try:
+            with engine.connect() as conn:
+                assert "ai_persona_drafts" not in sa.inspect(conn).get_table_names()
+        finally:
+            engine.dispose()
+    finally:
+        asyncio.run(_pg_drop(admin, name))
 
 
 def test_persona_media_tags_migration_roundtrips_on_sqlite(tmp_path, monkeypatch):

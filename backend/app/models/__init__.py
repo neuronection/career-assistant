@@ -81,6 +81,7 @@ from app.models.metric_model import (
 from app.models.persona_model import (
     AIPersona,
     AIPersonaDefault,
+    AIPersonaDraft,
     AIPersonaLocale,
     AIPersonaSkillDefault,
     AIPersonaToolRule,
@@ -141,6 +142,7 @@ __all__ = [
     "AIModel",
     "AIPersona",
     "AIPersonaDefault",
+    "AIPersonaDraft",
     "AIPersonaLocale",
     "AIPersonaSkillDefault",
     "AIPersonaToolRule",

@@ -4,17 +4,20 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query, Request
 from nx_auth.principal import Principal
 from nx_auth.stepup import StepUpAction, require_step_up
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deprecations import deprecation_headers
+from app.core.config import settings
 from app.core.database import get_db
+from app.middleware import RATE_LIMIT_POLICY
 from app.models.user_model import User
 from app.schemas.personas import (
     AdminPreviewIn,
     DefaultPersonaOut,
+    DuplicateIn,
     LocaleVariantOut,
     PersonaCreate,
     PersonaDefaultIn,
@@ -43,25 +46,76 @@ router = APIRouter(
 persona_admin_step_up = require_step_up(StepUpAction.PERSONA_ADMIN)
 
 
-def _persona_out(persona, *, user: User) -> PersonaOut:
+async def _persona_admin_write_guard(
+    request: Request, admin: User = Depends(require_admin)
+) -> None:
+    raw = request.headers.get("content-length")
+    if raw is not None:
+        try:
+            length = int(raw)
+        except ValueError:
+            length = 0
+        if length > 2 * 1024 * 1024:
+            raise persona_service.PersonaApiError(
+                413, "payload_too_large", "Persona request body is too large"
+            )
+    if settings.ratelimit_persona_writes <= 0:
+        return
+    retry_after = await RATE_LIMIT_POLICY.hit(
+        f"persona:write:{admin.id}", limit=settings.ratelimit_persona_writes
+    )
+    if retry_after:
+        raise persona_service.PersonaApiError(
+            429, "rate_limited", "Too many persona writes; try again later"
+        )
+
+
+def _locale_out(row) -> LocaleVariantOut:
+    return LocaleVariantOut(
+        id=row.id,
+        locale=row.locale,
+        revision=row.revision,
+        name=row.name,
+        description=row.description,
+        language_notes=row.language_notes,
+        status=row.status,
+        source=row.source,
+        source_hash=row.source_hash,
+        reviewed_by=row.reviewed_by,
+        reviewed_at=row.reviewed_at,
+    )
+
+
+def _persona_out(
+    persona,
+    *,
+    user: User,
+    default_id: uuid.UUID | None = None,
+    default_locked: bool = False,
+) -> PersonaOut:
+    identity = persona_service.effective_identity(persona)
+    is_default = bool(default_id is not None and persona.id == default_id)
     return PersonaOut(
         id=persona.id,
         key=persona.key,
         scope=persona.scope,
-        name=persona.name,
-        description=persona.description,
-        icon=persona.icon,
-        accent=persona.accent,
-        avatar=persona.avatar,
-        tags=list(persona.tags or []),
+        name=identity["name"],
+        description=identity["description"],
+        icon=identity["icon"],
+        accent=identity["accent"],
+        avatar=identity["avatar"],
+        tags=list(identity["tags"] or []),
         status=persona.status,
         copyable=persona.copyable,
         forked_from_id=persona.forked_from_id,
         current_version_id=persona.current_version_id,
-        is_default=False,
+        is_default=is_default,
+        default_locked=bool(is_default and default_locked),
+        has_draft=bool(identity["has_draft"]),
+        draft_revision=identity["draft_revision"],
         is_mine=False,
         created_at=persona.created_at,
-        updated_at=persona.updated_at,
+        updated_at=identity["updated_at"] or persona.updated_at,
     )
 
 
@@ -86,9 +140,11 @@ async def _detail_out(
     db: AsyncSession, admin: User, detail: persona_service.PersonaDetailData
 ) -> PersonaDetailOut:
     tools = await persona_service.tool_rules_with_state(db, admin, detail.persona.id, admin=True)
-    default = await persona_service.get_system_default(db)
+    default_id, locked = await persona_service.persona_out_default_state(db, admin, admin=True)
     return PersonaDetailOut(
-        **_persona_out(detail.persona, user=admin).model_dump(),
+        **_persona_out(
+            detail.persona, user=admin, default_id=default_id, default_locked=locked
+        ).model_dump(),
         current_version=(_version_out(detail.current_version) if detail.current_version else None),
         versions=[_version_out(row) for row in detail.versions],
         tools=[ToolRuleOut(**row) for row in tools],
@@ -102,34 +158,39 @@ async def _detail_out(
             )
             for row in detail.skills
         ],
-        locales=[
-            LocaleVariantOut(
-                id=row.id,
-                locale=row.locale,
-                revision=row.revision,
-                name=row.name,
-                description=row.description,
-                language_notes=row.language_notes,
-                status=row.status,
-                source=row.source,
-            )
-            for row in detail.locales
-        ],
-    ).model_copy(
-        update={
-            "is_default": detail.persona.id == default.get("persona_id"),
-        }
+        locales=[_locale_out(row) for row in detail.locales],
     )
+
+
+def _parse_expected_revision(payload: PersonaUpdate, header_value: str | None) -> int | None:
+    if payload.expected_revision is not None:
+        return payload.expected_revision
+    if header_value is None:
+        return None
+    raw = header_value.strip().strip('"')
+    if raw.startswith("W/"):
+        raw = raw[2:].strip('"')
+    if raw.isdigit():
+        return int(raw)
+    raise persona_service.PersonaApiError(422, "invalid_revision", "Invalid If-Match revision")
 
 
 @router.get("/personas", response_model=list[PersonaOut])
 async def list_personas(
     status_filter: str | None = Query(default=None, alias="status"),
+    limit: int | None = Query(default=None, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     admin: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> list[PersonaOut]:
-    rows = await persona_service.list_personas(db, admin, admin=True, status=status_filter)
-    return [_persona_out(row, user=admin) for row in rows]
+    rows = await persona_service.list_personas(
+        db, admin, admin=True, status=status_filter, limit=limit, offset=offset
+    )
+    default_id, locked = await persona_service.persona_out_default_state(db, admin, admin=True)
+    persona_service.enforce_list_media_budget(rows)
+    return [
+        _persona_out(row, user=admin, default_id=default_id, default_locked=locked) for row in rows
+    ]
 
 
 @router.post("/personas", response_model=PersonaOut, status_code=201)
@@ -137,10 +198,12 @@ async def create_persona(
     data: PersonaCreate,
     admin: User = Depends(require_admin),
     _proof: Principal = Depends(persona_admin_step_up),
+    _rate: None = Depends(_persona_admin_write_guard),
     db: AsyncSession = Depends(get_db),
 ) -> PersonaOut:
     persona = await persona_service.create_persona(db, admin, data, admin=True)
-    return _persona_out(persona, user=admin)
+    default_id, locked = await persona_service.persona_out_default_state(db, admin, admin=True)
+    return _persona_out(persona, user=admin, default_id=default_id, default_locked=locked)
 
 
 async def _read_system_default(db: AsyncSession) -> DefaultPersonaOut:
@@ -169,6 +232,7 @@ async def set_defaults(
     scope: str = Query(default="system"),
     admin: User = Depends(require_admin),
     _proof: Principal = Depends(persona_admin_step_up),
+    _rate: None = Depends(_persona_admin_write_guard),
     db: AsyncSession = Depends(get_db),
 ) -> DefaultPersonaOut:
     del scope
@@ -180,6 +244,7 @@ async def set_default_lock(
     data: PersonaDefaultLockIn,
     admin: User = Depends(require_admin),
     _proof: Principal = Depends(persona_admin_step_up),
+    _rate: None = Depends(_persona_admin_write_guard),
     db: AsyncSession = Depends(get_db),
 ) -> DefaultPersonaOut:
     return DefaultPersonaOut(
@@ -226,12 +291,51 @@ async def preview_persona(
 async def update_persona(
     persona_id: uuid.UUID,
     data: PersonaUpdate,
+    if_match: str | None = Header(default=None, alias="If-Match"),
     admin: User = Depends(require_admin),
     _proof: Principal = Depends(persona_admin_step_up),
+    _rate: None = Depends(_persona_admin_write_guard),
     db: AsyncSession = Depends(get_db),
 ) -> PersonaOut:
-    persona = await persona_service.update_persona(db, admin, persona_id, data, admin=True)
-    return _persona_out(persona, user=admin)
+    persona = await persona_service.update_persona(
+        db,
+        admin,
+        persona_id,
+        data,
+        admin=True,
+        expected_revision=_parse_expected_revision(data, if_match),
+    )
+    default_id, locked = await persona_service.persona_out_default_state(db, admin, admin=True)
+    return _persona_out(persona, user=admin, default_id=default_id, default_locked=locked)
+
+
+@router.post("/personas/{persona_id}/duplicate", response_model=PersonaOut, status_code=201)
+async def duplicate_persona(
+    persona_id: uuid.UUID,
+    data: DuplicateIn | None = None,
+    admin: User = Depends(require_admin),
+    _proof: Principal = Depends(persona_admin_step_up),
+    _rate: None = Depends(_persona_admin_write_guard),
+    db: AsyncSession = Depends(get_db),
+) -> PersonaOut:
+    persona = await persona_service.duplicate_persona(
+        db, admin, persona_id, name=data.name if data else None, admin=True
+    )
+    default_id, locked = await persona_service.persona_out_default_state(db, admin, admin=True)
+    return _persona_out(persona, user=admin, default_id=default_id, default_locked=locked)
+
+
+@router.delete("/personas/{persona_id}/draft", response_model=PersonaOut)
+async def discard_draft(
+    persona_id: uuid.UUID,
+    admin: User = Depends(require_admin),
+    _proof: Principal = Depends(persona_admin_step_up),
+    _rate: None = Depends(_persona_admin_write_guard),
+    db: AsyncSession = Depends(get_db),
+) -> PersonaOut:
+    persona = await persona_service.discard_draft(db, admin, persona_id)
+    default_id, locked = await persona_service.persona_out_default_state(db, admin, admin=True)
+    return _persona_out(persona, user=admin, default_id=default_id, default_locked=locked)
 
 
 @router.post("/personas/{persona_id}/publish", response_model=PersonaOut)
@@ -240,6 +344,7 @@ async def publish_persona(
     data: PublishIn,
     admin: User = Depends(require_admin),
     _proof: Principal = Depends(persona_admin_step_up),
+    _rate: None = Depends(_persona_admin_write_guard),
     db: AsyncSession = Depends(get_db),
 ) -> PersonaOut:
     persona = await persona_service.publish_persona(
@@ -248,8 +353,10 @@ async def publish_persona(
         persona_id,
         change_note=data.change_note,
         confirm_diff_hash=data.confirm_diff_hash,
+        expected_revision=data.expected_revision,
     )
-    return _persona_out(persona, user=admin)
+    default_id, locked = await persona_service.persona_out_default_state(db, admin, admin=True)
+    return _persona_out(persona, user=admin, default_id=default_id, default_locked=locked)
 
 
 @router.post("/personas/{persona_id}/archive", response_model=PersonaOut)
@@ -257,10 +364,44 @@ async def archive_persona(
     persona_id: uuid.UUID,
     admin: User = Depends(require_admin),
     _proof: Principal = Depends(persona_admin_step_up),
+    _rate: None = Depends(_persona_admin_write_guard),
     db: AsyncSession = Depends(get_db),
 ) -> PersonaOut:
     persona = await persona_service.archive_persona(db, admin, persona_id)
-    return _persona_out(persona, user=admin)
+    default_id, locked = await persona_service.persona_out_default_state(db, admin, admin=True)
+    return _persona_out(persona, user=admin, default_id=default_id, default_locked=locked)
+
+
+@router.post(
+    "/personas/{persona_id}/locales/{locale}/review",
+    response_model=LocaleVariantOut,
+)
+async def review_locale(
+    persona_id: uuid.UUID,
+    locale: str,
+    admin: User = Depends(require_admin),
+    _proof: Principal = Depends(persona_admin_step_up),
+    _rate: None = Depends(_persona_admin_write_guard),
+    db: AsyncSession = Depends(get_db),
+) -> LocaleVariantOut:
+    row = await persona_service.review_locale(db, admin, persona_id, locale, reviewed=True)
+    return _locale_out(row)
+
+
+@router.delete(
+    "/personas/{persona_id}/locales/{locale}/review",
+    response_model=LocaleVariantOut,
+)
+async def unreview_locale(
+    persona_id: uuid.UUID,
+    locale: str,
+    admin: User = Depends(require_admin),
+    _proof: Principal = Depends(persona_admin_step_up),
+    _rate: None = Depends(_persona_admin_write_guard),
+    db: AsyncSession = Depends(get_db),
+) -> LocaleVariantOut:
+    row = await persona_service.review_locale(db, admin, persona_id, locale, reviewed=False)
+    return _locale_out(row)
 
 
 @router.get(
@@ -301,6 +442,7 @@ async def restore_version(
     version: int,
     admin: User = Depends(require_admin),
     _proof: Principal = Depends(persona_admin_step_up),
+    _rate: None = Depends(_persona_admin_write_guard),
     db: AsyncSession = Depends(get_db),
 ) -> PersonaVersionOut:
     row = await persona_service.restore_version(db, admin, persona_id, version)
@@ -333,6 +475,7 @@ async def set_defaults_legacy(
     scope: str = Query(default="system"),
     admin: User = Depends(require_admin),
     _proof: Principal = Depends(persona_admin_step_up),
+    _rate: None = Depends(_persona_admin_write_guard),
     db: AsyncSession = Depends(get_db),
 ) -> DefaultPersonaOut:
     del scope
@@ -349,6 +492,7 @@ async def set_default_lock_legacy(
     data: PersonaDefaultLockIn,
     admin: User = Depends(require_admin),
     _proof: Principal = Depends(persona_admin_step_up),
+    _rate: None = Depends(_persona_admin_write_guard),
     db: AsyncSession = Depends(get_db),
 ) -> DefaultPersonaOut:
     return DefaultPersonaOut(

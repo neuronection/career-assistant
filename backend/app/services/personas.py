@@ -10,8 +10,6 @@ touches a row.
 
 from __future__ import annotations
 
-import base64
-import binascii
 import difflib
 import hashlib
 import json
@@ -23,7 +21,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.personas.authoring import validate_authoring_template
@@ -41,8 +39,11 @@ from app.ai.tools.registry import list_tools
 from app.core.errors import DomainError
 from app.models.chat_model import ChatSession
 from app.models.persona_model import (
+    PERSONA_ACCENTS,
+    PERSONA_ICONS,
     AIPersona,
     AIPersonaDefault,
+    AIPersonaDraft,
     AIPersonaLocale,
     AIPersonaSkillDefault,
     AIPersonaToolRule,
@@ -52,6 +53,7 @@ from app.models.profile_proposal_model import ProfileProposal
 from app.models.skill_pack_model import AISkillPack
 from app.models.user_model import User
 from app.schemas.personas import (
+    LOCALE_PATTERN,
     LocaleVariantIn,
     PersonaAvatar,
     PersonaCreate,
@@ -61,16 +63,27 @@ from app.schemas.personas import (
     ToolRuleIn,
 )
 from app.services.audit import admin as admin_audit
+from app.services.persona_media import (
+    AVATAR_MAX_BYTES,
+    MAX_TAG_ICON_CHARS,
+    MAX_TAG_LABEL_CHARS,
+    MAX_TAGS,
+    MAX_TOTAL_MEDIA_BYTES,
+    TAG_IMAGE_MAX_BYTES,
+    MediaValidationError,
+    media_byte_size,
+    normalize_avatar_url,
+    normalize_tags,
+)
 
-LOCALE_RE = re.compile(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*")
+LOCALE_RE = re.compile(LOCALE_PATTERN)
 GENERATION_KEYS = {"temperature", "top_p", "max_tokens", "stop"}
-RESPONSE_LANGUAGE_RE = re.compile(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*")
-_DATA_URL_RE = re.compile(r"^data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$")
-AVATAR_MAX_BYTES = 96 * 1024
-TAG_IMAGE_MAX_BYTES = 32 * 1024
-MAX_TAGS = 8
-MAX_TAG_LABEL_CHARS = 32
-MAX_TAG_ICON_CHARS = 16
+RESPONSE_LANGUAGE_RE = re.compile(LOCALE_PATTERN)
+MAX_NAME_CHARS = 40
+MAX_DESCRIPTION_CHARS = 120
+MAX_LANGUAGE_NOTES_CHARS = 500
+MAX_LIST_MEDIA_BYTES = 512 * 1024
+MAX_LIST_LIMIT = 200
 
 
 class PersonaApiError(DomainError):
@@ -91,6 +104,58 @@ class PersonaDetailData:
     tools: list[AIPersonaToolRule] = field(default_factory=list)
     skills: list[AIPersonaSkillDefault] = field(default_factory=list)
     locales: list[AIPersonaLocale] = field(default_factory=list)
+    draft: AIPersonaDraft | None = None
+    draft_revision: int | None = None
+
+
+@dataclass(frozen=True)
+class LocaleRecord:
+    """One locale row's content plus server-controlled provenance/review."""
+
+    locale: str
+    name: str
+    description: str = ""
+    language_notes: str = ""
+    source: str = "authored"
+    source_hash: str | None = None
+    content_hash: str | None = None
+    reviewed_by: uuid.UUID | None = None
+    reviewed_at: datetime | None = None
+    revision: int = 1
+
+
+def effective_identity(persona: AIPersona) -> dict[str, Any]:
+    """Published identity fields, or the admin draft view when attached."""
+    draft = getattr(persona, "_draft_view", None)
+    if draft is not None:
+        row = {
+            "name": draft.name,
+            "description": draft.description,
+            "icon": draft.icon,
+            "accent": draft.accent,
+            "avatar": draft.avatar,
+            "tags": list(draft.tags or []),
+            "has_draft": True,
+            "draft_revision": draft.revision,
+            "updated_at": draft.updated_at,
+        }
+    else:
+        row = {
+            "name": persona.name,
+            "description": persona.description,
+            "icon": persona.icon,
+            "accent": persona.accent,
+            "avatar": persona.avatar,
+            "tags": list(persona.tags or []),
+            "has_draft": False,
+            "draft_revision": None,
+            "updated_at": persona.updated_at,
+        }
+    budget = getattr(persona, "_media_budget_fields", None)
+    if budget is not None:
+        row["avatar"] = budget["avatar"]
+        row["tags"] = list(budget["tags"])
+    return row
 
 
 def utcnow() -> datetime:
@@ -104,7 +169,10 @@ def normalize_name(value: str) -> str:
 def slugify(value: str) -> str:
     text = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode()
     slug = re.sub(r"[^a-z0-9]+", "-", text.casefold()).strip("-")
-    return (slug or "persona")[:64]
+    slug = slug[:64].strip("-")
+    if len(slug) < 2:
+        slug = (slug + "-persona") if slug else "persona"
+    return slug
 
 
 def _hash_json(payload: Mapping[str, Any]) -> str:
@@ -123,22 +191,53 @@ def _hash_text(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
-def _readable_clause(user_id: uuid.UUID | None):
-    if user_id is None:
-        return AIPersona.scope == "system"
-    return or_(AIPersona.scope == "system", AIPersona.user_id == user_id)
-
-
 def _system_only():
     return AIPersona.scope == "system"
 
 
 def _locale_ok(value: str) -> bool:
-    return bool(LOCALE_RE.fullmatch(value)) and 2 <= len(value) <= 20
+    return bool(LOCALE_RE.fullmatch(value)) and 2 <= len(value) <= 35
 
 
 def _response_language_ok(value: str) -> bool:
-    return value == "auto" or bool(RESPONSE_LANGUAGE_RE.fullmatch(value))
+    return value == "auto" or (bool(RESPONSE_LANGUAGE_RE.fullmatch(value)) and len(value) <= 35)
+
+
+def _validate_icon(value: str) -> str:
+    if value not in PERSONA_ICONS:
+        raise PersonaApiError(422, "invalid_icon", "Unsupported persona icon")
+    return value
+
+
+def _validate_accent(value: str) -> str:
+    if value not in PERSONA_ACCENTS:
+        raise PersonaApiError(422, "invalid_accent", "Unsupported persona accent")
+    return value
+
+
+def _validate_name(value: str | None, *, required: bool = True) -> str | None:
+    if value is None:
+        if required:
+            raise PersonaApiError(422, "name_invalid", "Persona name is required")
+        return None
+    name = value.strip()
+    if not 1 <= len(name) <= MAX_NAME_CHARS:
+        raise PersonaApiError(
+            422, "name_invalid", f"Persona name must be 1 to {MAX_NAME_CHARS} characters"
+        )
+    if not normalize_name(name):
+        raise PersonaApiError(422, "name_invalid", "Persona name is required")
+    return name
+
+
+def _validate_description(value: str) -> str:
+    if len(value) > MAX_DESCRIPTION_CHARS:
+        raise PersonaApiError(
+            422,
+            "description_invalid",
+            f"Description must be at most {MAX_DESCRIPTION_CHARS} characters",
+        )
+    return value
 
 
 def _template_error(exc: TemplateError) -> PersonaApiError:
@@ -174,9 +273,11 @@ def _validate_generation_config(value: Mapping[str, Any] | None) -> dict[str, An
         if stop is not None and (
             not isinstance(stop, list)
             or len(stop) > 4
-            or not all(isinstance(item, str) for item in stop)
+            or not all(isinstance(item, str) and 1 <= len(item) <= 64 for item in stop)
         ):
-            raise PersonaApiError(422, "invalid_generation_config", "stop must list ≤4 strings")
+            raise PersonaApiError(
+                422, "invalid_generation_config", "stop must list ≤4 strings of 1-64 chars"
+            )
     except (TypeError, ValueError) as exc:
         raise PersonaApiError(
             422, "invalid_generation_config", "generation values must be numeric"
@@ -192,6 +293,8 @@ def _validate_locale_rows(rows: Iterable[LocaleVariantIn]) -> list[LocaleVariant
             raise PersonaApiError(422, "invalid_locale", "Unsupported locale tag")
         if row.locale in seen:
             raise PersonaApiError(409, "duplicate_locale", "Duplicate locale variant")
+        if not row.name.strip():
+            raise PersonaApiError(422, "invalid_locale", "Locale name is required")
         seen.add(row.locale)
         validated.append(row)
     return validated
@@ -201,12 +304,6 @@ def _validate_skill_rows(rows: Iterable[SkillDefaultIn]) -> list[SkillDefaultIn]
     seen: set[str] = set()
     validated: list[SkillDefaultIn] = []
     for row in rows:
-        if row.activation == "manual":
-            raise PersonaApiError(
-                422,
-                "activation_unsupported",
-                "manual activation is not available in v1",
-            )
         if row.skill_key in seen:
             raise PersonaApiError(409, "duplicate_skill", "Duplicate skill default")
         seen.add(row.skill_key)
@@ -216,88 +313,41 @@ def _validate_skill_rows(rows: Iterable[SkillDefaultIn]) -> list[SkillDefaultIn]
     return validated
 
 
-def _decode_image_data_url(
-    value: str, *, max_bytes: int, code: str, subject: str
-) -> dict[str, str]:
-    match = _DATA_URL_RE.fullmatch(value)
-    if match is None:
-        raise PersonaApiError(422, code, f"{subject} must be a base64 PNG, JPEG or WebP data URL")
-    kind, payload = match.groups()
-    try:
-        raw = base64.b64decode(payload, validate=True)
-    except (binascii.Error, ValueError) as exc:
-        raise PersonaApiError(422, code, f"{subject} is not valid base64") from exc
-    if len(raw) > max_bytes:
-        raise PersonaApiError(
-            422, code, f"{subject} must be at most {max_bytes // 1024} KiB decoded"
-        )
-    if kind == "png":
-        matches = raw.startswith(b"\x89PNG\r\n\x1a\n")
-    elif kind == "jpeg":
-        matches = raw.startswith(b"\xff\xd8\xff")
-    else:
-        matches = len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
-    if not matches:
-        raise PersonaApiError(
-            422, code, f"{subject} content does not match the declared image type"
-        )
-    return {"data_url": value}
-
-
 def validate_persona_avatar(avatar: PersonaAvatar | None) -> dict[str, str] | None:
     if avatar is None:
         return None
-    return _decode_image_data_url(
-        avatar.data_url,
-        max_bytes=AVATAR_MAX_BYTES,
-        code="invalid_avatar",
-        subject="Avatar",
-    )
+    try:
+        normalized = normalize_avatar_url(avatar.data_url)
+    except MediaValidationError as exc:
+        raise PersonaApiError(422, exc.code, exc.message) from exc
+    return {"data_url": normalized.data_url}
 
 
 def validate_persona_tags(tags: Sequence[PersonaTag]) -> list[dict[str, str]]:
-    if len(tags) > MAX_TAGS:
-        raise PersonaApiError(422, "invalid_tags", f"At most {MAX_TAGS} tags are allowed")
-    seen: set[str] = set()
-    normalized: list[dict[str, str]] = []
-    for tag in tags:
-        label = tag.label.strip()
-        if not 1 <= len(label) <= MAX_TAG_LABEL_CHARS:
-            raise PersonaApiError(
-                422,
-                "invalid_tags",
-                f"Tag label must be 1 to {MAX_TAG_LABEL_CHARS} characters",
-            )
-        key = label.casefold()
-        if key in seen:
-            raise PersonaApiError(422, "duplicate_tag", f"Duplicate tag label {label!r}")
-        seen.add(key)
-        icon = (tag.icon or "").strip() or None
-        if icon is not None and len(icon) > MAX_TAG_ICON_CHARS:
-            raise PersonaApiError(
-                422,
-                "invalid_tags",
-                f"Tag icon must be at most {MAX_TAG_ICON_CHARS} characters",
-            )
-        image_url = (tag.image_url or "").strip() or None
-        row: dict[str, str] = {"label": label}
-        if icon is not None:
-            row["icon"] = icon
-        if image_url is not None:
-            row["image_url"] = _decode_image_data_url(
-                image_url,
-                max_bytes=TAG_IMAGE_MAX_BYTES,
-                code="invalid_tags",
-                subject="Tag image",
-            )["data_url"]
-        normalized.append(row)
+    try:
+        normalized, _ = normalize_tags(tags)
+    except MediaValidationError as exc:
+        raise PersonaApiError(422, exc.code, exc.message) from exc
     return normalized
 
 
 def validate_persona_media(
     avatar: PersonaAvatar | None, tags: Sequence[PersonaTag]
 ) -> tuple[dict[str, str] | None, list[dict[str, str]]]:
-    return validate_persona_avatar(avatar), validate_persona_tags(tags)
+    try:
+        avatar_norm = normalize_avatar_url(avatar.data_url) if avatar is not None else None
+        tag_rows, tag_bytes = normalize_tags(tags, remaining_media_bytes=MAX_TOTAL_MEDIA_BYTES)
+        total = tag_bytes + (avatar_norm.byte_size if avatar_norm else 0)
+        if total > MAX_TOTAL_MEDIA_BYTES:
+            raise MediaValidationError(
+                "media_too_large",
+                f"Total avatar and tag media must be at most "
+                f"{MAX_TOTAL_MEDIA_BYTES // 1024} KiB decoded",
+            )
+    except MediaValidationError as exc:
+        raise PersonaApiError(422, exc.code, exc.message) from exc
+    normalized_avatar = {"data_url": avatar_norm.data_url} if avatar_norm else None
+    return normalized_avatar, tag_rows
 
 
 async def _grants(db: AsyncSession, user_id: uuid.UUID) -> set[str]:
@@ -350,6 +400,17 @@ def _tool_state(
     }
 
 
+def _locale_digest(row: Any) -> dict[str, Any]:
+    source = getattr(row, "source", None) or "authored"
+    return {
+        "locale": row.locale,
+        "name": row.name,
+        "description": row.description,
+        "language_notes": row.language_notes,
+        "source": source,
+    }
+
+
 def _version_payload(
     *,
     default_locale: str,
@@ -360,7 +421,7 @@ def _version_payload(
     generation_config: Mapping[str, Any],
     tool_rules: Sequence[ToolRuleIn],
     skill_defaults: Sequence[SkillDefaultIn],
-    locales: Sequence[LocaleVariantIn],
+    locales: Sequence[Any],
 ) -> dict[str, Any]:
     return {
         "default_locale": default_locale,
@@ -387,15 +448,7 @@ def _version_payload(
             key=lambda row: row["skill_key"],
         ),
         "locales": sorted(
-            (
-                {
-                    "locale": row.locale,
-                    "name": row.name,
-                    "description": row.description,
-                    "language_notes": row.language_notes,
-                }
-                for row in locales
-            ),
+            (_locale_digest(row) for row in locales),
             key=lambda row: row["locale"],
         ),
     }
@@ -411,7 +464,7 @@ def _version_hash(
     generation_config: Mapping[str, Any],
     tool_rules: Sequence[ToolRuleIn],
     skill_defaults: Sequence[SkillDefaultIn],
-    locales: Sequence[LocaleVariantIn],
+    locales: Sequence[Any],
 ) -> str:
     return _hash_json(
         _version_payload(
@@ -476,13 +529,146 @@ async def _owned_persona(db: AsyncSession, persona_id: uuid.UUID, user: User) ->
     return persona
 
 
-async def _system_persona(db: AsyncSession, persona_id: uuid.UUID) -> AIPersona:
+async def _system_persona(
+    db: AsyncSession, persona_id: uuid.UUID, *, for_update: bool = False
+) -> AIPersona:
     persona = await _visible_persona(
         db, persona_id, user_id=None, admin=True, include_archived=True, include_deleted=True
     )
     if persona is None or persona.deleted_at is not None:
         raise PersonaApiError(404, "not_found", "Persona not found")
+    if for_update:
+        locked = (
+            (
+                await db.execute(
+                    select(AIPersona)
+                    .where(AIPersona.id == persona.id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+            )
+            .scalars()
+            .first()
+        )
+        if locked is not None:
+            return locked
     return persona
+
+
+async def _draft_for_persona(
+    db: AsyncSession, persona_id: uuid.UUID, *, lock: bool = False
+) -> AIPersonaDraft | None:
+    query = select(AIPersonaDraft).where(AIPersonaDraft.persona_id == persona_id)
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    return (await db.execute(query)).scalars().first()
+
+
+async def _latest_version_for_admin(
+    db: AsyncSession, persona: AIPersona
+) -> AIPersonaVersion | None:
+    draft = await _draft_for_persona(db, persona.id)
+    if draft is not None and draft.version_id is not None:
+        row = (
+            (
+                await db.execute(
+                    select(AIPersonaVersion).where(
+                        AIPersonaVersion.id == draft.version_id,
+                        AIPersonaVersion.persona_id == persona.id,
+                    )
+                )
+            )
+            .scalars()
+            .first()
+        )
+        if row is not None:
+            return row
+    rows = await _versions(db, persona.id)
+    unpublished = [row for row in rows if row.published_at is None]
+    if unpublished:
+        return unpublished[-1]
+    return await _current_version(db, persona) or (rows[-1] if rows else None)
+
+
+def _draft_identity(persona: AIPersona, draft: AIPersonaDraft | None) -> dict[str, Any]:
+    if draft is not None:
+        return {
+            "name": draft.name,
+            "description": draft.description,
+            "icon": draft.icon,
+            "accent": draft.accent,
+            "avatar": draft.avatar,
+            "tags": list(draft.tags or []),
+        }
+    return {
+        "name": persona.name,
+        "description": persona.description,
+        "icon": persona.icon,
+        "accent": persona.accent,
+        "avatar": persona.avatar,
+        "tags": list(persona.tags or []),
+    }
+
+
+def _identity_hash(identity: Mapping[str, Any]) -> str:
+    return _hash_json(
+        {
+            "name": identity.get("name", ""),
+            "description": identity.get("description", ""),
+            "icon": identity.get("icon", "sparkles"),
+            "accent": identity.get("accent", "neutral"),
+            "avatar": identity.get("avatar"),
+            "tags": identity.get("tags") or [],
+        }
+    )
+
+
+def _identity_diff(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for key in ("name", "description", "icon", "accent"):
+        if before.get(key) != after.get(key):
+            rows.append({"key": key, "before": before.get(key), "after": after.get(key)})
+    before_avatar = before.get("avatar")
+    after_avatar = after.get("avatar")
+    if before_avatar != after_avatar:
+        rows.append(
+            {
+                "key": "avatar",
+                "before": _avatar_digest(before_avatar),
+                "after": _avatar_digest(after_avatar),
+            }
+        )
+    before_tags = before.get("tags") or []
+    after_tags = after.get("tags") or []
+    if before_tags != after_tags:
+        rows.append(
+            {
+                "key": "tags",
+                "before": [_tag_digest(tag) for tag in before_tags],
+                "after": [_tag_digest(tag) for tag in after_tags],
+            }
+        )
+    return rows
+
+
+def _avatar_digest(avatar: Any) -> dict[str, str] | None:
+    if not isinstance(avatar, Mapping):
+        return None
+    data_url = avatar.get("data_url")
+    if not isinstance(data_url, str):
+        return None
+    return {"sha256": _hash_text(data_url)}
+
+
+def _tag_digest(tag: Any) -> dict[str, Any]:
+    if not isinstance(tag, Mapping):
+        return {"label": ""}
+    row: dict[str, Any] = {"label": tag.get("label")}
+    if tag.get("icon"):
+        row["icon"] = tag.get("icon")
+    if tag.get("image_url"):
+        row["image_sha256"] = _hash_text(str(tag.get("image_url")))
+    return row
 
 
 async def _versions(db: AsyncSession, persona_id: uuid.UUID) -> list[AIPersonaVersion]:
@@ -529,7 +715,7 @@ async def _current_version(db: AsyncSession, persona: AIPersona) -> AIPersonaVer
         )
         if row is not None:
             return row
-    rows = await _versions(db, persona.id)
+    rows = [row for row in await _versions(db, persona.id) if row.published_at is not None]
     return rows[-1] if rows else None
 
 
@@ -572,22 +758,79 @@ async def _children(
     return tools, skills, locales
 
 
+_SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
+
+
+def _validate_requested_key(value: str) -> str:
+    if not _SLUG_RE.fullmatch(value) or not 2 <= len(value) <= 64:
+        raise PersonaApiError(422, "invalid_key", "Persona key must be a lowercase slug")
+    return value
+
+
+async def _key_taken(
+    db: AsyncSession, candidate: str, *, scope: str, user_id: uuid.UUID | None
+) -> bool:
+    query = select(AIPersona.id).where(
+        AIPersona.key == candidate,
+        AIPersona.deleted_at.is_(None),
+        AIPersona.scope == scope,
+    )
+    if scope == "user":
+        query = query.where(AIPersona.user_id == user_id)
+    return (await db.execute(query.limit(1))).scalars().first() is not None
+
+
 async def _unique_key(
-    db: AsyncSession, desired: str, *, scope: str, user_id: uuid.UUID | None
+    db: AsyncSession,
+    desired: str,
+    *,
+    scope: str,
+    user_id: uuid.UUID | None,
+    explicit: bool = False,
 ) -> str:
-    base = slugify(desired)
+    if explicit:
+        base = _validate_requested_key(desired)
+        if not await _key_taken(db, base, scope=scope, user_id=user_id):
+            return base
+    else:
+        base = slugify(desired)
     candidate = base
-    while True:
+    index = 2
+    while await _key_taken(db, candidate, scope=scope, user_id=user_id):
+        suffix = f"-{index}"
+        candidate = f"{base[: 64 - len(suffix)].rstrip('-')}{suffix}"
+        index += 1
+    return candidate
+
+
+async def _name_taken(
+    db: AsyncSession,
+    normalized: str,
+    *,
+    scope: str,
+    user_id: uuid.UUID | None,
+    exclude_id: uuid.UUID | None = None,
+) -> bool:
+    if scope == "user":
+        # Personal editors see system personas alongside their own rows, so a
+        # user-scope name may not collide with either visible set.
         query = select(AIPersona.id).where(
-            AIPersona.key == candidate,
+            AIPersona.name_normalized == normalized,
+            AIPersona.deleted_at.is_(None),
+            or_(
+                (AIPersona.scope == "user") & (AIPersona.user_id == user_id),
+                (AIPersona.scope == "system") & (AIPersona.status == "published"),
+            ),
+        )
+    else:
+        query = select(AIPersona.id).where(
+            AIPersona.name_normalized == normalized,
             AIPersona.deleted_at.is_(None),
             AIPersona.scope == scope,
         )
-        if scope == "user":
-            query = query.where(AIPersona.user_id == user_id)
-        if (await db.execute(query.limit(1))).scalars().first() is None:
-            return candidate
-        candidate = f"{base[:54]}-{uuid.uuid4().hex[:6]}"
+    if exclude_id is not None:
+        query = query.where(AIPersona.id != exclude_id)
+    return (await db.execute(query.limit(1))).scalars().first() is not None
 
 
 async def _assert_name_available(
@@ -598,18 +841,9 @@ async def _assert_name_available(
     user_id: uuid.UUID | None,
     exclude_id: uuid.UUID | None = None,
 ) -> str:
-    name = desired.strip()[:40]
+    name = _validate_name(desired) or ""
     normalized = normalize_name(name)
-    query = select(AIPersona.id).where(
-        AIPersona.name_normalized == normalized,
-        AIPersona.deleted_at.is_(None),
-        AIPersona.scope == scope,
-    )
-    if scope == "user":
-        query = query.where(AIPersona.user_id == user_id)
-    if exclude_id is not None:
-        query = query.where(AIPersona.id != exclude_id)
-    if (await db.execute(query.limit(1))).scalars().first() is not None:
+    if await _name_taken(db, normalized, scope=scope, user_id=user_id, exclude_id=exclude_id):
         raise PersonaApiError(409, "duplicate_name", "A persona with that name already exists")
     return name
 
@@ -622,34 +856,37 @@ async def _unique_name(
     user_id: uuid.UUID | None,
     exclude_id: uuid.UUID | None = None,
 ) -> str:
-    base = desired.strip()[:40]
+    base = desired.strip()[:MAX_NAME_CHARS] or "Persona"
     candidate = base
     index = 2
     while True:
         normalized = normalize_name(candidate)
-        query = select(AIPersona.id).where(
-            AIPersona.name_normalized == normalized,
-            AIPersona.deleted_at.is_(None),
-            AIPersona.scope == scope,
-        )
-        if scope == "user":
-            query = query.where(AIPersona.user_id == user_id)
-        if exclude_id is not None:
-            query = query.where(AIPersona.id != exclude_id)
-        if (await db.execute(query.limit(1))).scalars().first() is None:
+        if not await _name_taken(
+            db, normalized, scope=scope, user_id=user_id, exclude_id=exclude_id
+        ):
             return candidate
-        candidate = f"{base[:36]} {index}"
+        suffix = f" {index}"
+        candidate = f"{base[: MAX_NAME_CHARS - len(suffix)]}{suffix}"
         index += 1
 
 
 async def _resolve_skills(
-    db: AsyncSession, rows: Sequence[SkillDefaultIn], user_id: uuid.UUID
+    db: AsyncSession,
+    rows: Sequence[SkillDefaultIn],
+    user_id: uuid.UUID,
+    *,
+    scope: str = "user",
 ) -> None:
     for row in rows:
+        allowed_scope = (
+            AISkillPack.scope == "system"
+            if scope == "system"
+            else or_(AISkillPack.scope == "system", AISkillPack.user_id == user_id)
+        )
         pack_query = select(AISkillPack).where(
             AISkillPack.key == row.skill_key,
             AISkillPack.status == "published",
-            or_(AISkillPack.scope == "system", AISkillPack.user_id == user_id),
+            allowed_scope,
         )
         if row.skill_version_id is not None:
             pack_query = pack_query.where(AISkillPack.id == row.skill_version_id)
@@ -658,6 +895,78 @@ async def _resolve_skills(
             raise PersonaApiError(
                 422, "skill_unavailable", f"skill {row.skill_key!r} is not available"
             )
+
+
+def _locale_text(locale: str, name: str, description: str, notes: str) -> str:
+    return f"{locale}:{name}:{description}:{notes}"
+
+
+def _locale_record_from_orm(row: AIPersonaLocale) -> LocaleRecord:
+    return LocaleRecord(
+        locale=row.locale,
+        name=row.name,
+        description=row.description,
+        language_notes=row.language_notes,
+        source=row.source,
+        source_hash=row.source_hash,
+        content_hash=row.content_hash,
+        reviewed_by=row.reviewed_by,
+        reviewed_at=row.reviewed_at,
+        revision=row.revision,
+    )
+
+
+def _merge_locale_records(
+    rows: Sequence[LocaleVariantIn], existing: Sequence[LocaleRecord]
+) -> list[LocaleRecord]:
+    existing_by_locale = {row.locale: row for row in existing}
+    validated = _validate_locale_rows(rows)
+    merged: list[LocaleRecord] = []
+    for row in validated:
+        prev = existing_by_locale.get(row.locale)
+        content_same = bool(
+            prev is not None
+            and prev.name == row.name
+            and prev.description == row.description
+            and prev.language_notes == row.language_notes
+        )
+        requested_source = row.source
+        if prev is not None and content_same and requested_source is None:
+            source = prev.source
+        else:
+            source = requested_source or "authored"
+        preserve = prev is not None and content_same and source == prev.source
+        text = _locale_text(row.locale, row.name, row.description, row.language_notes)
+        digest = _hash_text(text)
+        prev_source_hash = prev.source_hash if prev is not None and preserve else None
+        prev_content_hash = prev.content_hash if prev is not None and preserve else None
+        merged.append(
+            LocaleRecord(
+                locale=row.locale,
+                name=row.name,
+                description=row.description,
+                language_notes=row.language_notes,
+                source=source,
+                source_hash=prev_source_hash or digest,
+                content_hash=prev_content_hash or digest,
+                reviewed_by=prev.reviewed_by if preserve and prev is not None else None,
+                reviewed_at=prev.reviewed_at if preserve and prev is not None else None,
+                revision=1,
+            )
+        )
+    return merged
+
+
+def _records_from_orm(rows: Sequence[AIPersonaLocale]) -> list[LocaleRecord]:
+    return [_locale_record_from_orm(row) for row in rows]
+
+
+def _locale_record_from_input(row: LocaleVariantIn) -> LocaleRecord:
+    return _merge_locale_records([row], [])[0]
+
+
+def _records_from_input(rows: Sequence[LocaleVariantIn]) -> list[LocaleRecord]:
+    return _merge_locale_records(rows, [])
 
 
 async def _create_version(
@@ -673,7 +982,7 @@ async def _create_version(
     generation_config: Mapping[str, Any],
     tool_rules: Sequence[ToolRuleIn],
     skill_defaults: Sequence[SkillDefaultIn],
-    locales: Sequence[LocaleVariantIn],
+    locales: Sequence[Any],
     published: bool,
     created_by: uuid.UUID | None,
 ) -> AIPersonaVersion:
@@ -681,6 +990,9 @@ async def _create_version(
     # duplicate/restore) stores `restricted`, regardless of a stored seed row
     # or request field. The renderer itself has no engine argument.
     template_engine = "restricted"
+    locale_records = [
+        row if isinstance(row, LocaleRecord) else _locale_record_from_input(row) for row in locales
+    ]
     content_hash = _version_hash(
         default_locale=default_locale,
         prompt_template=prompt_template,
@@ -690,7 +1002,7 @@ async def _create_version(
         generation_config=generation_config,
         tool_rules=tool_rules,
         skill_defaults=skill_defaults,
-        locales=locales,
+        locales=locale_records,
     )
     row = AIPersonaVersion(
         persona_id=persona.id,
@@ -727,20 +1039,24 @@ async def _create_version(
                 priority=skill.priority,
             )
         )
-    for locale in locales:
-        text = f"{locale.locale}:{locale.name}:{locale.description}:{locale.language_notes}"
+    for locale in locale_records:
+        digest = _hash_text(
+            _locale_text(locale.locale, locale.name, locale.description, locale.language_notes)
+        )
         db.add(
             AIPersonaLocale(
                 version_id=row.id,
                 locale=locale.locale,
-                revision=1,
+                revision=locale.revision or 1,
                 name=locale.name,
                 description=locale.description,
                 language_notes=locale.language_notes,
-                status="published",
-                source="authored",
-                source_hash=_hash_text(text),
-                content_hash=_hash_text(text),
+                status="published" if published else "draft",
+                source=locale.source,
+                source_hash=locale.source_hash or digest,
+                reviewed_by=locale.reviewed_by,
+                reviewed_at=locale.reviewed_at,
+                content_hash=locale.content_hash or digest,
             )
         )
     await db.flush()
@@ -758,7 +1074,7 @@ def _validate_identity(
         raise PersonaApiError(422, "invalid_locale", "Unsupported default locale")
     if not _response_language_ok(response_language):
         raise PersonaApiError(422, "invalid_response_language", "Unsupported response language")
-    if len(language_notes) > 500:
+    if len(language_notes) > MAX_LANGUAGE_NOTES_CHARS:
         raise PersonaApiError(422, "language_notes_too_large", "Language notes are too long")
     return _validate_generation_config(generation_config)
 
@@ -783,16 +1099,8 @@ def _skills_from_orm(rows: Sequence[AIPersonaSkillDefault]) -> list[SkillDefault
     ]
 
 
-def _locales_from_orm(rows: Sequence[AIPersonaLocale]) -> list[LocaleVariantIn]:
-    return [
-        LocaleVariantIn(
-            locale=row.locale,
-            name=row.name,
-            description=row.description,
-            language_notes=row.language_notes,
-        )
-        for row in rows
-    ]
+def _locales_from_orm(rows: Sequence[AIPersonaLocale]) -> list[LocaleRecord]:
+    return _records_from_orm(rows)
 
 
 async def create_persona(
@@ -804,6 +1112,10 @@ async def create_persona(
 ) -> AIPersona:
     scope = "system" if admin else "user"
     owner_id = None if admin else user.id
+    name = _validate_name(payload.name) or ""
+    description = _validate_description(payload.description)
+    icon = _validate_icon(payload.icon)
+    accent = _validate_accent(payload.accent)
     engine = _validate_template(payload.prompt_template, payload.template_engine)
     generation = _validate_identity(
         default_locale=payload.default_locale,
@@ -821,26 +1133,27 @@ async def create_persona(
         except PersonaToolUnavailableError as exc:
             raise PersonaApiError(422, exc.code, str(exc), **exc.as_detail()) from exc
     skills = _validate_skill_rows(payload.skill_defaults)
-    await _resolve_skills(db, skills, user.id)
-    locales = _validate_locale_rows(payload.locales)
+    await _resolve_skills(db, skills, user.id, scope=scope)
+    locales = _records_from_input(payload.locales)
     avatar, tags = validate_persona_media(payload.avatar, payload.tags)
 
     key = await _unique_key(
         db,
-        payload.key or payload.name,
+        payload.key if payload.key is not None else payload.name,
         scope=scope,
         user_id=owner_id,
+        explicit=payload.key is not None,
     )
-    name = await _assert_name_available(db, payload.name, scope=scope, user_id=owner_id)
+    name = await _assert_name_available(db, name, scope=scope, user_id=owner_id)
     persona = AIPersona(
         key=key,
         scope=scope,
         user_id=owner_id,
         name=name,
         name_normalized=normalize_name(name),
-        description=payload.description,
-        icon=payload.icon,
-        accent=payload.accent,
+        description=description,
+        icon=icon,
+        accent=accent,
         avatar=avatar,
         tags=tags,
         status="published",
@@ -873,11 +1186,249 @@ async def create_persona(
             actor=user.id,
             action="persona.create",
             resource_ref=admin_audit.resource(
-                persona=persona.id, scope="system", version=1, content_hash=version.content_hash
+                persona=persona.id,
+                scope="system",
+                version=1,
+                content_hash=version.content_hash,
+                identity_hash=_identity_hash(_draft_identity(persona, None)),
             ),
         )
     await db.commit()
     await db.refresh(persona)
+    return persona
+
+
+async def _updated_identity(
+    *,
+    payload: PersonaUpdate,
+    current_identity: Mapping[str, Any],
+    db: AsyncSession,
+    scope: str,
+    user_id: uuid.UUID | None,
+    exclude_id: uuid.UUID,
+) -> dict[str, Any]:
+    identity = dict(current_identity)
+    if "name" in payload.model_fields_set:
+        candidate = _validate_name(payload.name)
+        assert candidate is not None
+        if normalize_name(candidate) != normalize_name(str(identity.get("name", ""))):
+            candidate = await _assert_name_available(
+                db, candidate, scope=scope, user_id=user_id, exclude_id=exclude_id
+            )
+        identity["name"] = candidate
+    if payload.description is not None:
+        identity["description"] = _validate_description(payload.description)
+    if payload.icon is not None:
+        identity["icon"] = _validate_icon(payload.icon)
+    if payload.accent is not None:
+        identity["accent"] = _validate_accent(payload.accent)
+    avatar_set = "avatar" in payload.model_fields_set
+    tags_set = "tags" in payload.model_fields_set
+    avatar = validate_persona_avatar(payload.avatar) if avatar_set else identity.get("avatar")
+    tags = (
+        ([] if payload.tags is None else validate_persona_tags(payload.tags))
+        if tags_set
+        else list(identity.get("tags") or [])
+    )
+    if media_byte_size(avatar, tags) > MAX_TOTAL_MEDIA_BYTES:
+        limit_kib = MAX_TOTAL_MEDIA_BYTES // 1024
+        raise PersonaApiError(
+            422,
+            "media_too_large",
+            f"Total avatar and tag media must be at most {limit_kib} KiB decoded",
+        )
+    identity["avatar"] = avatar
+    identity["tags"] = tags
+    return identity
+
+
+async def _delete_unpublished_version(db: AsyncSession, version_id: uuid.UUID) -> None:
+    await db.execute(delete(AIPersonaLocale).where(AIPersonaLocale.version_id == version_id))
+    await db.execute(delete(AIPersonaToolRule).where(AIPersonaToolRule.version_id == version_id))
+    await db.execute(
+        delete(AIPersonaSkillDefault).where(AIPersonaSkillDefault.version_id == version_id)
+    )
+    await db.execute(delete(AIPersonaVersion).where(AIPersonaVersion.id == version_id))
+
+
+def _parse_expected_revision(expected_revision: int | None, payload: PersonaUpdate) -> int | None:
+    if expected_revision is not None:
+        return expected_revision
+    return payload.expected_revision
+
+
+async def _update_admin_draft(
+    db: AsyncSession,
+    admin: User,
+    persona_id: uuid.UUID,
+    payload: PersonaUpdate,
+    *,
+    expected_revision: int | None = None,
+) -> AIPersona:
+    persona = await _system_persona(db, persona_id, for_update=True)
+    draft = await _draft_for_persona(db, persona.id, lock=True)
+    current_revision = draft.revision if draft is not None else 0
+    expected = _parse_expected_revision(expected_revision, payload)
+    if expected is not None and expected != current_revision:
+        raise PersonaApiError(
+            409, "draft_conflict", "The draft changed; reload the persona and try again"
+        )
+    base_version = await _latest_version_for_admin(db, persona)
+    tools, skills, locales_orm = (
+        await _children(db, base_version.id) if base_version is not None else ([], [], [])
+    )
+    existing_locales = _records_from_orm(locales_orm)
+    current_identity = _draft_identity(persona, draft)
+    tool_rules = (
+        list(payload.tool_rules) if payload.tool_rules is not None else _rules_from_orm(tools)
+    )
+    skill_rows = (
+        _validate_skill_rows(payload.skill_defaults)
+        if payload.skill_defaults is not None
+        else _skills_from_orm(skills)
+    )
+    locale_records = (
+        _merge_locale_records(payload.locales, existing_locales)
+        if payload.locales is not None
+        else existing_locales
+    )
+    prompt_template = (
+        payload.prompt_template
+        if payload.prompt_template is not None
+        else (base_version.prompt_template if base_version is not None else "")
+    )
+    engine = _validate_template(prompt_template, payload.template_engine)
+    default_locale = (
+        payload.default_locale
+        if payload.default_locale is not None
+        else (base_version.default_locale if base_version is not None else "en")
+    )
+    response_language = (
+        payload.response_language
+        if payload.response_language is not None
+        else (base_version.response_language if base_version is not None else "auto")
+    )
+    language_notes = (
+        payload.language_notes
+        if payload.language_notes is not None
+        else (base_version.language_notes if base_version is not None else "")
+    )
+    generation = _validate_identity(
+        default_locale=default_locale,
+        response_language=response_language,
+        language_notes=language_notes,
+        generation_config=(
+            payload.generation_config
+            if payload.generation_config is not None
+            else (base_version.generation_config if base_version is not None else {})
+        ),
+    )
+    if tool_rules:
+        try:
+            validate_tool_rules(
+                [{"tool_key": row.tool_key, "mode": row.mode} for row in tool_rules],
+                granted=await _grants(db, admin.id),
+            )
+        except PersonaToolUnavailableError as exc:
+            raise PersonaApiError(422, exc.code, str(exc), **exc.as_detail()) from exc
+    await _resolve_skills(db, skill_rows, admin.id, scope="system")
+    identity = await _updated_identity(
+        payload=payload,
+        current_identity=current_identity,
+        db=db,
+        scope="system",
+        user_id=None,
+        exclude_id=persona.id,
+    )
+    if payload.copyable is not None:
+        persona.copyable = payload.copyable
+    persona.updated_by = admin.id
+
+    old_draft_version: AIPersonaVersion | None = None
+    if draft is not None and draft.version_id is not None:
+        old_draft_version = (
+            (
+                await db.execute(
+                    select(AIPersonaVersion).where(
+                        AIPersonaVersion.id == draft.version_id,
+                        AIPersonaVersion.persona_id == persona.id,
+                        AIPersonaVersion.published_at.is_(None),
+                    )
+                )
+            )
+            .scalars()
+            .first()
+        )
+    elif base_version is not None and base_version.published_at is None:
+        old_draft_version = base_version
+    if old_draft_version is not None:
+        version_number = old_draft_version.version
+        await _delete_unpublished_version(db, old_draft_version.id)
+        await db.flush()
+    else:
+        all_versions = await _versions(db, persona.id)
+        version_number = (all_versions[-1].version if all_versions else 0) + 1
+
+    version = await _create_version(
+        db,
+        persona,
+        version=version_number,
+        default_locale=default_locale,
+        prompt_template=prompt_template,
+        template_engine=engine,
+        response_language=response_language,
+        language_notes=language_notes,
+        generation_config=generation,
+        tool_rules=tool_rules,
+        skill_defaults=skill_rows,
+        locales=locale_records,
+        published=False,
+        created_by=admin.id,
+    )
+    if draft is None:
+        draft = AIPersonaDraft(
+            persona_id=persona.id,
+            revision=1,
+            name=identity["name"],
+            name_normalized=normalize_name(identity["name"]),
+            description=identity["description"],
+            icon=identity["icon"],
+            accent=identity["accent"],
+            avatar=identity["avatar"],
+            tags=identity["tags"],
+            version_id=version.id,
+            updated_by=admin.id,
+        )
+        db.add(draft)
+    else:
+        draft.revision = draft.revision + 1
+        draft.name = identity["name"]
+        draft.name_normalized = normalize_name(identity["name"])
+        draft.description = identity["description"]
+        draft.icon = identity["icon"]
+        draft.accent = identity["accent"]
+        draft.avatar = identity["avatar"]
+        draft.tags = identity["tags"]
+        draft.version_id = version.id
+        draft.updated_by = admin.id
+    await db.flush()
+    await admin_audit.emit(
+        db,
+        actor=admin.id,
+        action="persona.update",
+        resource_ref=admin_audit.resource(
+            persona=persona.id,
+            scope="system",
+            version=version_number,
+            content_hash=version.content_hash,
+            identity_hash=_identity_hash(identity),
+            revision=draft.revision,
+        ),
+    )
+    await db.commit()
+    await db.refresh(persona)
+    await db.refresh(draft)
+    object.__setattr__(persona, "_draft_view", draft)
     return persona
 
 
@@ -888,12 +1439,13 @@ async def update_persona(
     payload: PersonaUpdate,
     *,
     admin: bool = False,
+    expected_revision: int | None = None,
 ) -> AIPersona:
-    persona = (
-        await _system_persona(db, persona_id)
-        if admin
-        else await _owned_persona(db, persona_id, user)
-    )
+    if admin:
+        return await _update_admin_draft(
+            db, user, persona_id, payload, expected_revision=expected_revision
+        )
+    persona = await _owned_persona(db, persona_id, user)
     if not admin and persona.user_id != user.id:
         raise PersonaApiError(404, "not_found", "Persona not found")
     current = await _current_version(db, persona)
@@ -908,10 +1460,11 @@ async def update_persona(
         if payload.skill_defaults is not None
         else _skills_from_orm(skills)
     )
-    locale_rows = (
-        _validate_locale_rows(payload.locales)
+    existing_locales = _records_from_orm(locales)
+    locale_records = (
+        _merge_locale_records(payload.locales, existing_locales)
         if payload.locales is not None
-        else _locales_from_orm(locales)
+        else existing_locales
     )
     prompt_template = (
         payload.prompt_template
@@ -952,34 +1505,23 @@ async def update_persona(
             )
         except PersonaToolUnavailableError as exc:
             raise PersonaApiError(422, exc.code, str(exc), **exc.as_detail()) from exc
-    await _resolve_skills(db, skill_rows, user.id)
-    avatar_set = "avatar" in payload.model_fields_set
-    validated_avatar = validate_persona_avatar(payload.avatar) if avatar_set else persona.avatar
-    validated_tags = (
-        validate_persona_tags(payload.tags)
-        if payload.tags is not None
-        else list(persona.tags or [])
+    await _resolve_skills(db, skill_rows, user.id, scope="user")
+    identity = await _updated_identity(
+        payload=payload,
+        current_identity=_draft_identity(persona, None),
+        db=db,
+        scope="user",
+        user_id=user.id,
+        exclude_id=persona.id,
     )
 
-    if payload.name is not None and normalize_name(payload.name) != persona.name_normalized:
-        persona.name = await _assert_name_available(
-            db,
-            payload.name,
-            scope=persona.scope,
-            user_id=persona.user_id,
-            exclude_id=persona.id,
-        )
-        persona.name_normalized = normalize_name(persona.name)
-    if payload.description is not None:
-        persona.description = payload.description
-    if payload.icon is not None:
-        persona.icon = payload.icon
-    if payload.accent is not None:
-        persona.accent = payload.accent
-    if avatar_set:
-        persona.avatar = validated_avatar
-    if payload.tags is not None:
-        persona.tags = validated_tags
+    persona.name = identity["name"]
+    persona.name_normalized = normalize_name(identity["name"])
+    persona.description = identity["description"]
+    persona.icon = identity["icon"]
+    persona.accent = identity["accent"]
+    persona.avatar = identity["avatar"]
+    persona.tags = identity["tags"]
     if payload.copyable is not None:
         persona.copyable = payload.copyable
     persona.updated_by = user.id
@@ -998,28 +1540,11 @@ async def update_persona(
         generation_config=generation,
         tool_rules=tool_rules,
         skill_defaults=skill_rows,
-        locales=locale_rows,
-        published=not admin,
+        locales=locale_records,
+        published=True,
         created_by=user.id,
     )
-    if not admin:
-        persona.current_version_id = version.id
-    elif persona.current_version_id is None:
-        # A brand-new system persona with no published version yet: keep the
-        # draft discoverable but not servable.
-        persona.status = "draft"
-    if admin:
-        await admin_audit.emit(
-            db,
-            actor=user.id,
-            action="persona.update",
-            resource_ref=admin_audit.resource(
-                persona=persona.id,
-                scope="system",
-                version=next_version,
-                content_hash=version.content_hash,
-            ),
-        )
+    persona.current_version_id = version.id
     await db.commit()
     await db.refresh(persona)
     return persona
@@ -1029,6 +1554,7 @@ async def delete_persona(db: AsyncSession, user: User, persona_id: uuid.UUID) ->
     persona = await _owned_persona(db, persona_id, user)
     if persona.scope != "user":
         raise PersonaApiError(403, "forbidden", "System personas are archived by an admin")
+    await db.execute(delete(AIPersonaDefault).where(AIPersonaDefault.persona_id == persona.id))
     persona.status = "archived"
     persona.deleted_at = utcnow()
     persona.updated_by = user.id
@@ -1041,10 +1567,23 @@ async def duplicate_persona(
     persona_id: uuid.UUID,
     *,
     name: str | None = None,
+    admin: bool = False,
 ) -> AIPersona:
-    source = await _visible_persona(
-        db, persona_id, user_id=user.id, include_archived=False, include_deleted=False
-    )
+    source: AIPersona | None
+    if admin:
+        source = await _system_persona(db, persona_id)
+        if source.deleted_at is not None:
+            raise PersonaApiError(404, "not_found", "Persona not found")
+        scope = "system"
+        owner_id = None
+    else:
+        source = await _visible_persona(
+            db, persona_id, user_id=user.id, include_archived=False, include_deleted=False
+        )
+        if source is None:
+            raise PersonaApiError(404, "not_found", "Persona not found")
+        scope = "user"
+        owner_id = user.id
     if source is None:
         raise PersonaApiError(404, "not_found", "Persona not found")
     if not source.copyable:
@@ -1058,39 +1597,96 @@ async def duplicate_persona(
     kept: list[ToolRuleIn] = []
     dropped: list[str] = []
     for rule in _rules_from_orm(tools):
+        if admin:
+            kept.append(rule)
+            continue
         state = _tool_state(rule.tool_key, rows=rows, grants=grants)
         if state["available"] and state["entitled"]:
             kept.append(rule)
         else:
             dropped.append(rule.tool_key)
-    keep_skills = [row for row in _skills_from_orm(skills) if row.activation != "manual"]
-    new_name = name or await _unique_name(
-        db, f"Copy of {source.name}", scope="user", user_id=user.id
-    )
-    payload = PersonaCreate(
-        name=new_name,
-        description=source.description,
-        icon=source.icon,
-        accent=source.accent,
-        avatar=PersonaAvatar.model_validate(source.avatar) if source.avatar else None,
-        tags=[PersonaTag.model_validate(row) for row in (source.tags or [])],
-        prompt_template=source_version.prompt_template,
-        template_engine=source_version.template_engine,
+    keep_skills = _skills_from_orm(skills)
+    if name is not None:
+        new_name = _validate_name(name) or ""
+        _assert = await _assert_name_available(db, new_name, scope=scope, user_id=owner_id)
+        new_name = _assert
+    else:
+        new_name = await _unique_name(db, f"Copy of {source.name}", scope=scope, user_id=owner_id)
+    engine = _validate_template(source_version.prompt_template, source_version.template_engine)
+    generation = _validate_identity(
         default_locale=source_version.default_locale,
         response_language=source_version.response_language,
         language_notes=source_version.language_notes,
-        generation_config=dict(source_version.generation_config or {}),
+        generation_config=source_version.generation_config or {},
+    )
+    if not admin:
+        try:
+            if kept:
+                validate_tool_rules(
+                    [{"tool_key": row.tool_key, "mode": row.mode} for row in kept],
+                    granted=grants,
+                )
+        except PersonaToolUnavailableError as exc:
+            raise PersonaApiError(422, exc.code, str(exc), **exc.as_detail()) from exc
+    await _resolve_skills(db, keep_skills, user.id, scope=scope)
+    avatar, tags = validate_persona_media(
+        PersonaAvatar.model_validate(source.avatar) if source.avatar else None,
+        [PersonaTag.model_validate(row) for row in (source.tags or [])],
+    )
+    key = await _unique_key(db, new_name, scope=scope, user_id=owner_id)
+    persona = AIPersona(
+        key=key,
+        scope=scope,
+        user_id=owner_id,
+        name=new_name,
+        name_normalized=normalize_name(new_name),
+        description=source.description,
+        icon=_validate_icon(source.icon),
+        accent=_validate_accent(source.accent),
+        avatar=avatar,
+        tags=tags,
+        status="published",
+        copyable=source.copyable,
+        forked_from_id=source.id,
+        created_by=user.id,
+        updated_by=user.id,
+    )
+    db.add(persona)
+    await db.flush()
+    version = await _create_version(
+        db,
+        persona,
+        version=1,
+        default_locale=source_version.default_locale,
+        prompt_template=source_version.prompt_template,
+        template_engine=engine,
+        response_language=source_version.response_language,
+        language_notes=source_version.language_notes,
+        generation_config=generation,
         tool_rules=kept,
         skill_defaults=keep_skills,
-        locales=_locales_from_orm(locales),
+        locales=_records_from_orm(locales),
+        published=True,
+        created_by=user.id,
     )
-    persona = await create_persona(db, user, payload)
-    persona.forked_from_id = source.id
-    await db.flush()
+    persona.current_version_id = version.id
+    if admin:
+        await admin_audit.emit(
+            db,
+            actor=user.id,
+            action="persona.duplicate",
+            resource_ref=admin_audit.resource(
+                persona=persona.id,
+                scope="system",
+                forked_from=source.id,
+                version=1,
+                content_hash=version.content_hash,
+                identity_hash=_identity_hash(_draft_identity(persona, None)),
+            ),
+        )
     await db.commit()
     await db.refresh(persona)
     if dropped:
-        # The API response names what duplication had to drop for this caller.
         object.__setattr__(persona, "dropped_tool_keys", dropped)
     return persona
 
@@ -1112,14 +1708,23 @@ async def get_detail(
     if persona is None:
         raise PersonaApiError(404, "not_found", "Persona not found")
     versions = await _versions(db, persona.id)
-    current = await _current_version(db, persona)
-    if not admin and persona.user_id != user.id:
-        # A visible system/built-in row never exposes another author's draft
-        # versions to a non-owner; only published content (or the published
-        # current pointer) is serialized.
-        versions = [row for row in versions if row.published_at is not None]
-        if current is not None and current.published_at is None:
-            current = None
+    draft: AIPersonaDraft | None = None
+    if admin:
+        draft = await _draft_for_persona(db, persona.id)
+        if draft is not None:
+            object.__setattr__(persona, "_draft_view", draft)
+        current = await _latest_version_for_admin(db, persona)
+    else:
+        current = await _current_version(db, persona)
+        if persona.user_id != user.id:
+            # A visible system/built-in row never exposes another author's draft
+            # versions to a non-owner; only published content (or the published
+            # current pointer) is serialized.
+            versions = [row for row in versions if row.published_at is not None]
+            if current is not None and current.published_at is None:
+                current = None
+        else:
+            versions = [row for row in versions if row.published_at is not None]
     tools, skills, locales = (
         await _children(db, current.id) if current is not None else ([], [], [])
     )
@@ -1130,6 +1735,8 @@ async def get_detail(
         tools=tools,
         skills=skills,
         locales=locales,
+        draft=draft,
+        draft_revision=draft.revision if draft is not None else None,
     )
 
 
@@ -1139,6 +1746,8 @@ async def list_personas(
     *,
     admin: bool = False,
     status: str | None = None,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> list[AIPersona]:
     query = select(AIPersona).where(AIPersona.deleted_at.is_(None))
     if admin:
@@ -1152,10 +1761,52 @@ async def list_personas(
         )
     if status is not None:
         query = query.where(AIPersona.status == status)
-    rows = (
-        (await db.execute(query.order_by(AIPersona.name_normalized, AIPersona.id))).scalars().all()
-    )
-    return list(rows)
+    query = query.order_by(AIPersona.name_normalized, AIPersona.id)
+    if offset:
+        query = query.offset(max(0, offset))
+    if limit is not None:
+        query = query.limit(max(0, min(limit, MAX_LIST_LIMIT)))
+    rows = list((await db.execute(query)).scalars().all())
+    if admin and rows:
+        ids = [row.id for row in rows]
+        drafts = list(
+            (await db.execute(select(AIPersonaDraft).where(AIPersonaDraft.persona_id.in_(ids))))
+            .scalars()
+            .all()
+        )
+        by_persona = {draft.persona_id: draft for draft in drafts}
+        for row in rows:
+            draft = by_persona.get(row.id)
+            if draft is not None:
+                object.__setattr__(row, "_draft_view", draft)
+    return rows
+
+
+def enforce_list_media_budget(rows: Sequence[AIPersona], *, admin: bool = False) -> None:
+    """Bound aggregate media in one list response (in-place display hints)."""
+    total = 0
+    for row in rows:
+        identity = effective_identity(row)
+        avatar = identity.get("avatar")
+        tags = list(identity.get("tags") or [])
+        size = media_byte_size(avatar, tags)
+        if total + size <= MAX_LIST_MEDIA_BYTES:
+            total += size
+            continue
+        stripped_tags = []
+        for tag in tags:
+            if isinstance(tag, Mapping):
+                stripped_tags.append({k: v for k, v in tag.items() if k != "image_url"})
+            else:
+                stripped_tags.append(tag)
+        object.__setattr__(
+            row,
+            "_media_budget_fields",
+            {
+                "avatar": None,
+                "tags": stripped_tags,
+            },
+        )
 
 
 async def replace_tools(
@@ -1219,18 +1870,28 @@ async def _replace_children(
     skill_defaults: list[SkillDefaultIn] | None = None,
     locales: list[LocaleVariantIn] | None = None,
 ) -> PersonaDetailData:
-    persona = (
-        await _system_persona(db, persona_id)
-        if admin
-        else await _owned_persona(db, persona_id, user)
-    )
+    if admin:
+        return await _replace_children_admin(
+            db,
+            user,
+            persona_id,
+            tool_rules=tool_rules,
+            skill_defaults=skill_defaults,
+            locales=locales,
+        )
+    persona = await _owned_persona(db, persona_id, user)
     current = await _current_version(db, persona)
     if current is None:
         raise PersonaApiError(409, "persona_unavailable", "Persona has no current version")
     old_tools, old_skills, old_locales = await _children(db, current.id)
     final_tools = tool_rules if tool_rules is not None else _rules_from_orm(old_tools)
     final_skills = skill_defaults if skill_defaults is not None else _skills_from_orm(old_skills)
-    final_locales = locales if locales is not None else _locales_from_orm(old_locales)
+    existing_locales = _records_from_orm(old_locales)
+    final_locales = (
+        _merge_locale_records(locales, existing_locales)
+        if locales is not None
+        else existing_locales
+    )
     if final_tools:
         try:
             validate_tool_rules(
@@ -1239,7 +1900,7 @@ async def _replace_children(
             )
         except PersonaToolUnavailableError as exc:
             raise PersonaApiError(422, exc.code, str(exc), **exc.as_detail()) from exc
-    await _resolve_skills(db, final_skills, user.id)
+    await _resolve_skills(db, final_skills, user.id, scope="user")
     versions = await _versions(db, persona.id)
     next_version = (versions[-1].version if versions else 0) + 1
     version = await _create_version(
@@ -1255,26 +1916,108 @@ async def _replace_children(
         tool_rules=final_tools,
         skill_defaults=final_skills,
         locales=final_locales,
-        published=not admin,
+        published=True,
         created_by=user.id,
     )
-    if not admin:
-        persona.current_version_id = version.id
+    persona.current_version_id = version.id
     persona.updated_by = user.id
-    if admin:
-        await admin_audit.emit(
-            db,
-            actor=user.id,
-            action="persona.update",
-            resource_ref=admin_audit.resource(
-                persona=persona.id,
-                scope="system",
-                version=next_version,
-                content_hash=version.content_hash,
-            ),
-        )
     await db.commit()
     return await get_detail(db, user, persona.id, admin=admin)
+
+
+async def _replace_children_admin(
+    db: AsyncSession,
+    admin: User,
+    persona_id: uuid.UUID,
+    *,
+    tool_rules: list[ToolRuleIn] | None = None,
+    skill_defaults: list[SkillDefaultIn] | None = None,
+    locales: list[LocaleVariantIn] | None = None,
+) -> PersonaDetailData:
+    persona = await _system_persona(db, persona_id, for_update=True)
+    draft = await _draft_for_persona(db, persona.id, lock=True)
+    base_version = await _latest_version_for_admin(db, persona)
+    if base_version is None:
+        raise PersonaApiError(409, "persona_unavailable", "Persona has no current version")
+    old_tools, old_skills, old_locales = await _children(db, base_version.id)
+    final_tools = tool_rules if tool_rules is not None else _rules_from_orm(old_tools)
+    final_skills = skill_defaults if skill_defaults is not None else _skills_from_orm(old_skills)
+    existing_locales = _records_from_orm(old_locales)
+    final_locales = (
+        _merge_locale_records(locales, existing_locales)
+        if locales is not None
+        else existing_locales
+    )
+    if final_tools:
+        try:
+            validate_tool_rules(
+                [{"tool_key": row.tool_key, "mode": row.mode} for row in final_tools],
+                granted=await _grants(db, admin.id),
+            )
+        except PersonaToolUnavailableError as exc:
+            raise PersonaApiError(422, exc.code, str(exc), **exc.as_detail()) from exc
+    await _resolve_skills(db, final_skills, admin.id, scope="system")
+    version_number = (
+        base_version.version
+        if base_version.published_at is None
+        else (max((row.version for row in await _versions(db, persona.id)), default=0) + 1)
+    )
+    if base_version.published_at is None:
+        await _delete_unpublished_version(db, base_version.id)
+        await db.flush()
+    version = await _create_version(
+        db,
+        persona,
+        version=version_number,
+        default_locale=base_version.default_locale,
+        prompt_template=base_version.prompt_template,
+        template_engine=base_version.template_engine,
+        response_language=base_version.response_language,
+        language_notes=base_version.language_notes,
+        generation_config=base_version.generation_config or {},
+        tool_rules=final_tools,
+        skill_defaults=final_skills,
+        locales=final_locales,
+        published=False,
+        created_by=admin.id,
+    )
+    identity = _draft_identity(persona, draft)
+    if draft is None:
+        draft = AIPersonaDraft(
+            persona_id=persona.id,
+            revision=1,
+            name=identity["name"],
+            name_normalized=normalize_name(identity["name"]),
+            description=identity["description"],
+            icon=identity["icon"],
+            accent=identity["accent"],
+            avatar=identity["avatar"],
+            tags=identity["tags"],
+            version_id=version.id,
+            updated_by=admin.id,
+        )
+        db.add(draft)
+    else:
+        draft.revision = draft.revision + 1
+        draft.version_id = version.id
+        draft.updated_by = admin.id
+    persona.updated_by = admin.id
+    await db.flush()
+    await admin_audit.emit(
+        db,
+        actor=admin.id,
+        action="persona.update",
+        resource_ref=admin_audit.resource(
+            persona=persona.id,
+            scope="system",
+            version=version_number,
+            content_hash=version.content_hash,
+            identity_hash=_identity_hash(identity),
+            revision=draft.revision,
+        ),
+    )
+    await db.commit()
+    return await get_detail(db, admin, persona.id, admin=True)
 
 
 async def tool_rules_with_state(
@@ -1387,7 +2130,7 @@ async def preview_persona_admin(
     row = (
         await _version_by_number(db, persona, version)
         if version is not None
-        else await _current_version(db, persona)
+        else await _latest_version_for_admin(db, persona)
     )
     template = (
         prompt_template if prompt_template is not None else (row.prompt_template if row else "")
@@ -1449,27 +2192,8 @@ async def bootstrap(
             "unavailable_tools": [],
         }
     personas = await list_personas(db, user)
-    default_persona, default_scope = await resolve_default_persona(db, user_id=user.id)
-    default_row = None
-    if default_persona is not None:
-        scope = default_scope or default_persona.scope
-        locked = False
-        if scope == "system":
-            default_lock_row = (
-                (
-                    await db.execute(
-                        select(AIPersonaDefault).where(AIPersonaDefault.scope == "system")
-                    )
-                )
-                .scalars()
-                .first()
-            )
-            locked = bool(default_lock_row and default_lock_row.locked)
-        default_row = {
-            "persona_id": default_persona.id,
-            "scope": scope,
-            "locked": locked,
-        }
+    default_data = await get_user_default(db, user)
+    default_row = default_data if default_data.get("persona_id") else None
     pinned: Any = None
     unavailable: list[str] = []
     if session_id is not None:
@@ -1532,29 +2256,24 @@ async def bootstrap(
 
 
 async def get_user_default(db: AsyncSession, user: User) -> dict[str, Any]:
-    user_row = (
-        (await db.execute(select(AIPersonaDefault).where(AIPersonaDefault.user_id == user.id)))
-        .scalars()
-        .first()
-    )
-    system_row = (
-        (await db.execute(select(AIPersonaDefault).where(AIPersonaDefault.scope == "system")))
-        .scalars()
-        .first()
-    )
-    if user_row is not None:
-        return {
-            "persona_id": user_row.persona_id,
-            "scope": "user",
-            "locked": False,
-        }
-    if system_row is not None:
-        return {
-            "persona_id": system_row.persona_id,
-            "scope": "system",
-            "locked": bool(system_row.locked),
-        }
-    return {"persona_id": None, "scope": None, "locked": False}
+    persona, scope = await resolve_default_persona(db, user_id=user.id)
+    if persona is None:
+        return {"persona_id": None, "scope": None, "locked": False}
+    locked = False
+    if scope == "system":
+        system_row = (
+            (await db.execute(select(AIPersonaDefault).where(AIPersonaDefault.scope == "system")))
+            .scalars()
+            .first()
+        )
+        locked = bool(
+            system_row is not None and system_row.locked and system_row.persona_id == persona.id
+        )
+    return {
+        "persona_id": persona.id,
+        "scope": scope or persona.scope,
+        "locked": locked,
+    }
 
 
 async def set_user_default(db: AsyncSession, user: User, persona_id: uuid.UUID) -> dict[str, Any]:
@@ -1564,9 +2283,13 @@ async def set_user_default(db: AsyncSession, user: User, persona_id: uuid.UUID) 
         .first()
     )
     if system_row is not None and system_row.locked:
-        raise PersonaApiError(
-            409, "default_locked", "The instance default is managed by your organization"
+        persona = await _visible_persona(
+            db, system_row.persona_id, user_id=user.id, include_archived=False
         )
+        if persona is not None:
+            raise PersonaApiError(
+                409, "default_locked", "The instance default is managed by your organization"
+            )
     persona = await _visible_persona(
         db, persona_id, user_id=user.id, include_archived=False, include_deleted=False
     )
@@ -1593,20 +2316,28 @@ async def set_user_default(db: AsyncSession, user: User, persona_id: uuid.UUID) 
 
 
 async def get_system_default(db: AsyncSession) -> dict[str, Any]:
+    persona, scope = await resolve_default_persona(db, user_id=None)
+    if persona is None:
+        return {"persona_id": None, "scope": "system", "locked": False}
     row = (
         (await db.execute(select(AIPersonaDefault).where(AIPersonaDefault.scope == "system")))
         .scalars()
         .first()
     )
-    if row is None:
-        return {"persona_id": None, "scope": "system", "locked": False}
-    return {"persona_id": row.persona_id, "scope": "system", "locked": bool(row.locked)}
+    locked = bool(row is not None and row.locked and row.persona_id == persona.id)
+    return {
+        "persona_id": persona.id,
+        "scope": "system" if persona.scope == "system" else (scope or "system"),
+        "locked": locked,
+    }
 
 
 async def set_system_default(
     db: AsyncSession, admin: User, persona_id: uuid.UUID
 ) -> dict[str, Any]:
     persona = await _system_persona(db, persona_id)
+    if persona.status == "archived":
+        raise PersonaApiError(409, "persona_unavailable", "Archived personas cannot be the default")
     row = (
         (await db.execute(select(AIPersonaDefault).where(AIPersonaDefault.scope == "system")))
         .scalars()
@@ -1636,8 +2367,21 @@ async def set_system_default_lock(db: AsyncSession, admin: User, locked: bool) -
         .first()
     )
     if row is None:
-        raise PersonaApiError(409, "default_unset", "Set a system default before locking it")
-    row.locked = locked
+        if not locked:
+            raise PersonaApiError(409, "default_unset", "Set a system default before locking it")
+        persona, _scope = await resolve_default_persona(db, user_id=None)
+        if persona is None:
+            raise PersonaApiError(409, "default_unset", "Set a system default before locking it")
+        row = AIPersonaDefault(
+            scope="system",
+            user_id=None,
+            persona_id=persona.id,
+            locked=True,
+            created_by=admin.id,
+        )
+        db.add(row)
+    else:
+        row.locked = locked
     await admin_audit.emit(
         db,
         actor=admin.id,
@@ -1648,6 +2392,42 @@ async def set_system_default_lock(db: AsyncSession, admin: User, locked: bool) -
     return {"persona_id": row.persona_id, "scope": "system", "locked": locked}
 
 
+async def _diff_context(
+    db: AsyncSession,
+    persona: AIPersona,
+    target: AIPersonaVersion,
+    *,
+    against: int | None = None,
+    draft: AIPersonaDraft | None = None,
+) -> tuple[AIPersonaVersion | None, dict[str, Any] | None, dict[str, Any]]:
+    published_identity = _draft_identity(persona, None)
+    target_is_draft = bool(
+        (draft is not None and draft.version_id == target.id) or target.published_at is None
+    )
+    base: AIPersonaVersion | None = None
+    if against is not None:
+        base = await _version_by_number(db, persona, against)
+    elif target_is_draft:
+        current = await _current_version(db, persona)
+        base = current if current is not None and current.id != target.id else None
+    else:
+        rows = await _versions(db, persona.id)
+        base = next(
+            (
+                row
+                for row in reversed(rows)
+                if row.version < target.version and row.published_at is not None
+            ),
+            None,
+        )
+    if draft is not None and draft.version_id == target.id:
+        target_identity = _draft_identity(persona, draft)
+    else:
+        target_identity = published_identity
+    base_identity = published_identity if base is not None else None
+    return base, base_identity, target_identity
+
+
 async def publish_persona(
     db: AsyncSession,
     admin: User,
@@ -1655,27 +2435,69 @@ async def publish_persona(
     *,
     change_note: str,
     confirm_diff_hash: str,
+    expected_revision: int | None = None,
 ) -> AIPersona:
-    persona = await _system_persona(db, persona_id)
+    persona = await _system_persona(db, persona_id, for_update=True)
+    draft = await _draft_for_persona(db, persona.id, lock=True)
     versions = await _versions(db, persona.id)
     if not versions:
         raise PersonaApiError(409, "persona_unavailable", "Persona has no version to publish")
-    target = versions[-1]
-    previous = persona.current_version_id
-    base_version = next(
-        (row for row in versions if row.id == previous and row.id != target.id), None
+    target = await _latest_version_for_admin(db, persona)
+    if target is None:
+        raise PersonaApiError(409, "persona_unavailable", "Persona has no version to publish")
+    if expected_revision is not None:
+        current_revision = draft.revision if draft is not None else 0
+        if expected_revision != current_revision:
+            raise PersonaApiError(
+                409, "diff_changed", "The draft changed; review the diff and publish again"
+            )
+    base, base_identity, target_identity = await _diff_context(db, persona, target, draft=draft)
+    diff = await _diff_versions(
+        db,
+        base,
+        target,
+        base_identity=base_identity,
+        target_identity=target_identity,
     )
-    diff = await _diff_versions(db, base_version, target)
     if diff["diff_hash"] != confirm_diff_hash:
         raise PersonaApiError(
             409, "diff_changed", "The version changed; review the diff and publish again"
         )
+    pending = draft is not None or target.published_at is None
+    if not pending:
+        return persona
+    if draft is not None:
+        _assert_name = await _assert_name_available(
+            db,
+            draft.name,
+            scope="system",
+            user_id=None,
+            exclude_id=persona.id,
+        )
+        persona.name = _assert_name
+        persona.name_normalized = normalize_name(_assert_name)
+        persona.description = draft.description
+        persona.icon = _validate_icon(draft.icon)
+        persona.accent = _validate_accent(draft.accent)
+        persona.avatar = draft.avatar
+        persona.tags = list(draft.tags or [])
     if target.published_at is None:
         target.published_at = utcnow()
+    locale_rows = list(
+        (await db.execute(select(AIPersonaLocale).where(AIPersonaLocale.version_id == target.id)))
+        .scalars()
+        .all()
+    )
+    for locale in locale_rows:
+        locale.status = "published"
     persona.current_version_id = target.id
     persona.updated_by = admin.id
     if persona.status != "published":
         persona.status = "published"
+    identity = _draft_identity(persona, None)
+    if draft is not None:
+        await db.delete(draft)
+    await db.flush()
     await admin_audit.emit(
         db,
         actor=admin.id,
@@ -1685,6 +2507,7 @@ async def publish_persona(
             scope="system",
             version=target.version,
             content_hash=target.content_hash,
+            identity_hash=_identity_hash(identity),
             changed=change_note,
         ),
     )
@@ -1693,8 +2516,74 @@ async def publish_persona(
     return persona
 
 
+async def discard_draft(db: AsyncSession, admin: User, persona_id: uuid.UUID) -> AIPersona:
+    persona = await _system_persona(db, persona_id, for_update=True)
+    draft = await _draft_for_persona(db, persona.id, lock=True)
+    if draft is not None:
+        draft_version_id = draft.version_id
+        await db.delete(draft)
+        await db.flush()
+        if draft_version_id is not None and draft_version_id != persona.current_version_id:
+            draft_version = (
+                (
+                    await db.execute(
+                        select(AIPersonaVersion).where(
+                            AIPersonaVersion.id == draft_version_id,
+                            AIPersonaVersion.persona_id == persona.id,
+                            AIPersonaVersion.published_at.is_(None),
+                        )
+                    )
+                )
+                .scalars()
+                .first()
+            )
+            if draft_version is not None:
+                await _delete_unpublished_version(db, draft_version.id)
+                await db.flush()
+        await admin_audit.emit(
+            db,
+            actor=admin.id,
+            action="persona.draft.discard",
+            resource_ref=admin_audit.resource(persona=persona.id, scope="system"),
+        )
+        await db.commit()
+        await db.refresh(persona)
+    return persona
+
+
 async def archive_persona(db: AsyncSession, admin: User, persona_id: uuid.UUID) -> AIPersona:
-    persona = await _system_persona(db, persona_id)
+    persona = await _system_persona(db, persona_id, for_update=True)
+    default_row = (
+        (await db.execute(select(AIPersonaDefault).where(AIPersonaDefault.scope == "system")))
+        .scalars()
+        .first()
+    )
+    if default_row is not None and default_row.persona_id == persona.id and default_row.locked:
+        raise PersonaApiError(
+            409, "default_locked", "Unlock or reassign the locked default before archiving it"
+        )
+    await db.execute(delete(AIPersonaDefault).where(AIPersonaDefault.persona_id == persona.id))
+    draft = await _draft_for_persona(db, persona.id, lock=True)
+    if draft is not None:
+        draft_version_id = draft.version_id
+        await db.delete(draft)
+        await db.flush()
+        if draft_version_id is not None and draft_version_id != persona.current_version_id:
+            draft_version = (
+                (
+                    await db.execute(
+                        select(AIPersonaVersion).where(
+                            AIPersonaVersion.id == draft_version_id,
+                            AIPersonaVersion.persona_id == persona.id,
+                            AIPersonaVersion.published_at.is_(None),
+                        )
+                    )
+                )
+                .scalars()
+                .first()
+            )
+            if draft_version is not None:
+                await _delete_unpublished_version(db, draft_version.id)
     persona.status = "archived"
     persona.updated_by = admin.id
     await admin_audit.emit(
@@ -1725,16 +2614,55 @@ async def diff_versions(
 ) -> dict[str, Any]:
     persona = await _system_persona(db, persona_id)
     target = await _version_by_number(db, persona, version)
+    draft = await _draft_for_persona(db, persona.id)
+    base, base_identity, target_identity = await _diff_context(
+        db, persona, target, against=against, draft=draft
+    )
+    return await _diff_versions(
+        db,
+        base,
+        target,
+        base_identity=base_identity,
+        target_identity=target_identity,
+    )
+
+
+async def diff_versions_user(
+    db: AsyncSession,
+    user: User,
+    persona_id: uuid.UUID,
+    version: int,
+    *,
+    against: int | None = None,
+) -> dict[str, Any]:
+    persona = await _visible_persona(
+        db, persona_id, user_id=user.id, include_archived=True, include_deleted=False
+    )
+    if persona is None:
+        raise PersonaApiError(404, "not_found", "Persona not found")
+    target = await _version_by_number(db, persona, version)
+    if persona.user_id != user.id and target.published_at is None:
+        raise PersonaApiError(404, "not_found", "Persona version not found")
     base: AIPersonaVersion | None
     if against is not None:
         base = await _version_by_number(db, persona, against)
+        if persona.user_id != user.id and base.published_at is None:
+            raise PersonaApiError(404, "not_found", "Persona version not found")
     else:
-        rows = await _versions(db, persona.id)
-        base = next(
-            (row for row in reversed(rows) if row.version < target.version),
-            None,
-        )
-    return await _diff_versions(db, base, target)
+        rows = [
+            row
+            for row in await _versions(db, persona.id)
+            if row.published_at is not None or persona.user_id == user.id
+        ]
+        base = next((row for row in reversed(rows) if row.version < target.version), None)
+    identity = _draft_identity(persona, None)
+    return await _diff_versions(
+        db,
+        base,
+        target,
+        base_identity=identity if base is not None else None,
+        target_identity=identity,
+    )
 
 
 async def restore_version(
@@ -1743,7 +2671,7 @@ async def restore_version(
     persona_id: uuid.UUID,
     version: int,
 ) -> AIPersonaVersion:
-    persona = await _system_persona(db, persona_id)
+    persona = await _system_persona(db, persona_id, for_update=True)
     source = await _version_by_number(db, persona, version)
     # Restore is a write path: run the authoring guard on the copied template
     # (a legacy/seed row can never reintroduce an unsupported engine).
@@ -1751,6 +2679,28 @@ async def restore_version(
     tools, skills, locales = await _children(db, source.id)
     rows = await _versions(db, persona.id)
     next_version = (rows[-1].version if rows else 0) + 1
+    draft = await _draft_for_persona(db, persona.id, lock=True)
+    if draft is not None:
+        draft_version_id = draft.version_id
+        await db.delete(draft)
+        await db.flush()
+        if draft_version_id is not None and draft_version_id != persona.current_version_id:
+            draft_version = (
+                (
+                    await db.execute(
+                        select(AIPersonaVersion).where(
+                            AIPersonaVersion.id == draft_version_id,
+                            AIPersonaVersion.persona_id == persona.id,
+                            AIPersonaVersion.published_at.is_(None),
+                        )
+                    )
+                )
+                .scalars()
+                .first()
+            )
+            if draft_version is not None:
+                await _delete_unpublished_version(db, draft_version.id)
+                await db.flush()
     restored = await _create_version(
         db,
         persona,
@@ -1764,9 +2714,14 @@ async def restore_version(
         tool_rules=_rules_from_orm(tools),
         skill_defaults=_skills_from_orm(skills),
         locales=_locales_from_orm(locales),
-        published=False,
+        published=True,
         created_by=admin.id,
     )
+    # Version-only restore rule: identity/media stay at their current published
+    # values; the restored version supplies content, tool/skill and locale rows.
+    persona.current_version_id = restored.id
+    persona.status = "published"
+    persona.updated_by = admin.id
     await admin_audit.emit(
         db,
         actor=admin.id,
@@ -1776,16 +2731,179 @@ async def restore_version(
             scope="system",
             version=next_version,
             restored_from=version,
+            content_hash=restored.content_hash,
         ),
     )
     await db.commit()
     return restored
 
 
+async def review_locale(
+    db: AsyncSession,
+    admin: User,
+    persona_id: uuid.UUID,
+    locale: str,
+    *,
+    reviewed: bool = True,
+) -> AIPersonaLocale:
+    persona = await _system_persona(db, persona_id, for_update=True)
+    draft = await _draft_for_persona(db, persona.id, lock=True)
+    base_version = await _latest_version_for_admin(db, persona)
+    if base_version is None:
+        raise PersonaApiError(409, "persona_unavailable", "Persona has no version")
+    tools, skills, locales = await _children(db, base_version.id)
+    records = _records_from_orm(locales)
+    if not any(row.locale == locale for row in records):
+        raise PersonaApiError(404, "not_found", "Locale variant not found")
+    updated_records: list[LocaleRecord] = []
+    for row in records:
+        if row.locale == locale:
+            updated_records.append(
+                LocaleRecord(
+                    locale=row.locale,
+                    name=row.name,
+                    description=row.description,
+                    language_notes=row.language_notes,
+                    source=row.source,
+                    source_hash=row.source_hash,
+                    content_hash=row.content_hash,
+                    reviewed_by=admin.id if reviewed else None,
+                    reviewed_at=utcnow() if reviewed else None,
+                    revision=row.revision,
+                )
+            )
+        else:
+            updated_records.append(row)
+    needs_new_version = (
+        base_version.published_at is not None
+        or draft is None
+        or draft.version_id != base_version.id
+    )
+    if needs_new_version:
+        if base_version.published_at is None:
+            version_number = base_version.version
+            await _delete_unpublished_version(db, base_version.id)
+            await db.flush()
+        else:
+            all_versions = await _versions(db, persona.id)
+            version_number = (all_versions[-1].version if all_versions else 0) + 1
+        version = await _create_version(
+            db,
+            persona,
+            version=version_number,
+            default_locale=base_version.default_locale,
+            prompt_template=base_version.prompt_template,
+            template_engine=base_version.template_engine,
+            response_language=base_version.response_language,
+            language_notes=base_version.language_notes,
+            generation_config=base_version.generation_config or {},
+            tool_rules=_rules_from_orm(tools),
+            skill_defaults=_skills_from_orm(skills),
+            locales=updated_records,
+            published=False,
+            created_by=admin.id,
+        )
+        identity = _draft_identity(persona, draft)
+        if draft is None:
+            draft = AIPersonaDraft(
+                persona_id=persona.id,
+                revision=1,
+                name=identity["name"],
+                name_normalized=normalize_name(identity["name"]),
+                description=identity["description"],
+                icon=identity["icon"],
+                accent=identity["accent"],
+                avatar=identity["avatar"],
+                tags=identity["tags"],
+                version_id=version.id,
+                updated_by=admin.id,
+            )
+            db.add(draft)
+        else:
+            draft.revision = draft.revision + 1
+            draft.version_id = version.id
+            draft.updated_by = admin.id
+    else:
+        for locale_row in locales:
+            if locale_row.locale == locale:
+                locale_row.reviewed_by = admin.id if reviewed else None
+                locale_row.reviewed_at = utcnow() if reviewed else None
+        if draft is not None:
+            draft.revision = draft.revision + 1
+            draft.updated_by = admin.id
+    await db.flush()
+    target_version = await _latest_version_for_admin(db, persona)
+    if target_version is None:  # pragma: no cover - created above
+        raise PersonaApiError(404, "not_found", "Locale variant not found")
+    reviewed_row = (
+        (
+            await db.execute(
+                select(AIPersonaLocale).where(
+                    AIPersonaLocale.version_id == target_version.id,
+                    AIPersonaLocale.locale == locale,
+                )
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if reviewed_row is None:  # pragma: no cover - created above
+        raise PersonaApiError(404, "not_found", "Locale variant not found")
+    await admin_audit.emit(
+        db,
+        actor=admin.id,
+        action="persona.locale.review" if reviewed else "persona.locale.unreview",
+        resource_ref=admin_audit.resource(
+            persona=persona.id,
+            scope="system",
+            locale=locale,
+            reviewed=reviewed,
+        ),
+    )
+    await db.commit()
+    await db.refresh(reviewed_row)
+    return reviewed_row
+
+
+def _locale_diff(
+    base_locales: Sequence[AIPersonaLocale], target_locales: Sequence[AIPersonaLocale]
+) -> list[dict[str, Any]]:
+    def _map(rows: Sequence[AIPersonaLocale]) -> dict[str, dict[str, Any]]:
+        result: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            result[row.locale] = {
+                "name": row.name,
+                "description": row.description,
+                "language_notes": row.language_notes,
+                "source": row.source,
+                "source_hash": row.source_hash,
+                "reviewed_by": str(row.reviewed_by) if row.reviewed_by else None,
+                "reviewed_at": row.reviewed_at.isoformat() if row.reviewed_at else None,
+            }
+        return result
+
+    before_map = _map(base_locales)
+    after_map = _map(target_locales)
+    rows: list[dict[str, Any]] = []
+    for locale in sorted(set(before_map) | set(after_map)):
+        if before_map.get(locale) != after_map.get(locale):
+            rows.append(
+                {
+                    "key": locale,
+                    "before": before_map.get(locale),
+                    "after": after_map.get(locale),
+                }
+            )
+    return rows
+
+
 async def _diff_versions(
     db: AsyncSession,
     base: AIPersonaVersion | None,
     target: AIPersonaVersion,
+    *,
+    base_identity: Mapping[str, Any] | None = None,
+    target_identity: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     base_prompt = base.prompt_template if base is not None else ""
     prompt_diff = "\n".join(
@@ -1797,8 +2915,10 @@ async def _diff_versions(
             lineterm="",
         )
     )
-    base_tools, base_skills, _ = await _children(db, base.id) if base is not None else ([], [], [])
-    target_tools, target_skills, _ = await _children(db, target.id)
+    base_tools, base_skills, base_locales = (
+        await _children(db, base.id) if base is not None else ([], [], [])
+    )
+    target_tools, target_skills, target_locales = await _children(db, target.id)
     tool_diff = _collection_diff(
         {row.tool_key: row.mode for row in base_tools},
         {row.tool_key: row.mode for row in target_tools},
@@ -1807,12 +2927,20 @@ async def _diff_versions(
         {row.skill_key: row.activation for row in base_skills},
         {row.skill_key: row.activation for row in target_skills},
     )
+    locale_diff = _locale_diff(base_locales, target_locales)
+    identity_diff = (
+        _identity_diff(base_identity or {}, target_identity or {})
+        if (base_identity is not None or target_identity is not None)
+        else []
+    )
     payload = {
         "from_version": base.version if base is not None else 0,
         "to_version": target.version,
         "prompt_diff": prompt_diff,
         "tool_diff": tool_diff,
         "skill_diff": skill_diff,
+        "locale_diff": locale_diff,
+        "identity_diff": identity_diff,
     }
     payload["diff_hash"] = _hash_json(payload)
     return payload
@@ -1832,12 +2960,29 @@ def _collection_diff(before: Mapping[str, str], after: Mapping[str, str]) -> lis
     return rows
 
 
+def media_budget_exceeded(rows: Sequence[AIPersona]) -> bool:
+    total = 0
+    for row in rows:
+        identity = effective_identity(row)
+        total += media_byte_size(identity.get("avatar"), identity.get("tags") or [])
+        if total > MAX_LIST_MEDIA_BYTES:
+            return True
+    return False
+
+
 async def persona_out_defaults(
     db: AsyncSession, user: User, personas: Sequence[AIPersona]
 ) -> set[uuid.UUID]:
     default = await get_user_default(db, user)
     persona_id = default.get("persona_id")
     return {persona_id} if persona_id else set()
+
+
+async def persona_out_default_state(
+    db: AsyncSession, user: User, *, admin: bool = False
+) -> tuple[uuid.UUID | None, bool]:
+    data = await get_system_default(db) if admin else await get_user_default(db, user)
+    return data.get("persona_id"), bool(data.get("locked"))
 
 
 async def pending_switch_blocked(db: AsyncSession, session_id: uuid.UUID) -> bool:
@@ -1853,6 +2998,12 @@ async def pending_switch_blocked(db: AsyncSession, session_id: uuid.UUID) -> boo
 
 
 __all__ = [
+    "AVATAR_MAX_BYTES",
+    "MAX_TAGS",
+    "MAX_TAG_ICON_CHARS",
+    "MAX_TAG_LABEL_CHARS",
+    "MAX_TOTAL_MEDIA_BYTES",
+    "TAG_IMAGE_MAX_BYTES",
     "PersonaApiError",
     "PersonaDetailData",
     "archive_persona",
@@ -1860,13 +3011,18 @@ __all__ = [
     "create_persona",
     "delete_persona",
     "diff_versions",
+    "diff_versions_user",
+    "discard_draft",
     "duplicate_persona",
+    "effective_identity",
+    "enforce_list_media_budget",
     "get_detail",
     "get_system_default",
     "get_user_default",
     "list_personas",
     "list_versions",
     "pending_switch_blocked",
+    "persona_out_default_state",
     "persona_out_defaults",
     "preview_persona",
     "preview_persona_admin",
@@ -1875,6 +3031,7 @@ __all__ = [
     "replace_skills",
     "replace_tools",
     "restore_version",
+    "review_locale",
     "set_system_default",
     "set_system_default_lock",
     "set_user_default",
