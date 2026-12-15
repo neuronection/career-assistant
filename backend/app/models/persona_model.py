@@ -12,6 +12,7 @@ enforced with partial indexes so it is executable on PostgreSQL and SQLite
 alike (nullable composite uniques are NULL-distinct on both).
 """
 
+import builtins
 import uuid
 from datetime import UTC, datetime
 
@@ -20,6 +21,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -392,6 +394,53 @@ class AIPersonaDraft(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
     persona: Mapped[AIPersona] = relationship(back_populates="draft")
+
+
+class AIPersonaMediaAsset(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """One tenant-owned content-addressed persona media blob + thumbnail.
+
+    The canonical re-encoded bytes are addressed by their SHA-256
+    (``asset_id``/``sha256``) and scoped per uploader. ``kind`` distinguishes
+    avatar (`512x512`, <=96 KiB canonical) from tag-logo (`128x128`, <=32 KiB)
+    assets because the canonical dimensions/caps differ. Persona rows and
+    drafts store only the asset reference; deletion/replacement reclamation
+    removes rows no live identity references.
+    """
+
+    __tablename__ = "ai_persona_media_assets"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_user_id",
+            "asset_id",
+            "kind",
+            name="uq_ai_persona_media_assets_owner_asset_kind",
+        ),
+        CheckConstraint("kind IN ('avatar', 'tag')", name="kind_allowed"),
+        CheckConstraint("length(asset_id) = 64", name="asset_id_length"),
+        CheckConstraint("length(sha256) = 64", name="sha256_length"),
+        CheckConstraint("width > 0 AND height > 0", name="dimensions_positive"),
+        CheckConstraint("bytes > 0", name="bytes_positive"),
+        Index("ix_ai_persona_media_assets_asset_id", "asset_id"),
+        Index("ix_ai_persona_media_assets_owner_kind", "owner_user_id", "kind"),
+    )
+
+    asset_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+    bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    data: Mapped[builtins.bytes] = mapped_column(LargeBinary, nullable=False)
+    thumb_data: Mapped[builtins.bytes] = mapped_column(LargeBinary, nullable=False)
+    thumb_width: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    thumb_height: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    thumb_bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
 
 class AIPersonaDefault(UUIDPrimaryKeyMixin, Base):

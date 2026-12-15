@@ -25,7 +25,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.personas.authoring import validate_authoring_template
-from app.ai.personas.flags import personas_enabled
+from app.ai.personas.flags import persona_media_upload_enabled, personas_enabled
 from app.ai.personas.render import TemplateError, render_persona_safe
 from app.ai.personas.service import resolve_default_persona
 from app.ai.personas.tool_policy import (
@@ -62,18 +62,23 @@ from app.schemas.personas import (
     SkillDefaultIn,
     ToolRuleIn,
 )
+from app.services import persona_media_store
 from app.services.audit import admin as admin_audit
 from app.services.persona_media import (
+    ASSET_ID_RE,
     AVATAR_MAX_BYTES,
     MAX_TAG_ICON_CHARS,
     MAX_TAG_LABEL_CHARS,
     MAX_TAGS,
     MAX_TOTAL_MEDIA_BYTES,
     TAG_IMAGE_MAX_BYTES,
+    TAG_LONG_EDGE,
     MediaValidationError,
     media_byte_size,
+    media_url,
+    media_url_matches,
     normalize_avatar_url,
-    normalize_tags,
+    normalize_data_url,
 )
 
 LOCALE_RE = re.compile(LOCALE_PATTERN)
@@ -313,9 +318,83 @@ def _validate_skill_rows(rows: Iterable[SkillDefaultIn]) -> list[SkillDefaultIn]
     return validated
 
 
-def validate_persona_avatar(avatar: PersonaAvatar | None) -> dict[str, str] | None:
+def _tag_label_key(label: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", label).casefold().split())
+
+
+def _media_too_large() -> PersonaApiError:
+    return PersonaApiError(
+        422,
+        "media_too_large",
+        f"Total avatar and tag media must be at most {MAX_TOTAL_MEDIA_BYTES // 1024} KiB decoded",
+    )
+
+
+def _validate_media_ref_fields(
+    *,
+    asset_id: Any,
+    url: Any,
+    code: str,
+    subject: str,
+) -> str:
+    if asset_id is None:
+        if url is not None:
+            raise PersonaApiError(422, code, f"{subject} url requires asset_id")
+        raise PersonaApiError(422, code, f"{subject} asset_id is required")
+    if not isinstance(asset_id, str) or not ASSET_ID_RE.fullmatch(asset_id):
+        raise PersonaApiError(422, code, f"{subject} asset_id is invalid")
+    if url is not None and not media_url_matches(asset_id, url):
+        raise PersonaApiError(422, code, f"{subject} url must be a same-origin media path")
+    return asset_id
+
+
+async def _resolve_media_asset(
+    db: AsyncSession,
+    user: User,
+    *,
+    asset_id: str,
+    kind: str,
+    code: str,
+    subject: str,
+    enforce_flag: bool,
+):
+    if enforce_flag and not await persona_media_upload_enabled(db):
+        raise PersonaApiError(503, "media_upload_disabled", "Persona media upload is disabled")
+    asset = await persona_media_store.resolve_referenceable_asset(db, user, asset_id, kind=kind)
+    if asset is None:
+        raise PersonaApiError(422, code, f"{subject} asset is not available")
+    return asset
+
+
+async def validate_persona_avatar(
+    db: AsyncSession, user: User, avatar: PersonaAvatar | None, *, enforce_flag: bool = True
+) -> dict[str, str] | None:
     if avatar is None:
         return None
+    if avatar.asset_id is not None or avatar.url is not None:
+        asset_id = _validate_media_ref_fields(
+            asset_id=avatar.asset_id,
+            url=avatar.url,
+            code="invalid_avatar",
+            subject="Avatar",
+        )
+        if avatar.data_url is not None:
+            try:
+                normalize_avatar_url(avatar.data_url)
+            except MediaValidationError as exc:
+                raise PersonaApiError(422, exc.code, exc.message) from exc
+        await _resolve_media_asset(
+            db,
+            user,
+            asset_id=asset_id,
+            kind="avatar",
+            code="invalid_avatar",
+            subject="Avatar",
+            enforce_flag=enforce_flag,
+        )
+        return {"asset_id": asset_id, "url": media_url(asset_id)}
+    if avatar.data_url is None:
+        raise PersonaApiError(422, "invalid_avatar", "Avatar must be an image data URL or asset")
     try:
         normalized = normalize_avatar_url(avatar.data_url)
     except MediaValidationError as exc:
@@ -323,31 +402,195 @@ def validate_persona_avatar(avatar: PersonaAvatar | None) -> dict[str, str] | No
     return {"data_url": normalized.data_url}
 
 
-def validate_persona_tags(tags: Sequence[PersonaTag]) -> list[dict[str, str]]:
-    try:
-        normalized, _ = normalize_tags(tags)
-    except MediaValidationError as exc:
-        raise PersonaApiError(422, exc.code, exc.message) from exc
+async def validate_persona_tags(
+    db: AsyncSession,
+    user: User,
+    tags: Sequence[PersonaTag],
+    *,
+    enforce_flag: bool = True,
+) -> list[dict[str, str]]:
+    if len(tags) > MAX_TAGS:
+        raise PersonaApiError(422, "invalid_tags", f"At most {MAX_TAGS} tags are allowed")
+    seen: set[str] = set()
+    normalized: list[dict[str, str]] = []
+    media_bytes = 0
+    for raw_tag in tags:
+        if isinstance(raw_tag, Mapping):
+            label_value = raw_tag.get("label", "")
+            icon_value = raw_tag.get("icon")
+            image_value = raw_tag.get("image_url")
+            asset_value = raw_tag.get("asset_id")
+            url_value = raw_tag.get("url")
+        else:
+            label_value = getattr(raw_tag, "label", "")
+            icon_value = getattr(raw_tag, "icon", None)
+            image_value = getattr(raw_tag, "image_url", None)
+            asset_value = getattr(raw_tag, "asset_id", None)
+            url_value = getattr(raw_tag, "url", None)
+        if not isinstance(label_value, str):
+            raise PersonaApiError(422, "invalid_tags", "Tag label must be text")
+        label = label_value.strip()
+        if not 1 <= len(label) <= MAX_TAG_LABEL_CHARS:
+            raise PersonaApiError(
+                422,
+                "invalid_tags",
+                f"Tag label must be 1 to {MAX_TAG_LABEL_CHARS} characters",
+            )
+        key = _tag_label_key(label)
+        if key in seen:
+            raise PersonaApiError(422, "duplicate_tag", "Duplicate tag label")
+        seen.add(key)
+        icon = icon_value.strip() if isinstance(icon_value, str) else ""
+        if len(icon) > MAX_TAG_ICON_CHARS:
+            raise PersonaApiError(
+                422,
+                "invalid_tags",
+                f"Tag icon must be at most {MAX_TAG_ICON_CHARS} characters",
+            )
+        row: dict[str, str] = {"label": label}
+        if icon:
+            row["icon"] = icon
+        if asset_value is not None or url_value is not None:
+            asset_id = _validate_media_ref_fields(
+                asset_id=asset_value,
+                url=url_value,
+                code="invalid_tags",
+                subject="Tag image",
+            )
+            if isinstance(image_value, str) and image_value.strip():
+                try:
+                    normalized_image = normalize_data_url(
+                        image_value.strip(),
+                        max_bytes=TAG_IMAGE_MAX_BYTES,
+                        long_edge=TAG_LONG_EDGE,
+                        code="invalid_tags",
+                        subject="Tag image",
+                    )
+                except MediaValidationError as exc:
+                    raise PersonaApiError(422, exc.code, exc.message) from exc
+                media_bytes += normalized_image.byte_size
+            asset = await _resolve_media_asset(
+                db,
+                user,
+                asset_id=asset_id,
+                kind="tag",
+                code="invalid_tags",
+                subject="Tag image",
+                enforce_flag=enforce_flag,
+            )
+            row["asset_id"] = asset_id
+            row["url"] = media_url(asset_id)
+            media_bytes += int(asset.bytes)
+        else:
+            image = image_value.strip() if isinstance(image_value, str) else ""
+            if image:
+                try:
+                    normalized_image = normalize_data_url(
+                        image,
+                        max_bytes=TAG_IMAGE_MAX_BYTES,
+                        long_edge=TAG_LONG_EDGE,
+                        code="invalid_tags",
+                        subject="Tag image",
+                    )
+                except MediaValidationError as exc:
+                    raise PersonaApiError(422, exc.code, exc.message) from exc
+                row["image_url"] = normalized_image.data_url
+                media_bytes += normalized_image.byte_size
+        if media_bytes > MAX_TOTAL_MEDIA_BYTES:
+            raise _media_too_large()
+        normalized.append(row)
     return normalized
 
 
-def validate_persona_media(
-    avatar: PersonaAvatar | None, tags: Sequence[PersonaTag]
+async def validate_persona_media(
+    db: AsyncSession,
+    user: User,
+    avatar: PersonaAvatar | None,
+    tags: Sequence[PersonaTag],
+    *,
+    enforce_flag: bool = True,
 ) -> tuple[dict[str, str] | None, list[dict[str, str]]]:
-    try:
-        avatar_norm = normalize_avatar_url(avatar.data_url) if avatar is not None else None
-        tag_rows, tag_bytes = normalize_tags(tags, remaining_media_bytes=MAX_TOTAL_MEDIA_BYTES)
-        total = tag_bytes + (avatar_norm.byte_size if avatar_norm else 0)
-        if total > MAX_TOTAL_MEDIA_BYTES:
-            raise MediaValidationError(
-                "media_too_large",
-                f"Total avatar and tag media must be at most "
-                f"{MAX_TOTAL_MEDIA_BYTES // 1024} KiB decoded",
+    normalized_avatar = await validate_persona_avatar(db, user, avatar, enforce_flag=enforce_flag)
+    normalized_tags = await validate_persona_tags(db, user, tags, enforce_flag=enforce_flag)
+    avatar_bytes = 0
+    if normalized_avatar is not None:
+        if isinstance(normalized_avatar.get("data_url"), str):
+            avatar_bytes += media_byte_size(normalized_avatar, [])
+        elif isinstance(normalized_avatar.get("asset_id"), str):
+            asset = await persona_media_store.resolve_referenceable_asset(
+                db, user, normalized_avatar["asset_id"], kind="avatar"
             )
-    except MediaValidationError as exc:
-        raise PersonaApiError(422, exc.code, exc.message) from exc
-    normalized_avatar = {"data_url": avatar_norm.data_url} if avatar_norm else None
-    return normalized_avatar, tag_rows
+            if asset is not None:
+                avatar_bytes += int(asset.bytes)
+    tag_bytes = 0
+    for tag in normalized_tags:
+        if isinstance(tag.get("image_url"), str):
+            tag_bytes += media_byte_size(None, [tag])
+        elif isinstance(tag.get("asset_id"), str):
+            asset = await persona_media_store.resolve_referenceable_asset(
+                db, user, tag["asset_id"], kind="tag"
+            )
+            if asset is not None:
+                tag_bytes += int(asset.bytes)
+    if avatar_bytes + tag_bytes > MAX_TOTAL_MEDIA_BYTES:
+        raise _media_too_large()
+    return normalized_avatar, normalized_tags
+
+
+async def _identity_media_bytes(
+    db: AsyncSession,
+    avatar: Mapping[str, Any] | None,
+    tags: Sequence[Mapping[str, Any]],
+) -> int:
+    total = media_byte_size(avatar, tags)
+    asset_ids = persona_media_store.identity_asset_ids(avatar, tags)
+    if not asset_ids:
+        return total
+    from app.models.persona_model import AIPersonaMediaAsset
+
+    rows = (
+        await db.execute(
+            select(AIPersonaMediaAsset.asset_id, AIPersonaMediaAsset.bytes).where(
+                AIPersonaMediaAsset.asset_id.in_(list(asset_ids))
+            )
+        )
+    ).all()
+    sizes: dict[str, int] = {}
+    for asset_id, byte_size in rows:
+        sizes.setdefault(asset_id, int(byte_size or 0))
+    occurrences: list[str] = []
+    if isinstance(avatar, Mapping) and isinstance(avatar.get("asset_id"), str):
+        occurrences.append(avatar["asset_id"])
+    for tag in tags or []:
+        if isinstance(tag, Mapping) and isinstance(tag.get("asset_id"), str):
+            occurrences.append(tag["asset_id"])
+    for asset_id in occurrences:
+        total += sizes.get(asset_id, 0)
+    return total
+
+
+def display_persona_media(
+    identity: Mapping[str, Any], *, thumbnail: bool = False
+) -> tuple[Any, list[Any]]:
+    avatar = identity.get("avatar")
+    if isinstance(avatar, Mapping) and isinstance(avatar.get("asset_id"), str):
+        asset_id = avatar["asset_id"]
+        if ASSET_ID_RE.fullmatch(asset_id):
+            avatar = {"asset_id": asset_id, "url": media_url(asset_id, thumb=thumbnail)}
+    tags: list[Any] = []
+    for raw_tag in identity.get("tags") or []:
+        if isinstance(raw_tag, Mapping) and isinstance(raw_tag.get("asset_id"), str):
+            asset_id = raw_tag["asset_id"]
+            if ASSET_ID_RE.fullmatch(asset_id):
+                row: dict[str, Any] = {"label": raw_tag.get("label", "")}
+                if raw_tag.get("icon"):
+                    row["icon"] = raw_tag["icon"]
+                row["asset_id"] = asset_id
+                row["url"] = media_url(asset_id, thumb=thumbnail)
+                tags.append(row)
+                continue
+        tags.append(raw_tag)
+    return avatar, tags
 
 
 async def _grants(db: AsyncSession, user_id: uuid.UUID) -> set[str]:
@@ -654,6 +897,9 @@ def _identity_diff(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[
 def _avatar_digest(avatar: Any) -> dict[str, str] | None:
     if not isinstance(avatar, Mapping):
         return None
+    asset_id = avatar.get("asset_id")
+    if isinstance(asset_id, str):
+        return {"sha256": asset_id}
     data_url = avatar.get("data_url")
     if not isinstance(data_url, str):
         return None
@@ -666,7 +912,9 @@ def _tag_digest(tag: Any) -> dict[str, Any]:
     row: dict[str, Any] = {"label": tag.get("label")}
     if tag.get("icon"):
         row["icon"] = tag.get("icon")
-    if tag.get("image_url"):
+    if tag.get("asset_id"):
+        row["asset_id"] = tag.get("asset_id")
+    elif tag.get("image_url"):
         row["image_sha256"] = _hash_text(str(tag.get("image_url")))
     return row
 
@@ -1135,7 +1383,7 @@ async def create_persona(
     skills = _validate_skill_rows(payload.skill_defaults)
     await _resolve_skills(db, skills, user.id, scope=scope)
     locales = _records_from_input(payload.locales)
-    avatar, tags = validate_persona_media(payload.avatar, payload.tags)
+    avatar, tags = await validate_persona_media(db, user, payload.avatar, payload.tags)
 
     key = await _unique_key(
         db,
@@ -1203,6 +1451,7 @@ async def _updated_identity(
     payload: PersonaUpdate,
     current_identity: Mapping[str, Any],
     db: AsyncSession,
+    actor: User,
     scope: str,
     user_id: uuid.UUID | None,
     exclude_id: uuid.UUID,
@@ -1224,19 +1473,24 @@ async def _updated_identity(
         identity["accent"] = _validate_accent(payload.accent)
     avatar_set = "avatar" in payload.model_fields_set
     tags_set = "tags" in payload.model_fields_set
-    avatar = validate_persona_avatar(payload.avatar) if avatar_set else identity.get("avatar")
+    avatar = (
+        await validate_persona_avatar(db, actor, payload.avatar, enforce_flag=True)
+        if avatar_set
+        else identity.get("avatar")
+    )
     tags = (
-        ([] if payload.tags is None else validate_persona_tags(payload.tags))
+        (
+            []
+            if payload.tags is None
+            else await validate_persona_tags(db, actor, payload.tags, enforce_flag=True)
+        )
         if tags_set
         else list(identity.get("tags") or [])
     )
-    if media_byte_size(avatar, tags) > MAX_TOTAL_MEDIA_BYTES:
-        limit_kib = MAX_TOTAL_MEDIA_BYTES // 1024
-        raise PersonaApiError(
-            422,
-            "media_too_large",
-            f"Total avatar and tag media must be at most {limit_kib} KiB decoded",
-        )
+    avatar_payload = avatar if isinstance(avatar, Mapping) else None
+    tag_payloads = [tag for tag in tags if isinstance(tag, Mapping)]
+    if await _identity_media_bytes(db, avatar_payload, tag_payloads) > MAX_TOTAL_MEDIA_BYTES:
+        raise _media_too_large()
     identity["avatar"] = avatar
     identity["tags"] = tags
     return identity
@@ -1332,10 +1586,14 @@ async def _update_admin_draft(
         except PersonaToolUnavailableError as exc:
             raise PersonaApiError(422, exc.code, str(exc), **exc.as_detail()) from exc
     await _resolve_skills(db, skill_rows, admin.id, scope="system")
+    old_asset_ids = persona_media_store.identity_asset_ids(
+        current_identity.get("avatar"), current_identity.get("tags")
+    )
     identity = await _updated_identity(
         payload=payload,
         current_identity=current_identity,
         db=db,
+        actor=admin,
         scope="system",
         user_id=None,
         exclude_id=persona.id,
@@ -1412,6 +1670,7 @@ async def _update_admin_draft(
         draft.version_id = version.id
         draft.updated_by = admin.id
     await db.flush()
+    await persona_media_store.reclaim_unreferenced_assets(db, old_asset_ids, owner_user_id=admin.id)
     await admin_audit.emit(
         db,
         actor=admin.id,
@@ -1506,10 +1765,15 @@ async def update_persona(
         except PersonaToolUnavailableError as exc:
             raise PersonaApiError(422, exc.code, str(exc), **exc.as_detail()) from exc
     await _resolve_skills(db, skill_rows, user.id, scope="user")
+    current_identity = _draft_identity(persona, None)
+    old_asset_ids = persona_media_store.identity_asset_ids(
+        current_identity.get("avatar"), current_identity.get("tags")
+    )
     identity = await _updated_identity(
         payload=payload,
-        current_identity=_draft_identity(persona, None),
+        current_identity=current_identity,
         db=db,
+        actor=user,
         scope="user",
         user_id=user.id,
         exclude_id=persona.id,
@@ -1545,6 +1809,8 @@ async def update_persona(
         created_by=user.id,
     )
     persona.current_version_id = version.id
+    await db.flush()
+    await persona_media_store.reclaim_unreferenced_assets(db, old_asset_ids, owner_user_id=user.id)
     await db.commit()
     await db.refresh(persona)
     return persona
@@ -1554,10 +1820,15 @@ async def delete_persona(db: AsyncSession, user: User, persona_id: uuid.UUID) ->
     persona = await _owned_persona(db, persona_id, user)
     if persona.scope != "user":
         raise PersonaApiError(403, "forbidden", "System personas are archived by an admin")
+    old_asset_ids = persona_media_store.identity_asset_ids(persona.avatar, persona.tags)
     await db.execute(delete(AIPersonaDefault).where(AIPersonaDefault.persona_id == persona.id))
+    persona.avatar = None
+    persona.tags = []
     persona.status = "archived"
     persona.deleted_at = utcnow()
     persona.updated_by = user.id
+    await db.flush()
+    await persona_media_store.reclaim_unreferenced_assets(db, old_asset_ids, owner_user_id=user.id)
     await db.commit()
 
 
@@ -1635,9 +1906,12 @@ async def duplicate_persona(
         except PersonaToolUnavailableError as exc:
             raise PersonaApiError(422, exc.code, str(exc), **exc.as_detail()) from exc
     await _resolve_skills(db, keep_skills, user.id, scope=scope)
-    avatar, tags = validate_persona_media(
+    avatar, tags = await validate_persona_media(
+        db,
+        user,
         PersonaAvatar.model_validate(source.avatar) if source.avatar else None,
         [PersonaTag.model_validate(row) for row in (source.tags or [])],
+        enforce_flag=False,
     )
     key = await _unique_key(db, new_name, scope=scope, user_id=owner_id)
     persona = AIPersona(
@@ -2472,6 +2746,9 @@ async def publish_persona(
     pending = draft is not None or target.published_at is None
     if not pending:
         return persona
+    old_asset_ids = persona_media_store.identity_asset_ids(persona.avatar, persona.tags)
+    if draft is not None:
+        old_asset_ids |= persona_media_store.identity_asset_ids(draft.avatar, draft.tags)
     if draft is not None:
         _assert_name = await _assert_name_available(
             db,
@@ -2504,6 +2781,7 @@ async def publish_persona(
     if draft is not None:
         await db.delete(draft)
     await db.flush()
+    await persona_media_store.reclaim_unreferenced_assets(db, old_asset_ids, owner_user_id=admin.id)
     await admin_audit.emit(
         db,
         actor=admin.id,
@@ -2527,6 +2805,7 @@ async def discard_draft(db: AsyncSession, admin: User, persona_id: uuid.UUID) ->
     draft = await _draft_for_persona(db, persona.id, lock=True)
     if draft is not None:
         draft_version_id = draft.version_id
+        draft_asset_ids = persona_media_store.identity_asset_ids(draft.avatar, draft.tags)
         await db.delete(draft)
         await db.flush()
         if draft_version_id is not None and draft_version_id != persona.current_version_id:
@@ -2546,6 +2825,9 @@ async def discard_draft(db: AsyncSession, admin: User, persona_id: uuid.UUID) ->
             if draft_version is not None:
                 await _delete_unpublished_version(db, draft_version.id)
                 await db.flush()
+        await persona_media_store.reclaim_unreferenced_assets(
+            db, draft_asset_ids, owner_user_id=admin.id
+        )
         await admin_audit.emit(
             db,
             actor=admin.id,
@@ -2569,9 +2851,11 @@ async def archive_persona(db: AsyncSession, admin: User, persona_id: uuid.UUID) 
             409, "default_locked", "Unlock or reassign the locked default before archiving it"
         )
     await db.execute(delete(AIPersonaDefault).where(AIPersonaDefault.persona_id == persona.id))
+    old_asset_ids = persona_media_store.identity_asset_ids(persona.avatar, persona.tags)
     draft = await _draft_for_persona(db, persona.id, lock=True)
     if draft is not None:
         draft_version_id = draft.version_id
+        old_asset_ids |= persona_media_store.identity_asset_ids(draft.avatar, draft.tags)
         await db.delete(draft)
         await db.flush()
         if draft_version_id is not None and draft_version_id != persona.current_version_id:
@@ -2590,8 +2874,12 @@ async def archive_persona(db: AsyncSession, admin: User, persona_id: uuid.UUID) 
             )
             if draft_version is not None:
                 await _delete_unpublished_version(db, draft_version.id)
+    persona.avatar = None
+    persona.tags = []
     persona.status = "archived"
     persona.updated_by = admin.id
+    await db.flush()
+    await persona_media_store.reclaim_unreferenced_assets(db, old_asset_ids, owner_user_id=admin.id)
     await admin_audit.emit(
         db,
         actor=admin.id,
@@ -2686,8 +2974,10 @@ async def restore_version(
     rows = await _versions(db, persona.id)
     next_version = (rows[-1].version if rows else 0) + 1
     draft = await _draft_for_persona(db, persona.id, lock=True)
+    draft_asset_ids: set[str] = set()
     if draft is not None:
         draft_version_id = draft.version_id
+        draft_asset_ids = persona_media_store.identity_asset_ids(draft.avatar, draft.tags)
         await db.delete(draft)
         await db.flush()
         if draft_version_id is not None and draft_version_id != persona.current_version_id:
@@ -2728,6 +3018,10 @@ async def restore_version(
     persona.current_version_id = restored.id
     persona.status = "published"
     persona.updated_by = admin.id
+    await db.flush()
+    await persona_media_store.reclaim_unreferenced_assets(
+        db, draft_asset_ids, owner_user_id=admin.id
+    )
     await admin_audit.emit(
         db,
         actor=admin.id,
@@ -3019,6 +3313,7 @@ __all__ = [
     "diff_versions",
     "diff_versions_user",
     "discard_draft",
+    "display_persona_media",
     "duplicate_persona",
     "effective_identity",
     "enforce_list_media_budget",

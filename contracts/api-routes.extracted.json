@@ -1530,6 +1530,24 @@
     },
     {
       "common_resource": "tools.personas",
+      "method": "POST",
+      "name": "upload_persona_media_api_v1_ai_personas_media_post",
+      "path": "/api/v1/ai/personas/media"
+    },
+    {
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "get_persona_media_api_v1_ai_personas_media__asset_id__get",
+      "path": "/api/v1/ai/personas/media/{asset_id}"
+    },
+    {
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "get_persona_media_thumb_api_v1_ai_personas_media__asset_id__thumb_get",
+      "path": "/api/v1/ai/personas/media/{asset_id}/thumb"
+    },
+    {
+      "common_resource": "tools.personas",
       "method": "DELETE",
       "name": "delete_persona_api_v1_ai_personas__persona_id__delete",
       "path": "/api/v1/ai/personas/{persona_id}"
@@ -3539,6 +3557,24 @@
       "method": "PUT",
       "name": "set_persona_default_api_v1_personas_default_put",
       "path": "/api/v1/personas/default"
+    },
+    {
+      "common_resource": "tools.personas",
+      "method": "POST",
+      "name": "upload_persona_media_api_v1_personas_media_post",
+      "path": "/api/v1/personas/media"
+    },
+    {
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "get_persona_media_api_v1_personas_media__asset_id__get",
+      "path": "/api/v1/personas/media/{asset_id}"
+    },
+    {
+      "common_resource": "tools.personas",
+      "method": "GET",
+      "name": "get_persona_media_thumb_api_v1_personas_media__asset_id__thumb_get",
+      "path": "/api/v1/personas/media/{asset_id}/thumb"
     },
     {
       "common_resource": "tools.personas",

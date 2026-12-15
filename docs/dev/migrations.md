@@ -108,9 +108,11 @@ result is now folded into the baseline; the lesson stays.
 Both revisions are covered by fresh SQLite and temp-Postgres round-trip/data
 tests; the head literals live in `test_migrations.py` and `test_autopilot.py`.
 
-The current head is **`0031`**. Recent additions: `0027`–`0030` are the
+The current head is **`0032`**. Recent additions: `0027`–`0030` are the
 persona schema, built-in seeds, step-up proof store and avatar/tags columns;
-`0031_persona_draft_limits` adds `ai_persona_drafts` (one staged working copy
+`0032_persona_media_assets` adds the uploader-scoped content-addressed persona
+media table (canonical bytes + bounded thumbnail, unique owner/asset/kind,
+uploader FK cascade); `0031_persona_draft_limits` adds `ai_persona_drafts` (one staged working copy
 per system persona with revision CAS and staged version pointer), aligns
 persona column lengths/CHECK constraints with the contract (name 40,
 description 120, locale code 35, locale fields 40/120/500, prompt 8192,
@@ -150,7 +152,7 @@ published; `0022` drops the table/indexes/columns and the status), `0023`
 drops the device-fact columns, `0024` un-folds only marked rows, and `0025`
 is an intentional no-op. The historical list below starts at `0004`.
 
-## Later revisions (`0004`–`0012`, historical; head `0031`)
+## Later revisions (`0004`–`0012`, historical; head `0032`)
 
 - `0004_ai_cost_provenance` — call-time cost columns on `ai_generations`
   (cost, usage/price provenance, estimate method) and the new

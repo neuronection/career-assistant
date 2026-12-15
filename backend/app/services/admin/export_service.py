@@ -24,6 +24,7 @@ from app.models.contact_model import Contact, ContactInteraction
 from app.models.cv_synth_model import CvSynthItem
 from app.models.document_model import Document
 from app.models.matching_model import MatchInsight
+from app.models.persona_model import AIPersonaMediaAsset
 from app.models.user_model import Profile, User
 from app.services.profile.document_storage import document_storage
 from app.storage.object_storage import ObjectTooLarge, StorageError
@@ -118,6 +119,17 @@ async def collect_user_data(db: AsyncSession, user_id: uuid.UUID) -> tuple[dict,
         .all()
     )
     contacts = (await db.execute(select(Contact).where(Contact.user_id == user_id))).scalars().all()
+    persona_assets = (
+        (
+            await db.execute(
+                select(AIPersonaMediaAsset)
+                .where(AIPersonaMediaAsset.owner_user_id == user_id)
+                .order_by(AIPersonaMediaAsset.created_at)
+            )
+        )
+        .scalars()
+        .all()
+    )
     contact_interactions = (
         (
             await db.execute(
@@ -146,6 +158,21 @@ async def collect_user_data(db: AsyncSession, user_id: uuid.UUID) -> tuple[dict,
         "application_events": [_row_dict(row) for row in application_events],
         "contacts": [_row_dict(row) for row in contacts],
         "contact_interactions": [_row_dict(row) for row in contact_interactions],
+        "persona_media": [
+            {
+                "id": str(row.id),
+                "asset_id": row.asset_id,
+                "kind": row.kind,
+                "content_type": row.content_type,
+                "width": row.width,
+                "height": row.height,
+                "bytes": row.bytes,
+                "sha256": row.sha256,
+                "created_at": _jsonable(row.created_at),
+                "updated_at": _jsonable(row.updated_at),
+            }
+            for row in persona_assets
+        ],
     }
     return data, list(documents)
 
@@ -170,6 +197,7 @@ async def build_export(db: AsyncSession, user: User, job_id: uuid.UUID) -> str:
             "application_events",
             "contacts",
             "contact_interactions",
+            "persona_media",
         ],
         "excludes": "Catalog jobs, families, taxonomy and universities are "
         "shared instance data and are not part of a personal export.",
@@ -202,12 +230,39 @@ async def build_export(db: AsyncSession, user: User, job_id: uuid.UUID) -> str:
                 json.dumps(data["cv_synth_items"], indent=2, default=str),
             )
             bundle.writestr("documents.json", json.dumps(data["documents"], indent=2, default=str))
+            bundle.writestr(
+                "persona_media.json", json.dumps(data["persona_media"], indent=2, default=str)
+            )
             for document in documents:
                 raw = await storage.aread(document)
                 if raw is None:
                     continue
                 extension = Path(document.filename).suffix or ".bin"
                 bundle.writestr(f"documents/{document.id}{extension}", raw)
+                if buffer.tell() > cap:
+                    raise ObjectTooLarge(over_cap)
+            persona_assets = (
+                (
+                    await db.execute(
+                        select(AIPersonaMediaAsset)
+                        .where(AIPersonaMediaAsset.owner_user_id == user.id)
+                        .order_by(AIPersonaMediaAsset.created_at)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            extensions = {
+                "image/png": ".png",
+                "image/jpeg": ".jpg",
+                "image/webp": ".webp",
+            }
+            for asset in persona_assets:
+                extension = extensions.get(asset.content_type, ".bin")
+                bundle.writestr(f"persona_media/{asset.asset_id}{extension}", asset.data)
+                bundle.writestr(
+                    f"persona_media/{asset.asset_id}.thumb{extension}", asset.thumb_data
+                )
                 if buffer.tell() > cap:
                     raise ObjectTooLarge(over_cap)
         size = buffer.tell()

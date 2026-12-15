@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.personas.flags import persona_media_upload_enabled
 from app.api.v1.deprecations import deprecation_headers
 from app.core.config import settings
 from app.core.database import get_db
@@ -21,6 +23,7 @@ from app.schemas.personas import (
     PersonaCreate,
     PersonaDefaultIn,
     PersonaDetailOut,
+    PersonaMediaAssetRead,
     PersonaOut,
     PersonaUpdate,
     PersonaVersionOut,
@@ -32,8 +35,16 @@ from app.schemas.personas import (
     ToolRuleOut,
     VersionDiffOut,
 )
+from app.services import persona_media_store
 from app.services import personas as persona_service
 from app.services.deps import get_current_user
+from app.services.persona_media import (
+    ASSET_ID_RE,
+    MAX_MEDIA_UPLOAD_BYTES,
+    MediaValidationError,
+    media_url,
+    normalize_uploaded_image,
+)
 
 router = APIRouter(tags=["personas"])
 
@@ -67,6 +78,21 @@ async def _persona_write_guard(request: Request, user: User = Depends(get_curren
         )
 
 
+async def _persona_media_upload_guard(
+    request: Request, user: User = Depends(get_current_user)
+) -> None:
+    del request
+    if settings.ratelimit_persona_writes <= 0:
+        return
+    retry_after = await RATE_LIMIT_POLICY.hit(
+        f"persona:write:{user.id}", limit=settings.ratelimit_persona_writes
+    )
+    if retry_after:
+        raise persona_service.PersonaApiError(
+            429, "rate_limited", "Too many persona writes; try again later"
+        )
+
+
 def _locale_out(row) -> LocaleVariantOut:
     return LocaleVariantOut(
         id=row.id,
@@ -89,8 +115,10 @@ def _persona_out(
     user: User,
     default_ids: set[uuid.UUID],
     default_locked_ids: set[uuid.UUID] | None = None,
+    thumbnail: bool = False,
 ) -> PersonaOut:
     identity = persona_service.effective_identity(persona)
+    avatar, tags = persona_service.display_persona_media(identity, thumbnail=thumbnail)
     locked = default_locked_ids or set()
     return PersonaOut(
         id=persona.id,
@@ -100,8 +128,8 @@ def _persona_out(
         description=identity["description"],
         icon=identity["icon"],
         accent=identity["accent"],
-        avatar=identity["avatar"],
-        tags=list(identity["tags"] or []),
+        avatar=avatar,
+        tags=tags,
         status=persona.status,
         copyable=persona.copyable,
         forked_from_id=persona.forked_from_id,
@@ -174,6 +202,7 @@ async def _persona_page(db: AsyncSession, user: User, rows) -> list[PersonaOut]:
             user=user,
             default_ids=default_ids,
             default_locked_ids={default_id} if default_id and locked else set(),
+            thumbnail=True,
         )
         for row in rows
     ]
@@ -188,6 +217,103 @@ async def _single_out(db: AsyncSession, user: User, persona) -> PersonaOut:
         default_ids=default_ids,
         default_locked_ids={default_id} if default_id and locked else set(),
     )
+
+
+def _media_asset_out(row) -> PersonaMediaAssetRead:
+    return PersonaMediaAssetRead(
+        asset_id=row.asset_id,
+        kind=row.kind,
+        url=media_url(row.asset_id),
+        thumb_url=media_url(row.asset_id, thumb=True),
+        width=row.width,
+        height=row.height,
+        bytes=row.bytes,
+        content_type=row.content_type,
+        sha256=row.sha256,
+    )
+
+
+async def _serve_persona_media(
+    db: AsyncSession, user: User, asset_id: str, *, thumb: bool
+) -> Response:
+    if not ASSET_ID_RE.fullmatch(asset_id):
+        raise persona_service.PersonaApiError(404, "not_found", "Persona media not found")
+    row = await persona_media_store.read_accessible_asset(db, user, asset_id)
+    if row is None:
+        raise persona_service.PersonaApiError(404, "not_found", "Persona media not found")
+    data = row.thumb_data if thumb else row.data
+    etag = f'"{row.sha256}{"-thumb" if thumb else ""}"'
+    return Response(
+        content=data,
+        media_type=row.content_type,
+        headers={
+            "Cache-Control": "private, max-age=31536000, immutable",
+            "ETag": etag,
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post("/personas/media", response_model=PersonaMediaAssetRead, status_code=201)
+async def upload_persona_media(
+    file: UploadFile = File(...),
+    kind: Literal["avatar", "tag"] = Query(...),
+    user: User = Depends(get_current_user),
+    _rate: None = Depends(_persona_media_upload_guard),
+    db: AsyncSession = Depends(get_db),
+) -> PersonaMediaAssetRead:
+    """Upload and canonicalize one avatar or tag-logo image.
+
+    The body is capped at 5 MiB before decoding; the server sniffs magic and
+    declared MIME, rejects SVG/GIF/animation/decompression bombs, strips
+    EXIF/GPS, downscales to the canonical bounds, stores content-addressed
+    bytes plus a bounded thumbnail, and returns the reference response.
+    """
+    if not await persona_media_upload_enabled(db):
+        raise persona_service.PersonaApiError(
+            503, "media_upload_disabled", "Persona media upload is disabled"
+        )
+    if file.size is not None and file.size > MAX_MEDIA_UPLOAD_BYTES:
+        raise persona_service.PersonaApiError(
+            413, "payload_too_large", "Persona media file is too large"
+        )
+    declared_type = file.content_type
+    raw = await file.read(MAX_MEDIA_UPLOAD_BYTES + 1)
+    await file.close()
+    if len(raw) > MAX_MEDIA_UPLOAD_BYTES:
+        raise persona_service.PersonaApiError(
+            413, "payload_too_large", "Persona media file is too large"
+        )
+    try:
+        normalized = normalize_uploaded_image(
+            raw,
+            kind=kind,
+            content_type=declared_type,
+        )
+    except MediaValidationError as exc:
+        status = 413 if exc.code == "payload_too_large" else 422
+        raise persona_service.PersonaApiError(status, exc.code, exc.message) from exc
+    row = await persona_media_store.store_asset(db, user, kind=kind, normalized=normalized)
+    await db.commit()
+    return _media_asset_out(row)
+
+
+@router.get("/personas/media/{asset_id}/thumb")
+async def get_persona_media_thumb(
+    asset_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    return await _serve_persona_media(db, user, asset_id, thumb=True)
+
+
+@router.get("/personas/media/{asset_id}")
+async def get_persona_media(
+    asset_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    return await _serve_persona_media(db, user, asset_id, thumb=False)
 
 
 @router.get("/personas/bootstrap", response_model=PersonaBootstrapOut)

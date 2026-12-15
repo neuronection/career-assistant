@@ -203,6 +203,7 @@ TABLES = [
     "ai_persona_skill_defaults",
     "ai_skill_pack_locales",
     "ai_persona_drafts",
+    "ai_persona_media_assets",
     "ai_persona_versions",
     "ai_persona_defaults",
     "ai_personas",

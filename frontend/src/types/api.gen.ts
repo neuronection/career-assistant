@@ -5196,6 +5196,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/personas/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Persona Media
+         * @deprecated
+         * @description Upload and canonicalize one avatar or tag-logo image.
+         *
+         *     The body is capped at 5 MiB before decoding; the server sniffs magic and
+         *     declared MIME, rejects SVG/GIF/animation/decompression bombs, strips
+         *     EXIF/GPS, downscales to the canonical bounds, stores content-addressed
+         *     bytes plus a bounded thumbnail, and returns the reference response.
+         */
+        post: operations["upload_persona_media_api_v1_ai_personas_media_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/personas/media/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Persona Media
+         * @deprecated
+         */
+        get: operations["get_persona_media_api_v1_ai_personas_media__asset_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/personas/media/{asset_id}/thumb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Persona Media Thumb
+         * @deprecated
+         */
+        get: operations["get_persona_media_thumb_api_v1_ai_personas_media__asset_id__thumb_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/personas/{persona_id}": {
         parameters: {
             query?: never;
@@ -11835,6 +11901,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/personas/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Persona Media
+         * @description Upload and canonicalize one avatar or tag-logo image.
+         *
+         *     The body is capped at 5 MiB before decoding; the server sniffs magic and
+         *     declared MIME, rejects SVG/GIF/animation/decompression bombs, strips
+         *     EXIF/GPS, downscales to the canonical bounds, stores content-addressed
+         *     bytes plus a bounded thumbnail, and returns the reference response.
+         */
+        post: operations["upload_persona_media_api_v1_personas_media_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/personas/media/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Persona Media */
+        get: operations["get_persona_media_api_v1_personas_media__asset_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/personas/media/{asset_id}/thumb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Persona Media Thumb */
+        get: operations["get_persona_media_thumb_api_v1_personas_media__asset_id__thumb_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/personas/{persona_id}": {
         parameters: {
             query?: never;
@@ -14116,6 +14241,16 @@ export interface components {
         };
         /** Body_upload_gallery_photo_api_v1_me_photo_gallery_post */
         Body_upload_gallery_photo_api_v1_me_photo_gallery_post: {
+            /** File */
+            file: string;
+        };
+        /** Body_upload_persona_media_api_v1_ai_personas_media_post */
+        Body_upload_persona_media_api_v1_ai_personas_media_post: {
+            /** File */
+            file: string;
+        };
+        /** Body_upload_persona_media_api_v1_personas_media_post */
+        Body_upload_persona_media_api_v1_personas_media_post: {
             /** File */
             file: string;
         };
@@ -20887,8 +21022,12 @@ export interface components {
         };
         /** PersonaAvatar */
         PersonaAvatar: {
+            /** Asset Id */
+            asset_id?: string | null;
             /** Data Url */
-            data_url: string;
+            data_url?: string | null;
+            /** Url */
+            url?: string | null;
         };
         /** PersonaBootstrapOut */
         PersonaBootstrapOut: {
@@ -21055,6 +21194,30 @@ export interface components {
             /** Versions */
             versions?: components["schemas"]["PersonaVersionOut"][];
         };
+        /** PersonaMediaAssetRead */
+        PersonaMediaAssetRead: {
+            /** Asset Id */
+            asset_id: string;
+            /** Bytes */
+            bytes: number;
+            /** Content Type */
+            content_type: string;
+            /** Height */
+            height: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "avatar" | "tag";
+            /** Sha256 */
+            sha256: string;
+            /** Thumb Url */
+            thumb_url: string;
+            /** Url */
+            url: string;
+            /** Width */
+            width: number;
+        };
         /** PersonaOut */
         PersonaOut: {
             /** Accent */
@@ -21144,12 +21307,16 @@ export interface components {
         };
         /** PersonaTag */
         PersonaTag: {
+            /** Asset Id */
+            asset_id?: string | null;
             /** Icon */
             icon?: string | null;
             /** Image Url */
             image_url?: string | null;
             /** Label */
             label: string;
+            /** Url */
+            url?: string | null;
         };
         /** PersonaUpdate */
         PersonaUpdate: {
@@ -36316,6 +36483,103 @@ export interface operations {
             };
         };
     };
+    upload_persona_media_api_v1_ai_personas_media_post: {
+        parameters: {
+            query: {
+                kind: "avatar" | "tag";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_persona_media_api_v1_ai_personas_media_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaMediaAssetRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_persona_media_api_v1_ai_personas_media__asset_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_persona_media_thumb_api_v1_ai_personas_media__asset_id__thumb_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_persona_api_v1_ai_personas__persona_id__get: {
         parameters: {
             query?: never;
@@ -48426,6 +48690,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DefaultPersonaOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_persona_media_api_v1_personas_media_post: {
+        parameters: {
+            query: {
+                kind: "avatar" | "tag";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_persona_media_api_v1_personas_media_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaMediaAssetRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_persona_media_api_v1_personas_media__asset_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_persona_media_thumb_api_v1_personas_media__asset_id__thumb_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

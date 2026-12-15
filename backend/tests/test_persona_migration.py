@@ -27,6 +27,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 PERSONA_TABLES = {
     "ai_personas",
     "ai_persona_drafts",
+    "ai_persona_media_assets",
     "ai_persona_versions",
     "ai_persona_locales",
     "ai_persona_tool_rules",

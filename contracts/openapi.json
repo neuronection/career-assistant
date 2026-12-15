@@ -2273,6 +2273,34 @@
         "title": "Body_upload_gallery_photo_api_v1_me_photo_gallery_post",
         "type": "object"
       },
+      "Body_upload_persona_media_api_v1_ai_personas_media_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_persona_media_api_v1_ai_personas_media_post",
+        "type": "object"
+      },
+      "Body_upload_persona_media_api_v1_personas_media_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_persona_media_api_v1_personas_media_post",
+        "type": "object"
+      },
       "Body_upload_photo_api_v1_me_photo_put": {
         "properties": {
           "file": {
@@ -19611,14 +19639,40 @@
       "PersonaAvatar": {
         "additionalProperties": false,
         "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
           "data_url": {
-            "title": "Data Url",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Url"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
           }
         },
-        "required": [
-          "data_url"
-        ],
         "title": "PersonaAvatar",
         "type": "object"
       },
@@ -20046,6 +20100,63 @@
         "title": "PersonaDetailOut",
         "type": "object"
       },
+      "PersonaMediaAssetRead": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "avatar",
+              "tag"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "thumb_url": {
+            "title": "Thumb Url",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asset_id",
+          "kind",
+          "url",
+          "thumb_url",
+          "width",
+          "height",
+          "bytes",
+          "content_type",
+          "sha256"
+        ],
+        "title": "PersonaMediaAssetRead",
+        "type": "object"
+      },
       "PersonaOut": {
         "properties": {
           "accent": {
@@ -20260,6 +20371,17 @@
       "PersonaTag": {
         "additionalProperties": false,
         "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
           "icon": {
             "anyOf": [
               {
@@ -20285,6 +20407,17 @@
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
           }
         },
         "required": [
@@ -49412,6 +49545,146 @@
         ]
       }
     },
+    "/api/v1/ai/personas/media": {
+      "post": {
+        "deprecated": true,
+        "description": "Upload and canonicalize one avatar or tag-logo image.\n\nThe body is capped at 5 MiB before decoding; the server sniffs magic and\ndeclared MIME, rejects SVG/GIF/animation/decompression bombs, strips\nEXIF/GPS, downscales to the canonical bounds, stores content-addressed\nbytes plus a bounded thumbnail, and returns the reference response.",
+        "operationId": "upload_persona_media_api_v1_ai_personas_media_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "avatar",
+                "tag"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_persona_media_api_v1_ai_personas_media_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaMediaAssetRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Persona Media",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/ai/personas/media/{asset_id}": {
+      "get": {
+        "deprecated": true,
+        "operationId": "get_persona_media_api_v1_ai_personas_media__asset_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Persona Media",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/ai/personas/media/{asset_id}/thumb": {
+      "get": {
+        "deprecated": true,
+        "operationId": "get_persona_media_thumb_api_v1_ai_personas_media__asset_id__thumb_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Persona Media Thumb",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
     "/api/v1/ai/personas/{persona_id}": {
       "delete": {
         "deprecated": true,
@@ -67516,6 +67789,143 @@
           }
         },
         "summary": "Set Persona Default",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/personas/media": {
+      "post": {
+        "description": "Upload and canonicalize one avatar or tag-logo image.\n\nThe body is capped at 5 MiB before decoding; the server sniffs magic and\ndeclared MIME, rejects SVG/GIF/animation/decompression bombs, strips\nEXIF/GPS, downscales to the canonical bounds, stores content-addressed\nbytes plus a bounded thumbnail, and returns the reference response.",
+        "operationId": "upload_persona_media_api_v1_personas_media_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "avatar",
+                "tag"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_persona_media_api_v1_personas_media_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonaMediaAssetRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Persona Media",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/personas/media/{asset_id}": {
+      "get": {
+        "operationId": "get_persona_media_api_v1_personas_media__asset_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Persona Media",
+        "tags": [
+          "personas"
+        ]
+      }
+    },
+    "/api/v1/personas/media/{asset_id}/thumb": {
+      "get": {
+        "operationId": "get_persona_media_thumb_api_v1_personas_media__asset_id__thumb_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Persona Media Thumb",
         "tags": [
           "personas"
         ]

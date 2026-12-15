@@ -38,9 +38,9 @@ export function libraryTagsToApi(tags: readonly LibraryTag[] | null | undefined)
 }
 
 export function apiAvatarToLibrary(
-  avatar: { data_url: string } | null | undefined,
+  avatar: { data_url?: string | null; asset_id?: string | null; url?: string | null } | null | undefined,
 ): string | null {
-  return avatar?.data_url ?? null;
+  return avatar?.data_url ?? avatar?.url ?? null;
 }
 
 export function libraryAvatarToApi(
