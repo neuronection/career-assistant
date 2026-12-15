@@ -8,51 +8,77 @@ already have.
 ## Choose a persona
 
 The persona trigger sits in the chat header (and in the docked panel and
-bubble). Opening it lists **Yours**, **Organization** and **Built-in** rows,
-with the default, current, pending and archived states. The choice applies from
-your next message: history, drafts, attachments and the active branch are kept,
-and past turns keep the persona they were recorded with.
-
-While a reply is streaming the switch is queued ("Switches to … when this
-reply finishes"), and a pending approval card blocks switching until it is
-resolved. The **persona** command opens the same picker from the composer.
+bubble). Opening it lists **Yours**, **Organization** and **Built-in** rows
+with avatars, tag chips, tag filters and search, plus the default, current,
+pending and archived states. Pending state is shown on the trigger identity and
+the picker row with a **Pending** badge — there is no separate redundant
+message strip; blocked changes (a pending approval card, an unavailable
+persona, offline) show an inline notice with a dismiss action. The choice
+applies from your next message: history, drafts, attachments and the active
+branch are kept, and past turns keep the persona they were recorded with. The
+picker's **Manage personas** action opens your personas list, where creating
+and duplicating a persona lives (the picker does not carry New persona or a
+per-row duplicate icon).
 
 ## Your personas
 
-Open **Settings → Personas** to see the full inventory. **New persona** opens
-the full-page editor:
+Open **Settings → Personas** to see the card grid: avatars, tag chips,
+search, status/scope/tag filters and pagination. **New persona** opens the
+full-page editor; selecting a card opens the same page (the URL is directly
+shareable and your browser Back works). Cards carry only the actions you may
+take: edit/view (read-only for system rows you do not own), duplicate, make
+default, version history, and delete for your own rows.
 
-- **Identity** — name (1–40, unique among your own personas), one-line
-  description and a curated icon/accent.
+The editor covers:
+
+- **Identity** — avatar upload (PNG/JPEG/WebP, cropped square; icon/accent
+  fallback), name (1–40, unique within your scope), one-line description,
+  the full contract icon and accent vocabulary, and up to eight tags with an
+  optional short icon/emoji or small uploaded logo.
 - **Instructions** — plain text with the career variable chips. Unknown
   variables and the 8 KB hard cap block saving; the preview uses sample values
-  only.
+  only. Reply language is a searchable Auto/Combobox control.
 - **Tools** — inherit the product defaults, or switch to a closed set. The
   matrix shows risk badges, tools you have not been granted, and the always-on
   `load_skill` row. It only narrows what you already have.
 - **Skills** — when the instance has published skill packs, choose the
   activation, an optional pinned version (otherwise the latest published one)
-  and default variables.
-- **Localized versions** — name, description and language notes per locale;
-  instructions stay in the source language in v1.
+  and default variables; both selections are Comboboxes.
+- **Localized versions** — a locale dropdown with source/authored/machine/
+  needs-review/not-localized badges and per-locale name, description and
+  language notes; the **Source language** select lives here. Instructions stay
+  in the source language in v1. Locale names, descriptions and notes are
+  length-checked with inline errors.
+- **Version history** — compare any version in a side-by-side text diff; the
+  version list/labels remain available while comparing.
 - **Default** — make this persona the one new conversations start with.
 
 Save with the button or `Cmd`/`Ctrl`+`S`. Unsaved changes guard navigation and
-a reload; a failed save keeps your draft. Duplicate turns any visible persona
-into your own copy and names any tools that had to be dropped.
+a reload; a failed save keeps your draft and offers Retry. Duplicate turns any
+visible persona into your own copy and names any tools that had to be dropped.
+When opened from a card or settings route, the focused settings shell shows a
+single settings menu and a history-aware **Back to app** control instead of the
+primary app sidebar; the persona editor keeps **Back to personas** in its own
+header.
 
 ## For administrators
 
 **Settings → Instance personas** is the system-scope surface (the settings
 entry is hidden for non-admins, and the direct URL redirects). It lists only
-system rows. Publishing requires reviewing the diff and writing a change note;
-new replies use the new version from the next message while past turns keep
-their version. The editor's preview renders the unsaved draft through the
-server's restricted renderer, so it matches what will ship once published.
-Archive removes a persona from the picker for new conversations without
-breaking existing ones. Delete is an archive/tombstone. Default and lock
-control the instance-wide default; while locked, users cannot choose a
-different personal default.
+system rows in the same card grid, with a **Draft pending** badge when an
+unpublished draft exists, and publish (for drafts), archive, duplicate,
+default/lock and version-history actions. Publishing opens a dialog with the
+reviewed diff, a required change note and a disabled button when the draft is
+dirty; a stale diff hash refreshes the diff and asks you to publish again. The
+editor's preview renders the unsaved draft through the server's restricted
+renderer, so it matches what will ship once published. Archive removes a
+persona from the picker for new conversations without breaking existing ones;
+archiving asks you to type the name. **Discard draft** returns the persona to
+its published version. The admin locale editor shows authored/machine/needs
+review provenance and lets admins mark or unmark the active locale reviewed;
+review is server-controlled and audited. Default and lock control the
+instance-wide default; while locked, users cannot choose a different personal
+default.
 
 ## API paths
 

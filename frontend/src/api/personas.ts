@@ -21,6 +21,7 @@ export type PersonaToolRule = components["schemas"]["ToolRuleOut"];
 export type PersonaToolRuleIn = components["schemas"]["ToolRuleIn"];
 export type PersonaSkill = components["schemas"]["SkillDefaultOut"];
 export type PersonaSkillIn = components["schemas"]["SkillDefaultIn"];
+export type PersonaTag = components["schemas"]["PersonaTag"];
 export type PersonaPreview = components["schemas"]["PreviewOut"];
 export type PersonaSwitch = components["schemas"]["PersonaSwitchOut"];
 export type PersonaVersion = components["schemas"]["PersonaVersionOut"];
@@ -241,6 +242,33 @@ export async function publishPersona(
   payload: PublishPayload,
 ): Promise<Persona> {
   const { data } = await api.post<Persona>(`/admin/personas/${id}/publish`, payload);
+  return data;
+}
+
+export async function duplicateAdminPersona(
+  id: string,
+  name?: string,
+): Promise<Persona> {
+  const { data } = await api.post<Persona>(`/admin/personas/${id}/duplicate`, {
+    ...(name ? { name } : {}),
+  });
+  return data;
+}
+
+export async function discardAdminDraft(id: string): Promise<Persona> {
+  const { data } = await api.delete<Persona>(`/admin/personas/${id}/draft`);
+  return data;
+}
+
+export async function reviewAdminLocale(
+  id: string,
+  locale: string,
+  reviewed: boolean,
+): Promise<PersonaLocale> {
+  const path = `/admin/personas/${id}/locales/${encodeURIComponent(locale)}/review`;
+  const { data } = reviewed
+    ? await api.post<PersonaLocale>(path)
+    : await api.delete<PersonaLocale>(path);
   return data;
 }
 

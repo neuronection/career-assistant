@@ -21,6 +21,9 @@ const personaApi = vi.hoisted(() => ({
   publishPersona: vi.fn(),
   archivePersona: vi.fn(),
   createAdminPersona: vi.fn(),
+  duplicateAdminPersona: vi.fn(),
+  discardAdminDraft: vi.fn(),
+  reviewAdminLocale: vi.fn(),
   setAdminDefault: vi.fn(),
   setAdminDefaultLock: vi.fn(),
   asPersonaApiError: vi.fn(),
@@ -231,6 +234,61 @@ describe("personas list", () => {
     await screen.findByText("My coach");
     await expectNoA11yViolations(screen.getByTestId("settings-personas"));
   });
+
+  it("paginates the card grid and opens a card on its deep-linkable route", async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 25 }, (_, index) =>
+      persona({
+        id: `p-${index + 1}`,
+        name: `Persona ${String(index + 1).padStart(2, "0")}`,
+        is_mine: index === 0,
+      }),
+    );
+    personaApi.fetchPersonas.mockResolvedValue(many);
+    renderPersonal();
+
+    expect(await screen.findByText("Persona 01")).toBeInTheDocument();
+    expect(screen.getByText("Showing 20 of 25")).toBeInTheDocument();
+    expect(screen.queryByText("Persona 21")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText("Persona 21")).toBeInTheDocument();
+    expect(screen.queryByText("Persona 01")).not.toBeInTheDocument();
+    expect(screen.getByText("Showing 5 of 25")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Open Persona 21" }));
+    expect(await screen.findByText("editor")).toBeInTheDocument();
+  });
+
+  it("filters cards by tags and hides delete on read-only rows", async () => {
+    const user = userEvent.setup();
+    personaApi.fetchPersonas.mockResolvedValue([
+      persona({
+        id: "p-mine",
+        name: "Focus coach",
+        is_mine: true,
+        tags: [{ label: "Focus", icon: "🎯" }],
+      }),
+      persona({
+        id: "p-other",
+        name: "Shared coach",
+        is_mine: false,
+        scope: "system",
+        tags: [{ label: "Interview", icon: "🎤" }],
+      }),
+    ]);
+    renderPersonal();
+    expect(await screen.findByText("Shared coach")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Delete Shared coach" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Focus")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("combobox", { name: "Filter by tags" }));
+    await user.click(await screen.findByRole("option", { name: "Focus" }));
+    expect(screen.getByText("Focus coach")).toBeInTheDocument();
+    expect(screen.queryByText("Shared coach")).not.toBeInTheDocument();
+  });
 });
 
 describe("instance personas admin", () => {
@@ -310,5 +368,51 @@ describe("instance personas admin", () => {
     expect(await screen.findByText("general-settings")).toBeInTheDocument();
     expect(screen.queryByTestId("settings-personas-admin")).not.toBeInTheDocument();
     expect(personaApi.listAdminPersonas).not.toHaveBeenCalled();
+  });
+
+  it("shows a draft-pending badge and duplicates via the scoped admin endpoint", async () => {
+    const user = userEvent.setup();
+    personaApi.listAdminPersonas.mockResolvedValue([
+      persona({
+        id: "p-admin",
+        key: "career-general",
+        scope: "system",
+        name: "General guide",
+        status: "published",
+        has_draft: true,
+        draft_revision: 3,
+      }),
+    ]);
+    personaApi.duplicateAdminPersona.mockResolvedValue(
+      persona({ id: "p-copy", name: "Copy of General guide", scope: "system" }),
+    );
+    renderAdmin();
+    expect(await screen.findByText("Draft pending")).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Duplicate General guide" }),
+    );
+    await waitFor(() =>
+      expect(personaApi.duplicateAdminPersona).toHaveBeenCalledWith("p-admin"),
+    );
+  });
+
+  it("archives with typed confirmation", async () => {
+    const user = userEvent.setup();
+    personaApi.archivePersona.mockResolvedValue(persona({ status: "archived" }));
+    renderAdmin();
+    await user.click(
+      await screen.findByRole("button", { name: "Archive General guide" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Archive General guide?",
+    });
+    await user.type(
+      within(dialog).getByLabelText("Type General guide to confirm"),
+      "General guide",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Archive" }));
+    await waitFor(() =>
+      expect(personaApi.archivePersona).toHaveBeenCalledWith("p-admin"),
+    );
   });
 });

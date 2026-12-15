@@ -629,8 +629,7 @@ function ComposerBar() {
     ) : undefined;
   const attachStripVisible =
     chat.attachments.length > 0 || openCvId !== null;
-  const personaStripVisible =
-    chat.personaPendingId !== null || chat.personaBlockedReason !== null;
+  const personaStripVisible = chat.personaBlockedReason !== null;
 
   // Quiet mic: when speech-to-text is unconfigured the mic stays visible
   // in its muted state and explains itself on demand — no persistent

@@ -8,6 +8,38 @@ under `/settings/personas`, instance rows under `/settings/personas-admin`
 `contracts/admin-routes.source.json` and the generated
 `contracts/admin-routes.json`.
 
+## Frontend contract (plan 245 / 251)
+
+- Lists (`pages/settings/Personas.tsx`, `PersonasAdmin.tsx`) render the shared
+  `PersonaCardGrid` (`@neuronection/assistant-ui/persona-list`) with search,
+  scope/status/tag Combobox filters, pagination footer and per-card lifecycle
+  actions; there is no persona `AdminResourceTable` list. Cards open the
+  full-page `/settings/personas/:id` or `/settings/personas-admin/:id` routes;
+  `#history` deep-links open version history.
+- The editor (`components/settings/personas/PersonaEditor.tsx`) composes
+  `PersonaAvatarPicker`, `PersonaTagEditor`, `PersonaIconPicker`,
+  `PersonaAccentPicker`, `PersonaLocalesEditor`, `PersonaResponseLanguageField`,
+  `PersonaVersionHistory`/`TextDiffView`, `PersonaPublishDialog` and
+  `AdminResourceEditor`, with skeleton loading, inline validation, error/retry,
+  dirty guards, discard-draft and a read-only view for non-owned rows.
+- `personaAdapter.ts` is the single API↔library boundary: library camelCase
+  (`avatarUrl`, `imageUrl`) maps to contract snake_case (`avatar.data_url`,
+  `tags[].image_url`) and `avatar: null` / `tags: []` clear explicitly; the
+  `personaAdapter.test.ts` fixture pins the real FastAPI payload shape.
+- The chat picker uses the library `PersonaSwitcher`/`PersonaPickerScreen`
+  with tag filters, avatar/tag chips and `onSetDefault`/`onManage`/`onRetry`
+  (library 0.99.1 removes the New persona footer and per-row duplicate/copy
+  icon; `onCreate`/`onDuplicate` stay compatibility no-ops, and create/duplicate
+  live on the Manage personas cards/editor); pending state is the trigger
+  identity + Pending badge (no pending message strip), while blocked/error
+  notices use the shared `PersonaSwitchStrip` alert (`role=alert`) with dismiss.
+- `Layout` + `SettingsShell` implement the focused single-menu settings chrome
+  (ADR-0086): `/settings/**` renders the library `SettingsShell` with one
+  `<nav>`, no primary `SidebarNav`/mobile drawer, product/account header
+  context and a history-aware Back to app (last non-settings route, fallback
+  `/`); focus moves into settings on enter and returns to the app main region
+  on Back; legacy redirects (`/settings/scheduler`) stay inside the shell.
+
 ## Surface split
 
 | Surface | Route | Rows | Actions |

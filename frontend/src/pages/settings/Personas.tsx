@@ -1,19 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Pencil, Plus, Repeat, Star, Sparkles, Trash2, UsersRound } from "lucide-react";
+import { Plus, Sparkles, UsersRound } from "lucide-react";
 import {
   Button,
   ConfirmationModal,
   SettingsPageHeader,
 } from "@neuronection/assistant-ui";
+import { Combobox, ComboboxMulti } from "@neuronection/assistant-ui/combobox";
 import {
-  AdminResourceTable,
-  type AdminResourceBadge,
-  type AdminResourceColumn,
-  type AdminResourceFilter,
-  type AdminResourceRow,
-} from "@neuronection/assistant-ui/admin-resource-table";
+  PersonaCardGrid,
+  type PersonaCardItem,
+} from "@neuronection/assistant-ui/persona-list";
 
 import {
   asPersonaApiError,
@@ -24,31 +22,13 @@ import {
   type Persona,
 } from "@/api/personas";
 import {
-  personaIcon,
+  personaToCardItem,
+} from "@/components/settings/personas/personaAdapter";
+import {
   personaScopeKind,
-  personaStatus,
 } from "@/components/settings/personas/personaMeta";
 
 const PAGE_SIZE = 20;
-
-function statusBadge(t: (key: string) => string, status: string): AdminResourceBadge | undefined {
-  if (!personaStatus(status)) return undefined;
-  return {
-    label: t(`personas.status.${status}`),
-    variant:
-      status === "published" ? "success" : status === "archived" ? "secondary" : "warning",
-  };
-}
-
-function scopeBadge(
-  t: (key: string) => string,
-  persona: Persona,
-): AdminResourceBadge {
-  return {
-    label: t(`personas.scope.${personaScopeKind(persona)}`),
-    variant: personaScopeKind(persona) === "user" ? "default" : "outline",
-  };
-}
 
 export function Personas() {
   const { t } = useTranslation();
@@ -60,6 +40,7 @@ export function Personas() {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [scopeFilter, setScopeFilter] = useState("all");
+  const [tagFilter, setTagFilter] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [deleteTarget, setDeleteTarget] = useState<Persona | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -80,85 +61,73 @@ export function Personas() {
     void load();
   }, [load]);
 
+  const scopeOptions = useMemo(
+    () => [
+      { value: "all", label: t("personas.list.allScopes") },
+      { value: "user", label: t("personas.scope.user") },
+      { value: "organization", label: t("personas.scope.organization") },
+      { value: "builtin", label: t("personas.scope.builtin") },
+    ],
+    [t],
+  );
+  const statusOptions = useMemo(
+    () => [
+      { value: "all", label: t("personas.list.allStatuses") },
+      { value: "draft", label: t("personas.status.draft") },
+      { value: "published", label: t("personas.status.published") },
+      { value: "archived", label: t("personas.status.archived") },
+    ],
+    [t],
+  );
+  const tagOptions = useMemo(() => {
+    const labels = new Set<string>();
+    for (const persona of rows) {
+      for (const tag of persona.tags ?? []) labels.add(tag.label);
+    }
+    return [...labels].sort((a, b) => a.localeCompare(b)).map((label) => ({
+      value: label,
+      label,
+    }));
+  }, [rows]);
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
+    const selected = tagFilter.map((tag) => tag.toLowerCase());
     return rows.filter((row) => {
       if (statusFilter !== "all" && row.status !== statusFilter) return false;
       if (scopeFilter !== "all" && personaScopeKind(row) !== scopeFilter) return false;
+      if (selected.length > 0) {
+        const tags = (row.tags ?? []).map((tag) => tag.label.toLowerCase());
+        if (!selected.some((tag) => tags.includes(tag))) return false;
+      }
       if (!needle) return true;
+      const tagText = (row.tags ?? []).map((tag) => tag.label).join(" ");
       return (
         row.name.toLowerCase().includes(needle) ||
-        row.description.toLowerCase().includes(needle)
+        row.description.toLowerCase().includes(needle) ||
+        tagText.toLowerCase().includes(needle)
       );
     });
-  }, [query, rows, scopeFilter, statusFilter]);
+  }, [query, rows, scopeFilter, statusFilter, tagFilter]);
 
-  const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageRows = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
-  const columns: AdminResourceColumn[] = [
-    { key: "name", label: t("personas.list.name") },
-    { key: "updated", label: t("personas.list.updated") },
-  ];
+  const items = useMemo(
+    () =>
+      pageRows.map((persona) => personaToCardItem(persona, { t })),
+    [pageRows, t],
+  );
 
-  const filters: AdminResourceFilter[] = [
-    {
-      key: "status",
-      label: t("personas.list.statusFilter"),
-      value: statusFilter,
-      options: [
-        { value: "all", label: t("personas.list.allStatuses") },
-        { value: "draft", label: t("personas.status.draft") },
-        { value: "published", label: t("personas.status.published") },
-        { value: "archived", label: t("personas.status.archived") },
-      ],
+  const busyActionFor = useCallback(
+    (persona: PersonaCardItem) => {
+      if (!busy) return null;
+      const [action, id] = busy.split(/-(.*)/s);
+      return id === persona.id ? action : null;
     },
-    {
-      key: "scope",
-      label: t("personas.list.scopeFilter"),
-      value: scopeFilter,
-      options: [
-        { value: "all", label: t("personas.list.allScopes") },
-        { value: "user", label: t("personas.scope.user") },
-        { value: "organization", label: t("personas.scope.organization") },
-        { value: "builtin", label: t("personas.scope.builtin") },
-      ],
-    },
-  ];
-
-  const tableRows: AdminResourceRow[] = pageRows.map((persona) => {
-    const Icon = personaIcon(persona.icon) ?? Sparkles;
-    return {
-      id: persona.id,
-      label: persona.name,
-      isDefault: persona.is_default,
-      status: statusBadge(t, persona.status),
-      scope: scopeBadge(t, persona),
-      cells: {
-        name: (
-          <div className="flex items-start gap-2">
-            <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-[var(--as-radius)] bg-[color-mix(in_srgb,var(--as-primary)_12%,var(--as-surface-raised))] text-[var(--as-primary)]">
-              <Icon className="h-4 w-4" aria-hidden />
-            </span>
-            <div className="min-w-0">
-              <p className="font-medium text-[var(--as-fg)]">
-                <bdi>{persona.name}</bdi>
-              </p>
-              {persona.description ? (
-                <p className="text-xs text-[var(--as-muted-fg)]">
-                  <bdi>{persona.description}</bdi>
-                </p>
-              ) : null}
-            </div>
-          </div>
-        ),
-        updated: (
-          <span className="text-xs text-[var(--as-muted-fg)]">
-            {new Date(persona.updated_at).toLocaleDateString()}
-          </span>
-        ),
-      },
-    };
-  });
+    [busy],
+  );
 
   const makeDefault = async (persona: Persona) => {
     setBusy(`default-${persona.id}`);
@@ -217,6 +186,62 @@ export function Personas() {
     }
   };
 
+  const findPersona = (item: PersonaCardItem) =>
+    rows.find((entry) => entry.id === item.id);
+
+  const hasActiveFilter =
+    query.trim().length > 0 ||
+    statusFilter !== "all" ||
+    scopeFilter !== "all" ||
+    tagFilter.length > 0;
+
+  const labels = useMemo(
+    () => ({
+      gridLabel: t("personas.list.title"),
+      loading: t("personas.list.loading"),
+      empty: t("personas.list.empty"),
+      emptyDescription: t("personas.list.emptyDescription"),
+      noResults: t("personas.list.noResults"),
+      noResultsDescription: t("personas.list.noResultsDescription"),
+      create: t("personas.list.new"),
+      retry: t("common.retry"),
+      clearFilters: t("personas.list.clearFilters"),
+      clearSearch: t("personas.list.clearSearch"),
+      searchLabel: t("personas.list.search"),
+      searchPlaceholder: t("personas.list.searchPlaceholder"),
+      filterByTags: t("personas.list.filterByTags"),
+      tagsCount: (count: number) => t("personas.list.tagsCount", { count }),
+      tagChipLabel: (tag: { label: string }) => tag.label,
+      showAllTags: (count: number) => t("personas.list.showAllTags", { count }),
+      showFewerTags: t("personas.list.showFewerTags"),
+      actionsNamed: (name: string) => t("personas.list.actionsNamed", { name }),
+      editNamed: (name: string) => t("personas.list.editLabel", { name }),
+      openNamed: (name: string) => t("personas.list.openNamed", { name }),
+      viewNamed: (name: string) => t("personas.list.viewNamed", { name }),
+      duplicateNamed: (name: string) => t("personas.list.duplicateLabel", { name }),
+      defaultNamed: (name: string) => t("personas.list.defaultLabel", { name }),
+      deleteNamed: (name: string) => t("personas.list.deleteLabel", { name }),
+      archiveNamed: (name: string) => t("personas.admin.archiveLabel", { name }),
+      publishNamed: (name: string) => t("personas.admin.publishLabel", { name }),
+      lockNamed: (name: string) => t("personas.list.lockNamed", { name }),
+      unlockNamed: (name: string) => t("personas.list.unlockNamed", { name }),
+      historyNamed: (name: string) => t("personas.list.historyNamed", { name }),
+      scopeLabel: (scope: "user" | "organization" | "system" | "builtin") =>
+        t(`personas.scope.${scope}`),
+      defaultBadge: t("personas.list.defaultBadge"),
+      importedBadge: t("personas.list.importedBadge"),
+      archivedBadge: t("personas.status.archived"),
+      unavailableBadge: t("personas.list.unavailableBadge"),
+      managedByOrg: t("chat.persona.managedByOrg"),
+      rowLocked: t("chat.persona.rowLocked"),
+      replyLanguage: (language: string) =>
+        t("chat.persona.replyLanguage", { language }),
+      secondaryOverflow: (count: number) =>
+        t("personas.list.secondaryOverflow", { count }),
+    }),
+    [t],
+  );
+
   return (
     <div className="ca-settings space-y-5" data-testid="settings-personas">
       <SettingsPageHeader
@@ -237,106 +262,126 @@ export function Personas() {
         </p>
       ) : null}
 
-      <AdminResourceTable
-        caption={t("personas.list.caption")}
-        columns={columns}
-        rows={tableRows}
-        query={query}
-        total={filtered.length}
-        page={page}
-        pageSize={PAGE_SIZE}
-        onQueryChange={(value) => {
-          setQuery(value);
-          setPage(1);
+      <PersonaCardGrid
+        personas={items}
+        onOpen={(item) => navigate(`/settings/personas/${item.id}`)}
+        onCreate={() => navigate("/settings/personas/new")}
+        onDuplicate={(item) => {
+          const persona = findPersona(item);
+          if (persona) void duplicate(persona);
         }}
-        onPageChange={setPage}
-        filters={filters}
-        onFilterChange={(key, value) => {
-          if (key === "status") setStatusFilter(value);
-          if (key === "scope") setScopeFilter(value);
-          setPage(1);
+        onSetDefault={(item) => {
+          const persona = findPersona(item);
+          if (persona) void makeDefault(persona);
         }}
+        onDelete={(item) => {
+          const persona = findPersona(item);
+          if (persona) setDeleteTarget(persona);
+        }}
+        onVersionHistory={(item) => navigate(`/settings/personas/${item.id}#history`)}
+        busyAction={busyActionFor}
         loading={loading}
         error={error}
         onRetry={() => void load()}
-        emptyIcon={Sparkles}
-        labels={{
-          searchLabel: t("personas.list.search"),
-          searchPlaceholder: t("personas.list.searchPlaceholder"),
-          filtersLabel: t("personas.list.filters"),
-          actions: t("personas.list.actions"),
-          status: t("personas.list.status"),
-          scope: t("personas.list.scope"),
-          defaultBadge: t("personas.list.defaultBadge"),
-          empty: t("personas.list.empty"),
-          emptyFiltered: t("personas.list.emptyFiltered"),
-          loading: t("personas.list.loading"),
-          resultCount: (shown, total) => t("personas.list.count", { shown, total }),
-          previousPage: t("personas.list.previous"),
-          nextPage: t("personas.list.next"),
-          page: (current, totalPages) => t("personas.list.page", { current, totalPages }),
-          retry: t("common.retry"),
+        emptyLabel={hasActiveFilter ? t("personas.list.noResults") : t("personas.list.empty")}
+        searchable
+        searchValue={query}
+        onSearchChange={(value) => {
+          setQuery(value);
+          setPage(1);
         }}
-        rowActions={(row) => {
-          const persona = rows.find((entry) => entry.id === row.id);
-          if (!persona) return null;
-          const isMine = personaScopeKind(persona) === "user" && persona.is_mine;
-          return (
-            <>
-              {isMine ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  aria-label={t("personas.list.editLabel", { name: persona.name })}
-                  onClick={() => navigate(`/settings/personas/${persona.id}`)}
-                >
-                  <Pencil className="h-4 w-4" aria-hidden />
-                  {t("personas.list.edit")}
-                </Button>
-              ) : null}
-              {persona.copyable ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  aria-label={t("personas.list.duplicateLabel", { name: persona.name })}
-                  disabled={busy === `duplicate-${persona.id}`}
-                  onClick={() => void duplicate(persona)}
-                >
-                  <Repeat className="h-4 w-4" aria-hidden />
-                  {t("personas.list.duplicate")}
-                </Button>
-              ) : null}
-              {!persona.is_default && persona.status !== "archived" ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  aria-label={t("personas.list.defaultLabel", { name: persona.name })}
-                  disabled={busy === `default-${persona.id}`}
-                  onClick={() => void makeDefault(persona)}
-                >
-                  <Star className="h-4 w-4" aria-hidden />
-                  {t("personas.list.makeDefault")}
-                </Button>
-              ) : null}
-              {isMine ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="text-[var(--as-danger)]"
-                  aria-label={t("personas.list.deleteLabel", { name: persona.name })}
-                  onClick={() => setDeleteTarget(persona)}
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden />
-                  {t("personas.list.delete")}
-                </Button>
-              ) : null}
-            </>
-          );
+        selectedTags={tagFilter}
+        onSelectedTagsChange={(tags) => {
+          setTagFilter(tags);
+          setPage(1);
         }}
+        labels={labels}
+        icons={{ empty: Sparkles, create: Plus }}
+        toolbar={
+          <div
+            data-testid="personas-filter-bar"
+            className="flex min-w-0 flex-wrap items-end gap-3"
+          >
+            <div className="min-w-44 flex-1 sm:max-w-56">
+              <Combobox
+                label={t("personas.list.statusFilter")}
+                options={statusOptions}
+                value={statusFilter}
+                onChange={(value) => {
+                  setStatusFilter(value || "all");
+                  setPage(1);
+                }}
+              />
+            </div>
+            <div className="min-w-44 flex-1 sm:max-w-56">
+              <Combobox
+                label={t("personas.list.scopeFilter")}
+                options={scopeOptions}
+                value={scopeFilter}
+                onChange={(value) => {
+                  setScopeFilter(value || "all");
+                  setPage(1);
+                }}
+              />
+            </div>
+            {tagOptions.length > 0 ? (
+              <div className="min-w-44 flex-1 sm:max-w-64">
+                <ComboboxMulti
+                  label={t("personas.list.filterByTags")}
+                  options={tagOptions}
+                  value={tagFilter}
+                  onChange={(values) => {
+                    setTagFilter(values);
+                    setPage(1);
+                  }}
+                  placeholder={t("personas.list.filterByTags")}
+                  searchLabel={t("personas.list.filterByTags")}
+                  searchPlaceholder={t("personas.list.filterByTags")}
+                  emptyLabel={t("personas.list.noResults")}
+                />
+              </div>
+            ) : null}
+          </div>
+        }
+        footer={
+          <div
+            data-testid="personas-pagination"
+            className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--as-muted-fg)]"
+          >
+            <span>
+              {t("personas.list.count", {
+                shown: pageRows.length,
+                total: filtered.length,
+              })}
+            </span>
+            <span className="flex items-center gap-2">
+              <span>
+                {t("personas.list.page", {
+                  current: safePage,
+                  totalPages,
+                })}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={safePage <= 1}
+                onClick={() => setPage(Math.max(1, safePage - 1))}
+              >
+                {t("personas.list.previous")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={safePage >= totalPages}
+                onClick={() => setPage(Math.min(totalPages, safePage + 1))}
+              >
+                {t("personas.list.next")}
+              </Button>
+            </span>
+          </div>
+        }
       />
 
       <ConfirmationModal

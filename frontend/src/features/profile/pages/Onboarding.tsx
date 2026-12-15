@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Sparkles } from "lucide-react";
-import { Stepper } from "@neuronection/assistant-ui/wizard";
+import { Stepper } from "@neuronection/assistant-ui";
 import { useProfileStore } from "@/stores/profileStore";
 import { useBootstrapStore } from "@/stores/bootstrapStore";
 import { apiDetail } from "@/api/client";

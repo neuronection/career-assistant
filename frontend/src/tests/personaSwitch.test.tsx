@@ -23,6 +23,8 @@ const personaApi = vi.hoisted(() => ({
   switchSessionPersona: vi.fn(),
   setPersonaDefault: vi.fn(),
   personaErrorCode: vi.fn(),
+  duplicatePersona: vi.fn(),
+  asPersonaApiError: vi.fn(),
 }));
 
 vi.mock("@/api/personas", () => ({
@@ -30,6 +32,8 @@ vi.mock("@/api/personas", () => ({
   switchSessionPersona: personaApi.switchSessionPersona,
   setPersonaDefault: personaApi.setPersonaDefault,
   personaErrorCode: personaApi.personaErrorCode,
+  duplicatePersona: personaApi.duplicatePersona,
+  asPersonaApiError: personaApi.asPersonaApiError,
 }));
 
 vi.mock("@/api/chatStream", () => ({
@@ -205,6 +209,8 @@ describe("mid-thread persona switch", () => {
     });
     personaApi.setPersonaDefault.mockReset();
     personaApi.personaErrorCode.mockReset().mockReturnValue(null);
+    personaApi.duplicatePersona.mockReset();
+    personaApi.asPersonaApiError.mockReset();
     useChatStore.getState().reset();
     useChatStore.setState({
       sessions: [],
@@ -229,15 +235,17 @@ describe("mid-thread persona switch", () => {
     await switchToCoach(user);
 
     expect(personaApi.switchSessionPersona).toHaveBeenCalledWith("s1", "p-coach");
+    // Owner UX feedback: pending state is shown by the trigger identity +
+    // Pending badge; no redundant "will reply from your next message" strip.
     expect(
-      screen.getByText("Interview coach will reply from your next message"),
-    ).toBeInTheDocument();
+      screen.queryByText("Interview coach will reply from your next message"),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByRole("status").textContent,
     ).toContain("Persona will change to Interview coach from your next message.");
     expect(
       screen.getByRole("button", {
-        name: /Persona: General guide\. Change persona Pending: Interview coach/,
+        name: "Persona: Interview coach. Change persona — Pending, applies from your next message",
       }),
     ).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue(
@@ -268,20 +276,18 @@ describe("mid-thread persona switch", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("undo restores the previous persona before the next send", async () => {
+  it("keeps pending identity without a redundant undo strip", async () => {
     const user = await openBubble();
     await switchToCoach(user);
-    await user.click(screen.getByRole("button", { name: "Undo" }));
-    expect(personaApi.switchSessionPersona).toHaveBeenLastCalledWith(
-      "s1",
-      "p-general",
-    );
+    expect(
+      screen.queryByRole("button", { name: "Undo" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByText("Interview coach will reply from your next message"),
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", {
-        name: "Persona: General guide. Change persona",
+        name: "Persona: Interview coach. Change persona — Pending, applies from your next message",
       }),
     ).toBeInTheDocument();
   });
@@ -296,27 +302,18 @@ describe("mid-thread persona switch", () => {
     await switchToCoach(user);
     expect(personaApi.switchSessionPersona).not.toHaveBeenCalled();
     expect(
-      screen.getByText("Switches to Interview coach when this reply finishes"),
-    ).toBeInTheDocument();
+      screen.queryByText("Switches to Interview coach when this reply finishes"),
+    ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Stop and switch" }),
+      screen.queryByRole("button", { name: "Stop and switch" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Persona: Interview coach. Change persona — Pending, applies from your next message",
+      }),
     ).toBeInTheDocument();
 
     finish();
-    await waitFor(() =>
-      expect(personaApi.switchSessionPersona).toHaveBeenCalledWith("s1", "p-coach"),
-    );
-  });
-
-  it("stop and switch cuts the stream and applies the pending persona", async () => {
-    const user = await openBubble();
-    pendingStream();
-    await user.type(screen.getByRole("textbox", { name: "Message" }), "first question");
-    await user.keyboard("{Enter}");
-    await waitFor(() => expect(streamChatMessage).toHaveBeenCalledTimes(1));
-
-    await switchToCoach(user);
-    await user.click(screen.getByRole("button", { name: "Stop and switch" }));
     await waitFor(() =>
       expect(personaApi.switchSessionPersona).toHaveBeenCalledWith("s1", "p-coach"),
     );

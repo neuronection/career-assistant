@@ -32,6 +32,7 @@ import { BetaBanner } from "@/components/BetaBanner";
 import { FirstRunSetupGate } from "@/features/profile/components/onboarding/FirstRunSetupGate";
 import { AiMockChip } from "@/components/ai/AiSetupPrompt";
 import { useMainScrollRestoration } from "@/hooks/useMainScrollRestoration";
+import { SettingsReturnContext } from "@/lib/settingsReturn";
 
 const LANGUAGE_ROWS = localeOptions([...SUPPORTED_LOCALES]).map(({ value, label, description, ariaLabel }) => ({
   id: value,
@@ -77,7 +78,9 @@ export function Layout() {
   const chatMode = useChatStore((state) => state.chatMode);
   const chatModeChosen = useChatStore((state) => state.chatModeChosen);
   const profileEpoch = useProfilesStore((state) => state.epoch);
-  const isSettingsRoute = location.pathname.startsWith("/settings");
+  const isSettingsRoute =
+    location.pathname === "/settings" || location.pathname.startsWith("/settings/");
+  const lastNonSettingsPath = useRef<string | null>(null);
   const isMarketStatsRoute = location.pathname === "/postings/stats";
   const fullBleed =
     isBuilderRoute ||
@@ -104,6 +107,22 @@ export function Layout() {
     void loadLocale();
   }, [loadLocale]);
 
+  useEffect(() => {
+    if (!isSettingsRoute) {
+      lastNonSettingsPath.current = `${location.pathname}${location.search}`;
+    }
+  }, [isSettingsRoute, location.pathname, location.search]);
+
+  useEffect(() => {
+    if (isSettingsRoute) return;
+    if ((location.state as { focusReturn?: boolean } | null)?.focusReturn) {
+      const timer = window.setTimeout(() => {
+        mainRef.current?.focus();
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [isSettingsRoute, location.key, location.state]);
+
   // Close the mobile drawer on navigation (desktop is unaffected — the
   // sidebar is permanently visible at lg+).
   useEffect(() => {
@@ -125,6 +144,132 @@ export function Layout() {
     ...visibleNav().filter(enabled).map((item) => toNavItem(item, t, pendingProposals)),
     ...extensionNavItems(surfaceCards, t),
   ];
+
+  const accountControls = (
+    <div className="flex items-center gap-2">
+      <AiMockChip />
+      {user && <ProfileSwitcherMenu />}
+      {user && <NotificationBell />}
+      {user && (
+        <UserMenu
+          user={
+            user.full_name
+              ? { name: user.full_name, email: user.email }
+              : { email: user.email }
+          }
+          status={
+            updateCheck?.update_available && updateCheck.latest_version
+              ? {
+                  label: t("update.tooltip", {
+                    version: updateCheck.latest_version,
+                  }),
+                  tone: "info",
+                }
+              : undefined
+          }
+          items={[
+            { id: "profile", label: t("nav.profile"), icon: UserCircle },
+            { id: "settings", label: t("nav.settings"), icon: Settings },
+            {
+              id: "notifications",
+              label: t("settingsNav.notifications.label"),
+              icon: Bell,
+            },
+            { id: "about", label: t("footer.about"), icon: Info },
+            ...(isAdmin && updateCheck?.update_available
+              ? [
+                  {
+                    id: "release-notes",
+                    label: t("update.releaseNotes"),
+                  },
+                ]
+              : []),
+          ]}
+          onItemSelect={(id) => {
+            if (id === "profile") void navigate("/profile");
+            if (id === "settings") void navigate("/settings");
+            if (id === "notifications") void navigate("/notifications");
+            if (id === "about") void navigate("/about");
+            if (id === "release-notes" && updateCheck) {
+              window.open(updateCheck.release_url, "_blank", "noreferrer");
+            }
+          }}
+          language={locale}
+          onLanguageChange={(next) => void setLocale(next)}
+          languages={LANGUAGE_ROWS}
+          labels={{ language: t("account.languageLabel") }}
+          onLogout={() => void useAuthStore.getState().logout()}
+          logoutLabel={t("auth.signOut")}
+        />
+      )}
+    </div>
+  );
+
+  if (isSettingsRoute) {
+    // Plan 251 / ADR-0086: one menu at a time — the focused settings shell
+    // replaces the primary product sidebar/mobile drawer/main header. The
+    // library SettingsShell inside the outlet owns the only <nav>; product
+    // identity and account context stay in this compact focused header.
+    return (
+      <SettingsReturnContext.Provider value={lastNonSettingsPath.current}>
+        <TooltipProvider>
+          <div
+            className="flex h-screen overflow-hidden bg-[var(--as-muted)]"
+            data-focused-settings
+          >
+            <a
+              href="#main"
+              className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-[var(--as-primary)] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-[var(--as-primary-fg)]"
+            >
+              {t("shell.skipToContent")}
+            </a>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <header
+                data-as="focused-settings-header"
+                className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-[var(--as-border)] bg-[var(--as-surface)] px-4"
+              >
+                <button
+                  type="button"
+                  onClick={() => navigate("/")}
+                  aria-label={t("nav.dashboard")}
+                  className="flex min-w-0 items-center gap-2 rounded-[var(--as-radius)] text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--as-focus-ring)]"
+                >
+                  <img
+                    src="/icon-light.svg"
+                    alt=""
+                    aria-hidden="true"
+                    className="h-8 w-8 shrink-0 rounded-lg"
+                  />
+                  <span className="truncate text-[15px] font-bold text-[var(--as-fg)]">
+                    {t("app.name")}
+                  </span>
+                </button>
+                <span className="truncate text-sm text-[var(--as-muted-fg)]">
+                  {t("nav.settings")}
+                </span>
+                <div className="flex-1" />
+                {accountControls}
+              </header>
+              <main
+                id="main"
+                ref={mainRef}
+                tabIndex={-1}
+                className="min-h-0 flex-1 overflow-y-auto focus:outline-none"
+              >
+                <div className="ca-settings-focused mx-auto flex min-h-0 w-full max-w-[100rem] flex-col px-4 py-4 lg:px-5">
+                  <BetaBanner pathname={location.pathname} />
+                  <Outlet key={profileEpoch} />
+                </div>
+              </main>
+            </div>
+            <FirstRunSetupGate />
+            <ToastHost />
+            <DesktopNotifications />
+          </div>
+        </TooltipProvider>
+      </SettingsReturnContext.Provider>
+    );
+  }
 
   return (
     <TooltipProvider>
@@ -197,65 +342,14 @@ export function Layout() {
             <Menu className="h-5 w-5" />
           </button>
           <div className="flex-1" />
-          <div className="flex items-center gap-2">
-            <AiMockChip />
-            {user && <ProfileSwitcherMenu />}
-            {user && <NotificationBell />}
-            {user && (
-              <UserMenu
-                user={
-                  user.full_name
-                    ? { name: user.full_name, email: user.email }
-                    : { email: user.email }
-                }
-                status={
-                  updateCheck?.update_available && updateCheck.latest_version
-                    ? {
-                        label: t("update.tooltip", {
-                          version: updateCheck.latest_version,
-                        }),
-                        tone: "info",
-                      }
-                    : undefined
-                }
-                items={[
-                  { id: "profile", label: t("nav.profile"), icon: UserCircle },
-                  { id: "settings", label: t("nav.settings"), icon: Settings },
-                  {
-                    id: "notifications",
-                    label: t("settingsNav.notifications.label"),
-                    icon: Bell,
-                  },
-                  { id: "about", label: t("footer.about"), icon: Info },
-                  ...(isAdmin && updateCheck?.update_available
-                    ? [
-                        {
-                          id: "release-notes",
-                          label: t("update.releaseNotes"),
-                        },
-                      ]
-                    : []),
-                ]}
-                onItemSelect={(id) => {
-                  if (id === "profile") void navigate("/profile");
-                  if (id === "settings") void navigate("/settings");
-                  if (id === "notifications") void navigate("/notifications");
-                  if (id === "about") void navigate("/about");
-                  if (id === "release-notes" && updateCheck) {
-                    window.open(updateCheck.release_url, "_blank", "noreferrer");
-                  }
-                }}
-                language={locale}
-                onLanguageChange={(next) => void setLocale(next)}
-                languages={LANGUAGE_ROWS}
-                labels={{ language: t("account.languageLabel") }}
-                onLogout={() => void useAuthStore.getState().logout()}
-                logoutLabel={t("auth.signOut")}
-              />
-            )}
-          </div>
+          {accountControls}
         </header>
-        <main id="main" ref={mainRef} className="min-h-0 flex-1 overflow-y-auto">
+        <main
+          id="main"
+          ref={mainRef}
+          tabIndex={-1}
+          className="min-h-0 flex-1 overflow-y-auto focus:outline-none"
+        >
           <div
             className={
               fullBleed
