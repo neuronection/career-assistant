@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/icon.svg" width="120" height="120" alt="Career Assistant logo">
+<img src="assets/icon-512.png" width="120" height="120" alt="Career Assistant logo">
 
 # Career Assistant
 ### AI-guided career discovery and CV generation
@@ -396,10 +396,7 @@ its reasoning, and you in control of your information.
       <br><sub><a href="https://github.com/health-assistant-io/health-assistant">GitHub</a> · <a href="https://health-assistant.io">health-assistant.io</a></sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://neuronection.com/logos/career-light.svg?v=3">
-        <img src="https://neuronection.com/logos/career.svg?v=3" height="34" alt="Career Assistant">
-      </picture>
+      <img src="https://neuronection.com/logos/career.png?v=4" height="34" alt="Career Assistant">
       <br>
       <a href="https://neuronection.com/en/career/"><strong>Career Assistant</strong> <sub>· this repo</sub></a>
       <br><sub>A mapped universe of jobs — family tree + relation graph, AI match scoring and university pathways, built for students deciding their future.</sub>

@@ -19,7 +19,7 @@ other.
 ├── docker/             # compose taxonomy + Dockerfile + nginx confs
 ├── packaging/          # PyInstaller spec, deb/AppImage/Windows build scripts
 ├── scripts/            # run-dev.sh, ops + test + seed scripts, dev lib
-└── assets/             # canonical brand-kit assets (derived copies via scripts/sync-brand.sh)
+└── assets/             # canonical brand-kit matte PNG renders, no SVG logos (derived copies via scripts/sync-brand.sh)
 ```
 
 ## Runtime topology

@@ -56,14 +56,14 @@ install_bundle() {
   cp -r "$BUNDLE/." "$dest/"
 }
 
-ICON="$ROOT/assets/icon-light.svg"
+ICON="$ROOT/assets/icon-512.png"
 
 if [[ "$TARGET" == "deb" || "$TARGET" == "all" ]]; then
   STAGE="$ROOT/packaging/_deb"
   echo "==> Assembling .deb tree"
   rm -rf "$STAGE"
   mkdir -p "$STAGE/usr/lib/$APP" "$STAGE/usr/bin" \
-    "$STAGE/usr/share/applications" "$STAGE/usr/share/icons/hicolor/scalable/apps" \
+    "$STAGE/usr/share/applications" "$STAGE/usr/share/icons/hicolor/512x512/apps" \
     "$STAGE/DEBIAN"
   install_bundle "$STAGE/usr/lib/$APP"
 
@@ -172,7 +172,7 @@ Keywords=career;jobs;university;matching;students;
 StartupWMClass=$APP
 EOF
 
-  cp "$ICON" "$STAGE/usr/share/icons/hicolor/scalable/apps/$APP.svg"
+  cp "$ICON" "$STAGE/usr/share/icons/hicolor/512x512/apps/$APP.png"
 
   cat > "$STAGE/DEBIAN/control" <<EOF
 Package: $APP
@@ -199,7 +199,7 @@ if [[ "$TARGET" == "appimage" || "$TARGET" == "all" ]]; then
   echo "==> Assembling AppDir"
   rm -rf "$APPDIR"
   mkdir -p "$APPDIR/usr/lib" "$APPDIR/usr/share/applications" \
-    "$APPDIR/usr/share/icons/hicolor/scalable/apps"
+    "$APPDIR/usr/share/icons/hicolor/512x512/apps"
   install_bundle "$APPDIR/usr/lib/$APP"
 
   collect_libs() {
@@ -283,8 +283,8 @@ if [[ "$TARGET" == "appimage" || "$TARGET" == "all" ]]; then
       | sed "s|$EXTRA|@APPDIR@/usr/lib/ca-extra|g" > "$EXTRA/pixbuf/loaders.cache.in"
   fi
 
-  cp "$ICON" "$APPDIR/usr/share/icons/hicolor/scalable/apps/$APP.svg"
-  cp "$ICON" "$APPDIR/$APP.svg"
+  cp "$ICON" "$APPDIR/usr/share/icons/hicolor/512x512/apps/$APP.png"
+  cp "$ICON" "$APPDIR/$APP.png"
   cat > "$APPDIR/$APP.desktop" <<EOF
 [Desktop Entry]
 Type=Application
