@@ -17,6 +17,7 @@ from app.models.settings_model import AppSetting
 
 PERSONAS_FLAG_KEY = "ai.personas_enabled"
 PERSONA_MEDIA_UPLOAD_FLAG_KEY = "ai.personas_media_upload_enabled"
+PERSONAS_LOCALIZE_FLAG_KEY = "ai.personas_localize_enabled"
 
 
 async def personas_enabled(db: AsyncSession) -> bool:
@@ -40,6 +41,36 @@ async def set_personas_enabled(db: AsyncSession, enabled: bool) -> None:
                 key=PERSONAS_FLAG_KEY,
                 value={"enabled": bool(enabled)},
                 description="Persona presets (plan 87a)",
+            )
+        )
+    else:
+        row.value = {"enabled": bool(enabled)}
+    await db.flush()
+
+
+async def persona_localize_enabled(db: AsyncSession) -> bool:
+    """True only when the instance explicitly enabled AI persona localization."""
+    value = (
+        await db.execute(
+            select(AppSetting.value).where(AppSetting.key == PERSONAS_LOCALIZE_FLAG_KEY)
+        )
+    ).scalar_one_or_none()
+    if not isinstance(value, dict):
+        return False
+    return bool(value.get("enabled", False))
+
+
+async def set_persona_localize_enabled(db: AsyncSession, enabled: bool) -> None:
+    """Test/admin seam to flip the localization flag without an env knob."""
+    row = (
+        await db.execute(select(AppSetting).where(AppSetting.key == PERSONAS_LOCALIZE_FLAG_KEY))
+    ).scalar_one_or_none()
+    if row is None:
+        db.add(
+            AppSetting(
+                key=PERSONAS_LOCALIZE_FLAG_KEY,
+                value={"enabled": bool(enabled)},
+                description="AI-assisted persona localization (plan 250)",
             )
         )
     else:

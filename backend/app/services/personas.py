@@ -2463,6 +2463,9 @@ async def bootstrap(
     session_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
     if not await personas_enabled(db):
+        from app.ai.personas.localize import localize_availability
+
+        availability = await localize_availability(db, user.id)
         return {
             "enabled": False,
             "personas": [],
@@ -2470,6 +2473,8 @@ async def bootstrap(
             "pinned": None,
             "tool_catalog": [],
             "unavailable_tools": [],
+            "localize_available": availability.available,
+            "localize_disabled_reason": availability.disabled_reason,
         }
     personas = await list_personas(db, user)
     default_data = await get_user_default(db, user)
@@ -2525,6 +2530,9 @@ async def bootstrap(
         for key, row in sorted(rows.items())
         if key not in MAIN_CHAT_INTERNAL_KEYS
     ]
+    from app.ai.personas.localize import localize_availability
+
+    availability = await localize_availability(db, user.id)
     return {
         "enabled": True,
         "personas": personas,
@@ -2532,7 +2540,23 @@ async def bootstrap(
         "pinned": pinned,
         "tool_catalog": catalog,
         "unavailable_tools": unavailable,
+        "localize_available": availability.available,
+        "localize_disabled_reason": availability.disabled_reason,
     }
+
+
+async def ensure_localize_persona_visible(
+    db: AsyncSession, user: User, persona_id: uuid.UUID, *, admin: bool = False
+) -> None:
+    """404 unless the caller may reference the persona on a localize call."""
+    if admin:
+        await _system_persona(db, persona_id)
+        return
+    persona = await _visible_persona(
+        db, persona_id, user_id=user.id, include_archived=True, include_deleted=False
+    )
+    if persona is None:
+        raise PersonaApiError(404, "not_found", "Persona not found")
 
 
 async def get_user_default(db: AsyncSession, user: User) -> dict[str, Any]:
@@ -3317,6 +3341,7 @@ __all__ = [
     "duplicate_persona",
     "effective_identity",
     "enforce_list_media_budget",
+    "ensure_localize_persona_visible",
     "get_detail",
     "get_system_default",
     "get_user_default",

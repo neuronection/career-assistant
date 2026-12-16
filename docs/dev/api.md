@@ -46,7 +46,7 @@ answers `401`. See [security.md](security.md).
 | `interview` | `interview.py` | Interview sessions |
 | `background-jobs` | `background_jobs.py` | Job queue status |
 | `ai` | `ai.py` | Contextual "Ask AI" assists |
-| `personas` / `admin/personas` | `personas.py`, `personas_admin.py` | User/system personas, draft/publish, locale review, version diff/restore, defaults, avatar/tag media upload + authenticated asset serving |
+| `personas` / `admin/personas` | `personas.py`, `personas_admin.py` | User/system personas, draft/publish, locale review, AI metadata localization (`POST /personas/localize`), version diff/restore, defaults, avatar/tag media upload + authenticated asset serving |
 | `ai-settings` | `ai_admin.py` | Providers, models, task assignments (admin) |
 | `admin` | `admin.py` | Admin operations |
 | `providers` | `providers.py` | Signed-in read view of published seed providers + endpoints |

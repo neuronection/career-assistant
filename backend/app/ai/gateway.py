@@ -204,6 +204,10 @@ def _extract_json(text: str) -> dict:
 class StructuredAIError(Exception):
     """Raised when the model cannot produce a schema-valid output."""
 
+    def __init__(self, message: str, *, output_invalid: bool = False) -> None:
+        super().__init__(message)
+        self.output_invalid = output_invalid
+
 
 def _message_text(message: BaseMessage) -> str:
     """The plain text of a LangChain message (str or text content blocks)."""
@@ -379,6 +383,7 @@ async def _record(
     run_stage: str | None = None,
     attribution: Mapping[str, Any] | None = None,
     metadata: Mapping[str, Any] | None = None,
+    redact_text: bool = False,
 ) -> AIGeneration:
     """Persist an audit row for one AI call (the row is returned so the
     `with_audit_ref` opt-in can hand back exactly what was written).
@@ -454,13 +459,13 @@ async def _record(
         estimate_method=estimate_method,
         price_source=price_source,
         price_version=price_version,
-        prompt=prompt[:4000],
-        output=output,
+        prompt="" if redact_text else prompt[:4000],
+        output=None if redact_text else output,
         tokens_in=tokens_in,
         tokens_out=tokens_out,
         latency_ms=latency_ms,
         status=status,
-        error=error[:1000],
+        error=("redacted" if error else "") if redact_text else error[:1000],
         task_tier=task_tier(task.value),
         prompt_version=prompt_version(task.value),
         pack_key=pack_key,
@@ -517,6 +522,7 @@ async def ainvoke_structured[T: BaseModel](
     images: list[tuple[str, bytes]] | None = None,
     run: RunRef | None = None,
     with_audit_ref: Literal[False] = False,
+    redact_audit_text: bool = False,
 ) -> "T": ...
 
 
@@ -531,6 +537,7 @@ async def ainvoke_structured[T: BaseModel](
     images: list[tuple[str, bytes]] | None = None,
     run: RunRef | None = None,
     with_audit_ref: Literal[True] = True,
+    redact_audit_text: bool = False,
 ) -> "tuple[T, dict]": ...
 
 
@@ -544,6 +551,7 @@ async def ainvoke_structured[T: BaseModel](
     images: list[tuple[str, bytes]] | None = None,
     run: RunRef | None = None,
     with_audit_ref: bool = False,
+    redact_audit_text: bool = False,
 ) -> "T | tuple[T, dict]":
     """Run an AI task and return a schema-validated result (audited).
 
@@ -560,6 +568,9 @@ async def ainvoke_structured[T: BaseModel](
     the return to ``(value, audit_ref)`` where ``audit_ref`` is the
     compact summary of the audit row just written (id, task, tokens,
     latency) — read back in the same transaction, no second SELECT.
+    ``redact_audit_text`` keeps prompt/output/error text out of the audit
+    row (metadata, tokens, latency and status still land) for free-text
+    tasks such as persona localization.
     """
     from app.ai.providers.resolution import resolve_task_model
 
@@ -600,6 +611,7 @@ async def ainvoke_structured[T: BaseModel](
             run_id=run_id,
             run_stage=run_stage,
             attribution=attribution,
+            redact_text=redact_audit_text,
         )
         raise AINotConfiguredError(error)
     if resolved.provider_type == "mock" and settings.is_production:
@@ -624,6 +636,7 @@ async def ainvoke_structured[T: BaseModel](
             run_id=run_id,
             run_stage=run_stage,
             attribution=attribution,
+            redact_text=redact_audit_text,
         )
         raise AINotConfiguredError(error)
     from app.ai.budgets import enforce_budgets
@@ -637,6 +650,7 @@ async def ainvoke_structured[T: BaseModel](
     effective_system = compose_system(system, pack)
     attempts = 3 if resolved.provider_type != "mock" else 1
     last_error = ""
+    last_exc: Exception | None = None
     with sink().span(
         "llm.call",
         {
@@ -671,6 +685,7 @@ async def ainvoke_structured[T: BaseModel](
                         run_id=run_id,
                         run_stage=run_stage,
                         attribution=attribution,
+                        redact_text=redact_audit_text,
                     )
                     llm_span.set(
                         {
@@ -705,6 +720,7 @@ async def ainvoke_structured[T: BaseModel](
                     run_id=run_id,
                     run_stage=run_stage,
                     attribution=attribution,
+                    redact_text=redact_audit_text,
                 )
                 llm_span.set(
                     {
@@ -717,10 +733,19 @@ async def ainvoke_structured[T: BaseModel](
                 )
                 return (result, _audit_ref(row)) if with_audit_ref else result
             except Exception as exc:
+                last_exc = exc
                 last_error = f"{type(exc).__name__}: {exc}"
-                logger.warning(
-                    "AI task %s attempt %d failed: %s", task.value, attempt + 1, last_error
-                )
+                if redact_audit_text:
+                    logger.warning(
+                        "AI task %s attempt %d failed: %s",
+                        task.value,
+                        attempt + 1,
+                        type(exc).__name__,
+                    )
+                else:
+                    logger.warning(
+                        "AI task %s attempt %d failed: %s", task.value, attempt + 1, last_error
+                    )
                 if resolved.provider_type == "mock":
                     break
         latency = (time.perf_counter() - started) * 1000
@@ -739,10 +764,13 @@ async def ainvoke_structured[T: BaseModel](
             run_id=run_id,
             run_stage=run_stage,
             attribution=attribution,
+            redact_text=redact_audit_text,
         )
         llm_span.set({"status": "error", "latency_ms": int(latency)})
+        output_invalid = isinstance(last_exc, (PydanticValidationError, json.JSONDecodeError))
         raise StructuredAIError(
-            f"AI task '{task.value}' failed after {attempts} attempts: {last_error}"
+            f"AI task '{task.value}' failed after {attempts} attempts: {last_error}",
+            output_invalid=output_invalid,
         )
 
 

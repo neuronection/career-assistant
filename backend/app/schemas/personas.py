@@ -28,6 +28,7 @@ PersonaIcon = Literal[
 ]
 PersonaAccent = Literal["primary", "ai", "success", "warning", "neutral"]
 LocaleSource = Literal["authored", "machine"]
+LocaleInputSource = Literal["machine"]
 
 
 class _StrictModel(BaseModel):
@@ -73,7 +74,7 @@ class LocaleVariantIn(_StrictModel):
     name: str = Field(min_length=1, max_length=40)
     description: str = Field(default="", max_length=120)
     language_notes: str = Field(default="", max_length=500)
-    source: LocaleSource | None = None
+    source: LocaleInputSource | None = None
 
 
 class LocaleVariantOut(BaseModel):
@@ -271,6 +272,8 @@ class PersonaBootstrapOut(BaseModel):
     pinned: PinnedPersonaOut | Literal["deleted", "archived"] | None = None
     tool_catalog: list[ToolCatalogEntry] = Field(default_factory=list)
     unavailable_tools: list[str] = Field(default_factory=list)
+    localize_available: bool = False
+    localize_disabled_reason: Literal["disabled", "unassigned"] | None = None
 
 
 class PreviewIn(_StrictModel):
@@ -335,3 +338,30 @@ class VersionDiffOut(BaseModel):
 
 class AdminPersonaListOut(BaseModel):
     personas: list[PersonaOut] = Field(default_factory=list)
+
+
+class PersonaLocalizeSource(_StrictModel):
+    name: str = Field(min_length=1, max_length=40)
+    description: str = Field(default="", max_length=120)
+    language_notes: str = Field(default="", max_length=500)
+
+
+class PersonaLocalizeIn(_StrictModel):
+    source_locale: str = Field(min_length=2, max_length=35, pattern=LOCALE_PATTERN)
+    source: PersonaLocalizeSource
+    target_locales: list[str] = Field(min_length=1, max_length=5)
+    phi_attestation: bool | None = None
+    persona_id: UUID | None = None
+
+
+class PersonaLocalizationOut(BaseModel):
+    locale: str
+    name: str
+    description: str
+    language_notes: str
+    source: Literal["machine"] = "machine"
+    warnings: list[str] | None = None
+
+
+class PersonaLocalizeOut(BaseModel):
+    localizations: list[PersonaLocalizationOut] = Field(default_factory=list)

@@ -557,6 +557,11 @@ describe("persona API contract through the real client", () => {
     await user.click(screen.getByRole("button", { name: "Publish" }));
     const dialog = await screen.findByRole("dialog", { name: "Publish this persona?" });
     await user.type(within(dialog).getByLabelText("Change note"), "Contract publish");
+    await user.click(
+      within(dialog).getByRole("checkbox", {
+        name: /I understand these machine locales are unreviewed/i,
+      }),
+    );
     await user.click(within(dialog).getByRole("button", { name: "Publish version" }));
 
     await waitFor(() =>

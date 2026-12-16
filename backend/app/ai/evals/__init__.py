@@ -212,6 +212,14 @@ def _check_skill_resolution(reply: SkillResolution) -> None:
     assert all(v.rationale for v in reply.verdicts)
 
 
+def _check_persona_localize(output) -> None:
+    from app.ai.personas.localize import RawLocalizeOutput
+
+    assert isinstance(output, RawLocalizeOutput)
+    assert [row.locale for row in output.localizations] == ["de", "fr"]
+    assert all(row.name for row in output.localizations)
+
+
 def _smart_search_prompt(query: str) -> tuple[str, str]:
     from app.ai.agents.smart_search import SMART_SEARCH_SYSTEM, build_smart_search_prompt
 
@@ -401,9 +409,30 @@ def _build_cases() -> list[GoldenCase]:
     from app.ai.agents.prompts import CHATBOT, MATCH_SCORER, PROFILE_ANALYST, UNIVERSITY_PARSER
     from app.ai.agents.skill_relation_suggest import build_pair_prompt
     from app.ai.agents.skill_resolver import build_labels_prompt
+    from app.ai.personas.localize import (
+        PERSONA_LOCALIZE_SYSTEM_PROMPT,
+        RawLocalizeOutput,
+        build_localize_user_prompt,
+    )
     from app.services.postings.job_type_candidates import JobTypeCandidate
 
     cases = [
+        GoldenCase(
+            task=AITaskType.PERSONA_LOCALIZE.value,
+            schema=RawLocalizeOutput,
+            system=PERSONA_LOCALIZE_SYSTEM_PROMPT,
+            user=build_localize_user_prompt(
+                source_locale="en",
+                source={
+                    "name": "Career coach",
+                    "description": "Direct interview practice.",
+                    "language_notes": "Keep answers short.",
+                },
+                target_locales=["de", "fr"],
+            ),
+            prompt_version=_blessed(AITaskType.PERSONA_LOCALIZE.value),
+            check=_check_persona_localize,
+        ),
         GoldenCase(
             task=AITaskType.SMART_SEARCH.value,
             schema=_smart_search_schema(),

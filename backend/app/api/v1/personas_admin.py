@@ -9,6 +9,7 @@ from nx_auth.principal import Principal
 from nx_auth.stepup import StepUpAction, require_step_up
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.personas.localize import LocalizeError, localize_persona_metadata
 from app.api.v1.deprecations import deprecation_headers
 from app.core.config import settings
 from app.core.database import get_db
@@ -23,6 +24,8 @@ from app.schemas.personas import (
     PersonaDefaultIn,
     PersonaDefaultLockIn,
     PersonaDetailOut,
+    PersonaLocalizeIn,
+    PersonaLocalizeOut,
     PersonaOut,
     PersonaUpdate,
     PersonaVersionOut,
@@ -259,6 +262,28 @@ async def set_default_lock(
     return DefaultPersonaOut(
         **await persona_service.set_system_default_lock(db, admin, data.locked)
     )
+
+
+@router.post(
+    "/personas/localize",
+    response_model=PersonaLocalizeOut,
+    response_model_exclude_none=True,
+)
+async def localize_admin_persona(
+    data: PersonaLocalizeIn,
+    admin: User = Depends(require_admin),
+    _proof: Principal = Depends(persona_admin_step_up),
+    db: AsyncSession = Depends(get_db),
+) -> PersonaLocalizeOut:
+    """Draft localized metadata suggestions for a system persona (no writes)."""
+    if data.persona_id is not None:
+        await persona_service.ensure_localize_persona_visible(
+            db, admin, data.persona_id, admin=True
+        )
+    try:
+        return await localize_persona_metadata(db, admin, data, admin=True)
+    except LocalizeError as exc:
+        raise persona_service.PersonaApiError(exc.status, exc.code, exc.message) from exc
 
 
 @router.get("/personas/{persona_id}", response_model=PersonaDetailOut)

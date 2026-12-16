@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFi
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.personas.flags import persona_media_upload_enabled
+from app.ai.personas.localize import LocalizeError, localize_persona_metadata
 from app.api.v1.deprecations import deprecation_headers
 from app.core.config import settings
 from app.core.database import get_db
@@ -23,6 +24,8 @@ from app.schemas.personas import (
     PersonaCreate,
     PersonaDefaultIn,
     PersonaDetailOut,
+    PersonaLocalizeIn,
+    PersonaLocalizeOut,
     PersonaMediaAssetRead,
     PersonaOut,
     PersonaUpdate,
@@ -333,6 +336,8 @@ async def persona_bootstrap(
         pinned=data["pinned"],
         tool_catalog=data["tool_catalog"],
         unavailable_tools=data["unavailable_tools"],
+        localize_available=data.get("localize_available", False),
+        localize_disabled_reason=data.get("localize_disabled_reason"),
     )
 
 
@@ -381,6 +386,25 @@ async def set_persona_default(
     db: AsyncSession = Depends(get_db),
 ) -> DefaultPersonaOut:
     return await _write_default(db, user, data.persona_id)
+
+
+@router.post(
+    "/personas/localize",
+    response_model=PersonaLocalizeOut,
+    response_model_exclude_none=True,
+)
+async def localize_persona(
+    data: PersonaLocalizeIn,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> PersonaLocalizeOut:
+    """Draft localized metadata suggestions for target locales (no writes)."""
+    if data.persona_id is not None:
+        await persona_service.ensure_localize_persona_visible(db, user, data.persona_id)
+    try:
+        return await localize_persona_metadata(db, user, data)
+    except LocalizeError as exc:
+        raise persona_service.PersonaApiError(exc.status, exc.code, exc.message) from exc
 
 
 @router.get("/personas/{persona_id}", response_model=PersonaDetailOut)

@@ -54,6 +54,7 @@ class AITaskType(StrEnum):
     DECISION_BOOLEAN_GATE = "decision_boolean_gate"
     DECISION_CHOICE = "decision_choice"
     DECISION_SCORE = "decision_score"
+    PERSONA_LOCALIZE = "persona_localize"
 
 
 class AIProviderType(StrEnum):

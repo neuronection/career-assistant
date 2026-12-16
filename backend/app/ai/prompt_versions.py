@@ -71,6 +71,7 @@ PROMPT_VERSIONS: dict[str, int] = {
     AITaskType.DECISION_BOOLEAN_GATE.value: 1,
     AITaskType.DECISION_CHOICE.value: 1,
     AITaskType.DECISION_SCORE.value: 1,
+    AITaskType.PERSONA_LOCALIZE.value: 1,
 }
 
 #: The only persona path that re-blesses a task prompt: a proper subset

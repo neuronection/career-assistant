@@ -27,6 +27,8 @@ const personaApi = vi.hoisted(() => ({
   discardAdminDraft: vi.fn(),
   reviewAdminLocale: vi.fn(),
   publishPersona: vi.fn(),
+  localizePersona: vi.fn(),
+  localizeAdminPersona: vi.fn(),
   archivePersona: vi.fn(),
   fetchPersonaVersions: vi.fn(),
   diffPersonaVersion: vi.fn(),
@@ -246,6 +248,8 @@ describe("persona editor", () => {
       pinned: null,
       tool_catalog: catalog(),
       unavailable_tools: [],
+      localize_available: false,
+      localize_disabled_reason: "disabled",
     });
     personaApi.fetchPersonas.mockResolvedValue([detail()]);
     personaApi.fetchPersonaDefault.mockResolvedValue({
@@ -1731,6 +1735,388 @@ describe("persona editor", () => {
     );
     expect(screen.getByTestId("persona-sticky-footer").className).toContain(
       "sticky",
+    );
+  });
+
+  it("generates machine drafts in the target dialog without auto-saving", async () => {
+    const user = userEvent.setup();
+    personaApi.fetchPersonaBootstrap.mockResolvedValue({
+      enabled: true,
+      personas: [],
+      default: null,
+      pinned: null,
+      tool_catalog: catalog(),
+      unavailable_tools: [],
+      localize_available: true,
+      localize_disabled_reason: null,
+    });
+    personaApi.localizePersona.mockResolvedValue({
+      localizations: [
+        {
+          locale: "fr",
+          name: "Coach FR",
+          description: "Français",
+          language_notes: "Notes FR",
+          source: "machine",
+        },
+      ],
+    });
+    await loadEditor();
+    await user.click(screen.getByTestId("settings-section-locales-toggle"));
+    const generateButton = screen.getByRole("button", {
+      name: /Generate Deutsch with AI/i,
+    });
+    expect(generateButton).toBeEnabled();
+    await user.click(generateButton);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(/Only the source name, description, and language notes/i);
+    await user.click(within(dialog).getByRole("checkbox", { name: /Deutsch/ }));
+    await user.click(within(dialog).getByRole("checkbox", { name: /français/i }));
+    await user.click(within(dialog).getByRole("button", { name: "Generate drafts" }));
+
+    await waitFor(() =>
+      expect(personaApi.localizePersona).toHaveBeenCalledWith({
+        source_locale: "en",
+        source: {
+          name: "My coach",
+          description: "Blunt interview practice.",
+          language_notes: "Keep answers short.",
+        },
+        target_locales: ["fr"],
+        persona_id: "p-mine",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("Localized name")).toHaveValue("Coach FR"),
+    );
+    expect(screen.getByLabelText("Localized description")).toHaveValue("Français");
+    expect(screen.getByTestId("persona-locale-ai-review")).toHaveTextContent(
+      "AI-generated — review",
+    );
+    expect(personaApi.updatePersona).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(personaApi.updatePersona).toHaveBeenCalledTimes(1));
+    const [, body] = personaApi.updatePersona.mock.calls[0] as [
+      string,
+      { locales: Array<Record<string, unknown>> },
+    ];
+    const fr = body.locales.find((row) => row.locale === "fr");
+    const de = body.locales.find((row) => row.locale === "de");
+    expect(fr).toMatchObject({ locale: "fr", name: "Coach FR", source: "machine" });
+    expect(de).not.toHaveProperty("source");
+  });
+
+  it("requires explicit overwrite confirmation for an existing locale", async () => {
+    const user = userEvent.setup();
+    personaApi.fetchPersonaBootstrap.mockResolvedValue({
+      enabled: true,
+      personas: [],
+      default: null,
+      pinned: null,
+      tool_catalog: catalog(),
+      unavailable_tools: [],
+      localize_available: true,
+      localize_disabled_reason: null,
+    });
+    personaApi.localizePersona.mockResolvedValue({
+      localizations: [
+        {
+          locale: "de",
+          name: "Coach DE",
+          description: "Deutsch",
+          language_notes: "Hinweise",
+          source: "machine",
+        },
+      ],
+    });
+    await loadEditor();
+    await user.click(screen.getByTestId("settings-section-locales-toggle"));
+    await user.click(
+      screen.getByRole("button", { name: /Generate Deutsch with AI/i }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    const submit = within(dialog).getByRole("button", { name: "Generate drafts" });
+    expect(submit).toBeDisabled();
+    const ack = within(dialog).getByRole("checkbox", {
+      name: /Replace the existing draft content for de/i,
+    });
+    await user.click(ack);
+    expect(submit).toBeEnabled();
+    await user.click(submit);
+
+    await waitFor(() =>
+      expect(personaApi.localizePersona).toHaveBeenCalledWith(
+        expect.objectContaining({ target_locales: ["de"] }),
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("Localized name")).toHaveValue("Coach DE"),
+    );
+    expect(screen.getByLabelText("Name")).toHaveValue("My coach");
+    expect(screen.getByLabelText("Description")).toHaveValue(
+      "Blunt interview practice.",
+    );
+    expect(personaApi.updatePersona).not.toHaveBeenCalled();
+  });
+
+  it("uses the admin localize endpoint inside the instance editor", async () => {
+    const user = userEvent.setup();
+    useAuthStore.setState({ user: { is_admin: true } as never });
+    personaApi.fetchPersonaBootstrap.mockResolvedValue({
+      enabled: true,
+      personas: [],
+      default: null,
+      pinned: null,
+      tool_catalog: catalog(),
+      unavailable_tools: [],
+      localize_available: true,
+      localize_disabled_reason: null,
+    });
+    personaApi.localizeAdminPersona.mockResolvedValue({
+      localizations: [
+        {
+          locale: "de",
+          name: "Coach DE",
+          description: "Deutsch",
+          language_notes: "",
+          source: "machine",
+        },
+      ],
+    });
+    renderAdminEditor();
+    await screen.findByDisplayValue("Instance coach");
+    await user.click(screen.getByTestId("settings-section-locales-toggle"));
+    await user.click(
+      screen.getByRole("button", { name: /Generate Deutsch with AI/i }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("checkbox", {
+        name: /Replace the existing draft content/i,
+      }),
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Generate drafts" }));
+    await waitFor(() =>
+      expect(personaApi.localizeAdminPersona).toHaveBeenCalledWith(
+        expect.objectContaining({
+          persona_id: "p-admin",
+          target_locales: ["de"],
+        }),
+      ),
+    );
+    expect(personaApi.localizePersona).not.toHaveBeenCalled();
+  });
+
+  it("disables generate with an explanation when the flag is off", async () => {
+    const user = userEvent.setup();
+    await loadEditor();
+    await user.click(screen.getByTestId("settings-section-locales-toggle"));
+    expect(
+      screen.getByRole("button", { name: /Generate Deutsch with AI/i }),
+    ).toBeDisabled();
+    expect(screen.getByText(/AI localization is turned off/i)).toBeInTheDocument();
+  });
+
+  it("disables generate with an explanation when the task is unassigned", async () => {
+    const user = userEvent.setup();
+    personaApi.fetchPersonaBootstrap.mockResolvedValue({
+      enabled: true,
+      personas: [],
+      default: null,
+      pinned: null,
+      tool_catalog: catalog(),
+      unavailable_tools: [],
+      localize_available: false,
+      localize_disabled_reason: "unassigned",
+    });
+    await loadEditor();
+    await user.click(screen.getByTestId("settings-section-locales-toggle"));
+    expect(
+      screen.getByRole("button", { name: /Generate Deutsch with AI/i }),
+    ).toBeDisabled();
+    expect(screen.getByText(/no assigned model yet/i)).toBeInTheDocument();
+  });
+
+  it("shows per-locale errors, keeps partial results and retries", async () => {
+    const user = userEvent.setup();
+    personaApi.fetchPersonaBootstrap.mockResolvedValue({
+      enabled: true,
+      personas: [],
+      default: null,
+      pinned: null,
+      tool_catalog: catalog(),
+      unavailable_tools: [],
+      localize_available: true,
+      localize_disabled_reason: null,
+    });
+    personaApi.asPersonaApiError.mockImplementation((error: unknown) => {
+      const record = error as {
+        status?: number;
+        code?: string | null;
+        message?: string;
+      };
+      return {
+        status: record.status ?? 500,
+        code: record.code ?? null,
+        message: record.message ?? String(error),
+      };
+    });
+    let frAttempts = 0;
+    personaApi.localizePersona.mockImplementation(
+      async (payload: { target_locales: string[] }) => {
+        const target = payload.target_locales[0];
+        if (target === "fr") {
+          frAttempts += 1;
+          if (frAttempts === 1) {
+            throw Object.assign(new Error("rate limited"), {
+              status: 429,
+              code: "localize_rate_limited",
+            });
+          }
+        }
+        if (target === "es") {
+          return {
+            localizations: [
+              {
+                locale: "es",
+                name: "Coach ES",
+                description: "Español",
+                language_notes: "Notas",
+                source: "machine",
+              },
+            ],
+          };
+        }
+        return {
+          localizations: [
+            {
+              locale: "fr",
+              name: "Coach FR",
+              description: "Français",
+              language_notes: "Notes",
+              source: "machine",
+            },
+          ],
+        };
+      },
+    );
+    await loadEditor();
+    await user.click(screen.getByTestId("settings-section-locales-toggle"));
+    await user.click(
+      screen.getByRole("button", { name: /Generate Deutsch with AI/i }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("checkbox", { name: /Deutsch/ }));
+    await user.click(within(dialog).getByRole("checkbox", { name: /français/i }));
+    await user.click(within(dialog).getByRole("checkbox", { name: /español/i }));
+    await user.click(within(dialog).getByRole("button", { name: "Generate drafts" }));
+
+    const errorAlert = await screen.findByTestId("persona-locale-generate-error-fr");
+    expect(errorAlert).toHaveTextContent(
+      /Too many localization requests\. Try again shortly\./i,
+    );
+    expect(screen.getByText(/Generated es\. Failed: fr\./i)).toBeInTheDocument();
+    expect(screen.getByLabelText("Localized name")).toHaveValue("Coach ES");
+    expect(personaApi.updatePersona).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Retry fr" }));
+    await waitFor(() =>
+      expect(personaApi.localizePersona).toHaveBeenCalledTimes(3),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("Localized name")).toHaveValue("Coach FR"),
+    );
+    expect(
+      screen.queryByTestId("persona-locale-generate-error-fr"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the generate dialog accessible", async () => {
+    const user = userEvent.setup();
+    personaApi.fetchPersonaBootstrap.mockResolvedValue({
+      enabled: true,
+      personas: [],
+      default: null,
+      pinned: null,
+      tool_catalog: catalog(),
+      unavailable_tools: [],
+      localize_available: true,
+      localize_disabled_reason: null,
+    });
+    await loadEditor();
+    await user.click(screen.getByTestId("settings-section-locales-toggle"));
+    await user.click(
+      screen.getByRole("button", { name: /Generate Deutsch with AI/i }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await expectNoA11yViolations(dialog);
+  });
+
+  it("requires acknowledgement for unreviewed machine locales before publishing", async () => {
+    const user = userEvent.setup();
+    useAuthStore.setState({ user: { is_admin: true } as never });
+    const adminDetail = detail({
+      id: "p-admin",
+      scope: "system",
+      name: "Instance coach",
+      is_mine: false,
+      draft_revision: 4,
+      has_draft: true,
+      locales: [
+        {
+          id: "loc-de",
+          locale: "de",
+          revision: 1,
+          name: "Coach DE",
+          description: "",
+          language_notes: "",
+          status: "draft",
+          source: "machine",
+          reviewed_at: null,
+        },
+      ],
+    });
+    personaApi.fetchAdminPersona.mockResolvedValue(adminDetail);
+    personaApi.diffPersonaVersion.mockResolvedValue({
+      diff_hash: "hash-machine",
+      from_version: 1,
+      to_version: 2,
+      prompt_diff: "+ Be direct.",
+      identity_diff: [],
+      locale_diff: [],
+      tool_diff: [],
+      skill_diff: [],
+    });
+    personaApi.publishPersona.mockResolvedValue(
+      detail({ id: "p-admin", scope: "system", status: "published" }),
+    );
+    renderAdminEditor();
+    await screen.findByDisplayValue("Instance coach");
+    await user.click(screen.getByRole("button", { name: "Publish" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Unreviewed AI-generated locales")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/machine-generated locales have not been reviewed yet: de/i),
+    ).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Change note"), "Ship locales");
+    const submit = within(dialog).getByRole("button", { name: "Publish version" });
+    expect(submit).toBeDisabled();
+    await user.click(
+      within(dialog).getByRole("checkbox", {
+        name: /I understand these machine locales are unreviewed/i,
+      }),
+    );
+    expect(submit).toBeEnabled();
+    await user.click(submit);
+    await waitFor(() =>
+      expect(personaApi.publishPersona).toHaveBeenCalledWith("p-admin", {
+        change_note: "Ship locales",
+        confirm_diff_hash: "hash-machine",
+        expected_revision: 4,
+      }),
     );
   });
 

@@ -19,6 +19,8 @@ const personaApi = vi.hoisted(() => ({
   fetchAdminPersona: vi.fn(),
   diffPersonaVersion: vi.fn(),
   publishPersona: vi.fn(),
+  localizePersona: vi.fn(),
+  localizeAdminPersona: vi.fn(),
   archivePersona: vi.fn(),
   createAdminPersona: vi.fn(),
   duplicateAdminPersona: vi.fn(),
@@ -95,7 +97,7 @@ function detail(overrides: Record<string, unknown> = {}) {
     ],
     tools: [],
     skills: [],
-    locales: [],
+    locales: (overrides.locales as unknown[] | undefined) ?? [],
   };
 }
 
@@ -400,6 +402,52 @@ describe("instance personas admin", () => {
     await waitFor(() =>
       expect(personaApi.publishPersona).toHaveBeenCalledWith("p-admin", {
         change_note: "Tightened the intro.",
+        confirm_diff_hash: "diff-hash",
+        expected_revision: 0,
+      }),
+    );
+  });
+
+  it("requires acknowledgement before publishing unreviewed machine locales", async () => {
+    const user = userEvent.setup();
+    personaApi.fetchAdminPersona.mockResolvedValue(
+      detail({
+        id: "p-admin",
+        scope: "system",
+        name: "General guide",
+        locales: [
+          {
+            id: "loc-fr",
+            locale: "fr",
+            revision: 1,
+            name: "Guide général",
+            description: "",
+            language_notes: "",
+            status: "draft",
+            source: "machine",
+            reviewed_at: null,
+          },
+        ],
+      }),
+    );
+    renderAdmin();
+
+    await user.click(await screen.findByRole("button", { name: "Publish General guide" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Unreviewed AI-generated locales")).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Change note"), "Ship it");
+    const submit = within(dialog).getByRole("button", { name: "Publish version" });
+    expect(submit).toBeDisabled();
+    await user.click(
+      within(dialog).getByRole("checkbox", {
+        name: /I understand these machine locales are unreviewed/i,
+      }),
+    );
+    expect(submit).toBeEnabled();
+    await user.click(submit);
+    await waitFor(() =>
+      expect(personaApi.publishPersona).toHaveBeenCalledWith("p-admin", {
+        change_note: "Ship it",
         confirm_diff_hash: "diff-hash",
         expected_revision: 0,
       }),
