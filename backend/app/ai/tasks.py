@@ -327,6 +327,12 @@ TASK_DEFS: list[TaskDef] = [
         AICapability.DECISION.value,
         AITaskTier.FAST.value,
     ),
+    TaskDef(
+        AITaskType.PERSONA_LOCALIZE.value,
+        "Draft localized persona metadata (name, description, language notes)",
+        AICapability.TEXT.value,
+        AITaskTier.FAST.value,
+    ),
 ]
 
 TASKS_BY_NAME: dict[str, TaskDef] = {t.task: t for t in TASK_DEFS}

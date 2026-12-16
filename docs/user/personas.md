@@ -68,7 +68,15 @@ The editor covers:
   tag (including tags outside the six product locales, e.g. `pt-BR`) is
   preserved and can be added with the custom locale field. Instructions stay
   in the source language in v1. Locale names, descriptions and notes are
-  length-checked with inline errors.
+  length-checked with inline errors. When the instance enables AI localization
+  and assigns the `persona_localize` task, **Generate from `<source
+  language>`** opens a target-locale dialog (up to 5 targets, source excluded,
+  existing content requires explicit overwrite confirmation, provider consent
+  notice). Generation creates unsaved machine drafts with an “AI-generated —
+  review” badge; you can edit, discard, remove or retry failed locales, and
+  nothing is saved or published until you explicitly Save/Publish. When the
+  flag is off or the task is unassigned the action is disabled with a localized
+  explanation.
 - **Preview JSON** — Show/Hide and Copy for the read-only schema version 1
   `persona-pack` contract preview of the current draft (persona + version
   with deterministic draft key/placeholders for server-assigned fields and a
@@ -107,7 +115,10 @@ rows until the draft is published or discarded. Publishing opens a dialog with
 the reviewed diff (instructions, identity/media, locales, tools and skills
 sections), a required change note and a disabled button when the draft is
 dirty; a stale diff hash refreshes the diff and revision and asks you to
-publish again. The editor's preview renders the unsaved draft through the
+publish again. If the draft contains unreviewed machine-generated locales a
+needs-review warning lists them and requires an explicit acknowledgement
+checkbox before Publish enables (it is not a hard block, and publishing does
+not mark them reviewed). The editor's preview renders the unsaved draft through the
 server's restricted renderer, so it matches what will ship once published.
 Archive removes a persona from the picker for new conversations without
 breaking existing ones; archiving asks you to type the name. **Discard draft**
@@ -123,7 +134,9 @@ different personal default.
 ## API paths
 
 The app serves personal personas at `/api/v1/personas` and the instance admin
-surface at `/api/v1/admin/personas`; persona defaults are
+surface at `/api/v1/admin/personas`; persona metadata localization is
+`POST /api/v1/personas/localize` and `POST /api/v1/admin/personas/localize`;
+persona defaults are
 `/api/v1/personas/default` and `/api/v1/admin/personas/default`, with the
 admin lock at `/api/v1/admin/personas/default/lock`. The old `/api/v1/ai/personas`,
 `/api/v1/ai/admin/personas` and `/api/v1/persona-defaults` paths still work as

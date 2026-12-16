@@ -211,7 +211,12 @@ async def ensure_dev_bootstrap(db: AsyncSession) -> None:
 
 
 async def _resolve_scanned(
-    db: AsyncSession, task_type: str, user_id: UUID | None, source_suffix: str = ""
+    db: AsyncSession,
+    task_type: str,
+    user_id: UUID | None,
+    source_suffix: str = "",
+    *,
+    include_slots: bool = True,
 ) -> ResolvedModel | None:
     """Scan per-task then capability-slot assignments, user scope before system.
 
@@ -227,7 +232,7 @@ async def _resolve_scanned(
     except KeyError:
         requires = task_type if task_type in SLOT_TASK_TYPES else ""
     scan_tasks = [task_type]
-    if requires in SLOT_TASK_TYPES and requires != task_type:
+    if include_slots and requires in SLOT_TASK_TYPES and requires != task_type:
         scan_tasks.append(requires)
     for task in scan_tasks:
         for scope in ("user", "system"):
@@ -298,6 +303,28 @@ async def resolve_task_model(
         return resolved
     await ensure_dev_bootstrap(db)
     return await _resolve_scanned(db, task_type, user_id, source_suffix=" (dev bootstrap)")
+
+
+async def resolve_explicit_task_model(
+    db: AsyncSession,
+    task_type: str,
+    user_id: UUID | None = None,
+    *,
+    allow_dev_bootstrap: bool = True,
+) -> ResolvedModel | None:
+    """Resolve a task only when it has its own assignment (no capability slot).
+
+    Used by opt-in, default-off tasks whose contract requires an explicit task
+    assignment in addition to a feature flag — inheriting the text slot is not
+    enough to make them available.
+    """
+    resolved = await _resolve_scanned(db, task_type, user_id, include_slots=False)
+    if resolved is not None or not allow_dev_bootstrap:
+        return resolved
+    await ensure_dev_bootstrap(db)
+    return await _resolve_scanned(
+        db, task_type, user_id, source_suffix=" (dev bootstrap)", include_slots=False
+    )
 
 
 def known_task_types() -> list[dict]:

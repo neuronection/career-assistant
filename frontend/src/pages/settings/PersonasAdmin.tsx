@@ -48,6 +48,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { useToastStore } from "@/stores/toastStore";
 import { PersonaDiffSections } from "@/components/settings/personas/PersonaDiffSections";
 import { personaToCardItem } from "@/components/settings/personas/personaAdapter";
+import { PersonaPublishReviewAck } from "@/components/settings/personas/PersonaPublishReviewAck";
 
 const PAGE_SIZE = 20;
 
@@ -77,6 +78,8 @@ export function PersonasAdmin() {
   const [publishNote, setPublishNote] = useState("");
   const [publishBusy, setPublishBusy] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
+  const [publishUnreviewedMachine, setPublishUnreviewedMachine] = useState<string[]>([]);
+  const [publishReviewAck, setPublishReviewAck] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
@@ -202,6 +205,13 @@ export function PersonasAdmin() {
             ? { original: from.prompt_template, suggested: to.prompt_template }
             : null,
       });
+      setPublishUnreviewedMachine(
+        (detail.locales ?? [])
+          .filter((row) => row.source === "machine" && !row.reviewed_at)
+          .map((row) => row.locale)
+          .sort(),
+      );
+      setPublishReviewAck(false);
       setPublishNote("");
       setPublishError(null);
     } catch (err) {
@@ -250,6 +260,13 @@ export function PersonasAdmin() {
                   ? { original: from.prompt_template, suggested: to.prompt_template }
                   : null,
             });
+            setPublishUnreviewedMachine(
+              (detail.locales ?? [])
+                .filter((row) => row.source === "machine" && !row.reviewed_at)
+                .map((row) => row.locale)
+                .sort(),
+            );
+            setPublishReviewAck(false);
           }
         } catch {
           // keep the stale-hash message actionable even if the refresh fails
@@ -625,8 +642,14 @@ export function PersonasAdmin() {
         }}
         diff={
           publishTarget ? (
-            <PersonaDiffSections
-              diff={publishTarget.diff}
+            <div className="space-y-3">
+              <PersonaPublishReviewAck
+                locales={publishUnreviewedMachine}
+                checked={publishReviewAck}
+                onCheckedChange={setPublishReviewAck}
+              />
+              <PersonaDiffSections
+                diff={publishTarget.diff}
               promptSlot={
                 publishTarget.compare ? (
                   <TextDiffView
@@ -650,14 +673,18 @@ export function PersonasAdmin() {
                   />
                 ) : undefined
               }
-            />
+              />
+            </div>
           ) : undefined
         }
         changeNote={publishNote}
         onChangeNote={setPublishNote}
         noteRequired
         submitting={publishBusy}
-        submitDisabled={!publishTarget}
+        submitDisabled={
+          !publishTarget ||
+          (publishUnreviewedMachine.length > 0 && !publishReviewAck)
+        }
         error={publishError}
         onSubmit={() => void confirmPublish()}
         labels={{

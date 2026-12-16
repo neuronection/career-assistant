@@ -98,6 +98,67 @@ under `/settings/personas`, instance rows under `/settings/personas-admin`
   `/`); focus moves into settings on enter and returns to the app main region
   on Back; legacy redirects (`/settings/scheduler`) stay inside the shell.
 
+## AI-assisted persona localization (ADR-0087 / plan 250)
+
+`persona_localize` is a dedicated text/structured-output AI task (default
+unassigned). Generation requires both the DB `AppSetting`
+`ai.personas_localize_enabled` (default false) and an explicit task assignment
+that resolves to an active model (capability-slot fallback does not count);
+bootstrap exposes `localize_available` and `localize_disabled_reason`
+(`disabled` | `unassigned` | null) for the editor. The task description is
+`Draft localized persona metadata (name, description, language notes)`,
+prompt version `v1`, and a deterministic mock fixture covers tests/evals.
+
+- `POST /api/v1/personas/localize` (user scope) and
+  `POST /api/v1/admin/personas/localize` (admin gate + `persona_admin`
+  step-up, same `/api/v1/ai/...` aliases) accept strictly
+  `{source_locale, source: {name, description, language_notes},
+  target_locales: string[] (1–5, distinct, not source), phi_attestation?,
+  persona_id?}` and return exactly the requested locales as
+  `{locale, name, description, language_notes, source: "machine",
+  warnings?: ["whitespace_normalized"]}`. `persona_id` is visibility-checked
+  (404). No persona, locale or version rows are ever written.
+- The source fields are serialized as JSON data inside a code-owned system
+  prompt (never interpolated as instructions). The gateway call uses
+  `redact_audit_text=True` so `ai_generations` stores metadata/tokens/cost but
+  no prompt/output/error text; malformed/extra/unsafe output gets at most one
+  repair retry and otherwise `422 localize_invalid_output`. Validation enforces
+  exact locale membership, no extra fields, name 1–40, description ≤120,
+  language_notes ≤500, no HTML/`<`/`>`/control characters, and collapses
+  whitespace (with the safe warning code). `source` is always set server-side.
+- Typed failures: `409 localize_disabled`, `409 localize_unassigned`,
+  `409 localize_in_progress` (in-flight dedupe per user + canonical request),
+  `429 localize_rate_limited` (shared persona write bucket plus gateway AI
+  bucket), `429 localize_budget_exceeded`, `502 localize_provider_error`
+  (outage/timeout), `422 localize_invalid_output`, `422 invalid_locale` /
+  `localize_invalid_request` / `localize_invalid_source`. Error bodies carry no
+  source/generated text or provider payloads.
+- Product audit action `persona.localize` (allowlisted) records task, scope,
+  source/target locale codes, target count, optional persona id, model,
+  aggregate tokens/cost across retries, outcome, error code and a generated
+  request id linked through `ai_generations.run_id`; no raw text is logged,
+  audited or metered. Metrics/administrative views continue to use the gateway
+  audit ledger per task.
+- Locale API inputs accept `source: "machine"` only (explicit `"authored"` is
+  422); omitted source defaults to authored and unchanged rows preserve
+  `source`/`source_hash`/review, while changed content or source clears
+  `reviewed_by`/`reviewed_at` and recomputes `source_hash`. Existing authored
+  rows stay authored. Owner/editor review on admin system personas uses the
+  existing step-up review endpoints.
+
+Frontend: the locale section's generate button opens an app-owned accessible
+target-locale dialog (up to 5, source excluded, active locale preselected,
+existing non-empty rows require explicit overwrite acknowledgement, provider
+consent notice). Calls are one per selected target sequentially so progress
+and typed per-locale errors/retry render inline/localized; generated rows are
+draft-only `source: "machine"` values with an “AI-generated — review” badge,
+never auto-saved or auto-published, and the source row is never overwritten.
+The editor marks the draft dirty for the explicit Save; generated rows carry
+`source: "machine"` in the save payload while authored rows omit source.
+Both publish dialogs (editor and admin list) warn about unreviewed machine
+locales and require an explicit acknowledgement checkbox before Publish is
+enabled; publishing itself is not hard-blocked server-side.
+
 ## Surface split
 
 | Surface | Route | Rows | Actions |
@@ -175,7 +236,9 @@ children.
   mutated in place. Draft child rows are `draft` until publish, then
   `published`. `source` (authored/machine), server-computed `source_hash`, and
   `reviewed_by`/`reviewed_at` survive publish and restore. Clients may send
-  `source` but cannot supply `reviewed_by`/`reviewed_at`; review changes only
+  `source: "machine"` (explicit `"authored"` is rejected; omitting it keeps an
+  unchanged row's source and defaults new rows to authored) but cannot supply
+  `reviewed_by`/`reviewed_at`; review changes only
   through the admin-only audited `POST/DELETE
   /admin/personas/{id}/locales/{locale}/review` endpoints (step-up, same
   transaction audit, draft staging). Unchanged locale rows preserve review;

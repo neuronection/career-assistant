@@ -31,6 +31,9 @@ export type PersonaVersion = components["schemas"]["PersonaVersionOut"];
 export type PersonaVersionDiff = components["schemas"]["VersionDiffOut"];
 export type PersonaToolCatalogEntry = components["schemas"]["ToolCatalogEntry"];
 export type PublishPayload = components["schemas"]["PublishIn"];
+export type PersonaLocalizePayload = components["schemas"]["PersonaLocalizeIn"];
+export type PersonaLocalizeResult = components["schemas"]["PersonaLocalizeOut"];
+export type PersonaLocalization = components["schemas"]["PersonaLocalizationOut"];
 
 /** A published skill-pack version a persona may pin. The generated schema
  * carries the immutable version UUID plus its number, key/title and whether
@@ -162,6 +165,23 @@ export async function duplicatePersona(
 
 export async function fetchPersonaLocales(id: string): Promise<PersonaLocale[]> {
   const { data } = await api.get<PersonaLocale[]>(`/personas/${id}/locales`);
+  return data;
+}
+
+export async function localizePersona(
+  payload: PersonaLocalizePayload,
+): Promise<PersonaLocalizeResult> {
+  const { data } = await api.post<PersonaLocalizeResult>("/personas/localize", payload);
+  return data;
+}
+
+export async function localizeAdminPersona(
+  payload: PersonaLocalizePayload,
+): Promise<PersonaLocalizeResult> {
+  const { data } = await api.post<PersonaLocalizeResult>(
+    "/admin/personas/localize",
+    payload,
+  );
   return data;
 }
 

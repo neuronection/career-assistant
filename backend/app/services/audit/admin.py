@@ -74,6 +74,7 @@ ADMIN_AUDIT_ACTIONS = frozenset(
         "persona.draft.discard",
         "persona.locale.review",
         "persona.locale.unreview",
+        "persona.localize",
     }
 )
 

@@ -270,16 +270,20 @@ describe("admin-surface contract conformance (plan 88)", () => {
     expect(resource?.baseline?.audit?.required).toBe(true);
 
     const personaRoutes = routes.filter((route) => route.resource === "tools.personas");
-    expect(personaRoutes).toHaveLength(78);
+    expect(personaRoutes).toHaveLength(88);
 
     const userRoutes = personaRoutes.filter((route) => route.variant === "user");
     const adminRoutes = personaRoutes.filter((route) => route.variant === "admin-tenant");
-    expect(userRoutes).toHaveLength(38);
-    expect(adminRoutes).toHaveLength(40);
+    expect(userRoutes).toHaveLength(46);
+    expect(adminRoutes).toHaveLength(42);
 
     const canonicalUser = [
       "GET /api/v1/personas",
       "POST /api/v1/personas",
+      "POST /api/v1/personas/localize",
+      "POST /api/v1/personas/media",
+      "GET /api/v1/personas/media/{asset_id}",
+      "GET /api/v1/personas/media/{asset_id}/thumb",
       "GET /api/v1/personas/bootstrap",
       "GET /api/v1/personas/default",
       "PUT /api/v1/personas/default",
@@ -298,6 +302,7 @@ describe("admin-surface contract conformance (plan 88)", () => {
     const canonicalAdmin = [
       "GET /api/v1/admin/personas",
       "POST /api/v1/admin/personas",
+      "POST /api/v1/admin/personas/localize",
       "GET /api/v1/admin/personas/default",
       "PUT /api/v1/admin/personas/default",
       "PUT /api/v1/admin/personas/default/lock",
@@ -347,7 +352,7 @@ describe("admin-surface contract conformance (plan 88)", () => {
     // The deprecated aliases stay mounted: the whole /ai prefixes and the two
     // old default nouns. Each points at a canonical path and is registered.
     const aliasRoutes = personaRoutes.filter((route) => route.alias_of);
-    expect(aliasRoutes).toHaveLength(44);
+    expect(aliasRoutes).toHaveLength(49);
     for (const route of aliasRoutes) {
       expect(route.deprecated, `${route.method} ${route.path}: deprecated`).toBe(true);
       expect(route.alias_kind, `${route.method} ${route.path}: alias_kind`).toMatch(
@@ -357,9 +362,11 @@ describe("admin-surface contract conformance (plan 88)", () => {
       expect(route.common_resource, `${route.method} ${route.path}: common`).toBe(
         "tools.personas",
       );
+      const canonicalPaths = [...canonicalUser, ...canonicalAdmin].map(
+        (entry) => entry.split(" ")[1],
+      );
       expect(
-        canonicalUser.includes(`GET ${route.alias_of}`) ||
-          canonicalAdmin.includes(`GET ${route.alias_of}`),
+        canonicalPaths.includes(route.alias_of ?? ""),
         `${route.alias_of} is not a canonical path`,
       ).toBe(true);
       if (route.alias_kind === "prefix") {

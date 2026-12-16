@@ -817,3 +817,34 @@ register_mock_fixture(AITaskType.SMART_SEARCH, mock_smart_search_spec)
 
 
 register_mock_fixture(AITaskType.TRANSLATE, mock_translate_batch)
+
+
+def mock_persona_localize(schema, user_prompt: str) -> dict:
+    """Deterministic persona metadata localization fixture (plan 250)."""
+    ctx = parse_context(user_prompt)
+    source_value = ctx.get("source")
+    source: dict = source_value if isinstance(source_value, dict) else {}
+    name = str(source.get("name") or "Persona")
+    description = str(source.get("description") or "")
+    language_notes = str(source.get("language_notes") or "")
+    targets = ctx.get("target_locales")
+    if not isinstance(targets, list):
+        targets = []
+    localizations = []
+    for target in targets:
+        locale = str(target)
+        localized_name = f"{locale}: {name}"[:40].strip() or locale
+        localized_description = f"[{locale}] {description}".strip()[:120].strip()
+        localized_notes = f"[{locale}] {language_notes}".strip()[:500].strip()
+        localizations.append(
+            {
+                "locale": locale,
+                "name": localized_name,
+                "description": localized_description,
+                "language_notes": localized_notes,
+            }
+        )
+    return {"localizations": localizations}
+
+
+register_mock_fixture(AITaskType.PERSONA_LOCALIZE, mock_persona_localize)
