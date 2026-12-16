@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/icon-light.svg" width="120" height="120" alt="Career Assistant logo">
+<img src="assets/icon.svg" width="120" height="120" alt="Career Assistant logo">
 
 # Career Assistant
 ### AI-guided career discovery and CV generation
@@ -397,8 +397,8 @@ its reasoning, and you in control of your information.
     </td>
     <td width="50%" align="center" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://neuronection.com/logos/career-light.svg?v=2">
-        <img src="https://neuronection.com/logos/career.svg?v=2" height="34" alt="Career Assistant">
+        <source media="(prefers-color-scheme: dark)" srcset="https://neuronection.com/logos/career-light.svg?v=3">
+        <img src="https://neuronection.com/logos/career.svg?v=3" height="34" alt="Career Assistant">
       </picture>
       <br>
       <a href="https://neuronection.com/en/career/"><strong>Career Assistant</strong> <sub>· this repo</sub></a>
