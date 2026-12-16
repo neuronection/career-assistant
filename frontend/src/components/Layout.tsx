@@ -235,7 +235,7 @@ export function Layout() {
                   className="flex min-w-0 items-center gap-2 rounded-[var(--as-radius)] text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--as-focus-ring)]"
                 >
                   <img
-                    src="/icon-light.svg"
+                    src="/icon.svg"
                     alt=""
                     aria-hidden="true"
                     className="h-8 w-8 shrink-0 rounded-lg"
@@ -315,7 +315,7 @@ export function Layout() {
                 collapsed ? "justify-center px-2" : "gap-2.5 px-4"
               }`}
             >
-              <img src="/icon-light.svg" alt="Career Assistant logo" className="h-8 w-8 shrink-0 rounded-lg" />
+              <img src="/icon.svg" alt="Career Assistant logo" className="h-8 w-8 shrink-0 rounded-lg" />
               {!collapsed && (
                 <span className="truncate text-[15px] font-bold text-slate-900">
                   Career <span className="text-primary-600">Assistant</span>
