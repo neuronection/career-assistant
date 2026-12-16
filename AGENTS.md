@@ -37,8 +37,8 @@ pytest/vitest, ruff. Follow [CONTRIBUTING.md](CONTRIBUTING.md) and
 ├── scripts/    # run-dev.sh, run-docker.sh, update-docker.sh, check-changelog.sh,
 │               # run-tests.sh, seed.sh, sync-brand.sh, lib-docker.sh
 │               # (vendored bootstrap lib: scripts/lib/dev-common.sh — canonical in dev repo)
-├── assets/     # canonical brand kit assets (icon.svg, icon-light.svg, favicon.ico,
-│               # apple-touch-icon.png, icon-512.png; derived copies via sync-brand.sh)
+├── assets/     # canonical brand-kit matte 3D PNG renders (icon-512/192/32/16.png,
+│               # favicon.ico, apple-touch-icon.png; no SVG logos; derived copies via sync-brand.sh)
 └── dev/        # local-only scratch notes (gitignored)
 ```
 

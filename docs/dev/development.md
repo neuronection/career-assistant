@@ -140,8 +140,8 @@ docker/     compose taxonomy: dev-db, prod, standalone (nginx); Dockerfile; ngin
 packaging/  PyInstaller spec + deb/AppImage build scripts (Windows exe via CI)
 scripts/    run-dev.sh, run-tests.sh, run-docker.sh, update-docker.sh, seed.sh,
             worktree.sh, check-changelog.sh, check-ai-alignment.sh, lib/
-assets/     canonical brand-kit assets (icon.svg, icon-light.svg, favicon.ico,
-            apple-touch-icon.png, icon-512.png; derived copies via scripts/sync-brand.sh)
+assets/     canonical brand-kit matte 3D PNG renders (icon-512/192/32/16.png,
+            favicon.ico, apple-touch-icon.png; no SVG logos; derived copies via scripts/sync-brand.sh)
 docs/       this manual (user/ + dev/)
 ```
 

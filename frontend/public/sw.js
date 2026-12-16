@@ -20,8 +20,8 @@ self.addEventListener("push", (event) => {
       body: payload.body || "",
       tag: payload.notification_id || payload.kind || "career",
       data: { link: payload.link || "/" },
-      icon: "/icon.svg",
-      badge: "/icon-light.svg",
+      icon: "/icon-192.png",
+      badge: "/icon-32.png",
     })
   );
 });

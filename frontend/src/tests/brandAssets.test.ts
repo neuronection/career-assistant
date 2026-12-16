@@ -1,25 +1,37 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// Brand-kit conformance wall (plan 257): assets/ holds the canonical approved
-// career-assistant kit files; frontend/public/ holds byte-identical copies
-// produced by scripts/sync-brand.sh. Keep the approved hashes in step with the
-// brand kit rather than hand-editing logo artwork.
+// Brand-kit conformance wall (plan 257): public brand assets are approved
+// matte 3D PNG renders and raster derivatives only — no SVG logo, favicon or
+// wordmark files ship in assets/ or frontend/public/. assets/ holds the
+// canonical raster files; frontend/public/ holds byte-identical copies
+// produced by scripts/sync-brand.sh. icon-192.png is the deterministic
+// LANCZOS 192x192 RGBA resize of the approved career-512.png. Keep the
+// approved hashes in step with the brand kit rather than hand-editing logo
+// artwork.
 const ROOT = join(__dirname, "..", "..", "..");
 
 const CANONICAL: Record<
   string,
   { file: string; sha256: string }
 > = {
-  "icon.svg": {
-    file: "icon.svg",
-    sha256: "177a17c4b7b527d960adaab9fc5c46984989457d8546d2fe315378e65f3fdb78",
+  "icon-512.png": {
+    file: "icon-512.png",
+    sha256: "c4feb9d4fcf2a6fc63bf2c8afaec230ae58065a33b401b35ca1a94774984fb8e",
   },
-  "icon-light.svg": {
-    file: "icon-light.svg",
-    sha256: "9d4272272905d5a6bb0de325e7fe8b972df750430795e2aa9faceb8a17a03f3a",
+  "icon-192.png": {
+    file: "icon-192.png",
+    sha256: "3a3ea5f297da39ae20e922410e54983ad48b2234fde2b7c42a2a02d83dcbac46",
+  },
+  "icon-32.png": {
+    file: "icon-32.png",
+    sha256: "55e0b078d1f92b1d5622d360ea727116e32c46735e675c2f21ba6fd4bc08e1b0",
+  },
+  "icon-16.png": {
+    file: "icon-16.png",
+    sha256: "5c9fc54e703d3d372a0ed8db69caa60029fb14aaa9da52d7b34483062ece51f6",
   },
   "favicon.ico": {
     file: "favicon.ico",
@@ -28,10 +40,6 @@ const CANONICAL: Record<
   "apple-touch-icon.png": {
     file: "apple-touch-icon.png",
     sha256: "4cb925ddd78cb8180418eea599aea7296b954991d79b1edc6f8ecdee904425f9",
-  },
-  "icon-512.png": {
-    file: "icon-512.png",
-    sha256: "c4feb9d4fcf2a6fc63bf2c8afaec230ae58065a33b401b35ca1a94774984fb8e",
   },
 };
 
@@ -52,12 +60,22 @@ function sha256(data: Buffer): string {
   return createHash("sha256").update(data).digest("hex");
 }
 
-function pngDimensions(data: Buffer): { width: number; height: number } {
+function pngInfo(data: Buffer): {
+  width: number;
+  height: number;
+  bitDepth: number;
+  colorType: number;
+} {
   expect(data.subarray(0, 8)).toEqual(
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
   );
   expect(data.subarray(12, 16).toString("ascii")).toBe("IHDR");
-  return { width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
+  return {
+    width: data.readUInt32BE(16),
+    height: data.readUInt32BE(20),
+    bitDepth: data[24],
+    colorType: data[25],
+  };
 }
 
 function icoDimensions(data: Buffer): Array<{ width: number; height: number }> {
@@ -75,7 +93,7 @@ function icoDimensions(data: Buffer): Array<{ width: number; height: number }> {
 }
 
 describe("brand kit assets", () => {
-  it("vendors the approved canonical files byte-for-byte", () => {
+  it("vendors the approved canonical raster files byte-for-byte", () => {
     for (const [name, expected] of Object.entries(CANONICAL)) {
       const bytes = readBuffer(canonicalPath(name));
       expect(sha256(bytes), `assets/${name} hash`).toBe(expected.sha256);
@@ -91,46 +109,26 @@ describe("brand kit assets", () => {
     }
   });
 
-  it("keeps both runtime SVGs self-contained with explicit dimensions", () => {
-    for (const name of ["icon.svg", "icon-light.svg"]) {
-      const svg = readBuffer(publicPath(name)).toString("utf8");
-      const canonicalSvg = readBuffer(canonicalPath(name)).toString("utf8");
-      expect(canonicalSvg).toBe(svg);
-      expect(svg, `${name} must not contain scripts`).not.toMatch(/<script\b/i);
-      expect(svg, `${name} must not reference remote href/src`).not.toMatch(
-        /\b(?:href|src)\s*=\s*["']\s*https?:\/\//i,
-      );
-      expect(svg, `${name} must not use remote url() refs`).not.toMatch(
-        /url\(\s*["']?\s*https?:\/\//i,
-      );
-      expect(svg, `${name} must not reference remote images`).not.toMatch(
-        /<image\b[^>]*\b(?:href|src)\s*=\s*["']\s*(?:https?:)?\/\//i,
-      );
-      // The only http(s) URL permitted is the SVG namespace declaration.
-      const withoutXmlns = svg.replace(
-        /\sxmlns(?::\w+)?\s*=\s*["']https?:\/\/www\.w3\.org\/[^"']*["']/g,
-        "",
-      );
-      expect(withoutXmlns, `${name} must be self-contained`).not.toMatch(/https?:\/\//i);
-
-      const rootTag = svg.match(/<svg\b[^>]*>/i)?.[0] ?? "";
-      expect(rootTag, `${name} needs svg root`).not.toBe("");
-      expect(rootTag, `${name} needs viewBox`).toMatch(/\bviewBox\s*=\s*["'][^"']+["']/i);
-      expect(rootTag, `${name} needs width`).toMatch(/\bwidth\s*=\s*["'][^"']+["']/i);
-      expect(rootTag, `${name} needs height`).toMatch(/\bheight\s*=\s*["'][^"']+["']/i);
+  it("ships RGBA PNG dimensions/modes for browser and app icons", () => {
+    const expected: Record<string, { width: number; height: number }> = {
+      "icon-512.png": { width: 512, height: 512 },
+      "icon-192.png": { width: 192, height: 192 },
+      "icon-32.png": { width: 32, height: 32 },
+      "icon-16.png": { width: 16, height: 16 },
+      "apple-touch-icon.png": { width: 180, height: 180 },
+    };
+    for (const [name, size] of Object.entries(expected)) {
+      const info = pngInfo(readBuffer(publicPath(name)));
+      expect(info, `${name} must be 8-bit RGBA`).toEqual({
+        width: size.width,
+        height: size.height,
+        bitDepth: 8,
+        colorType: 6,
+      });
     }
   });
 
-  it("ships valid PNG and ICO dimensions for browser and app icons", () => {
-    expect(pngDimensions(readBuffer(publicPath("icon-512.png")))).toEqual({
-      width: 512,
-      height: 512,
-    });
-    expect(pngDimensions(readBuffer(publicPath("apple-touch-icon.png")))).toEqual({
-      width: 180,
-      height: 180,
-    });
-
+  it("ships valid ICO dimensions for the favicon fallback", () => {
     const ico = readBuffer(publicPath("favicon.ico"));
     const entries = icoDimensions(ico);
     const sizes = entries.map(({ width, height }) => {
@@ -140,5 +138,46 @@ describe("brand kit assets", () => {
     for (const expected of [16, 32, 48]) {
       expect(sizes, `favicon.ico must include ${expected}x${expected}`).toContain(expected);
     }
+  });
+
+  it("keeps SVG logo assets out of assets/ and frontend/public/", () => {
+    for (const dir of ["assets", "frontend/public"]) {
+      const entries = readdirSync(join(ROOT, dir));
+      const svgs = entries.filter((name) => name.toLowerCase().endsWith(".svg"));
+      expect(svgs, `${dir} must not contain SVG logo assets`).toEqual([]);
+    }
+    for (const name of ["icon.svg", "icon-light.svg"]) {
+      expect(existsSync(canonicalPath(name)), `assets/${name} must not exist`).toBe(false);
+      expect(existsSync(publicPath(name)), `frontend/public/${name} must not exist`).toBe(false);
+    }
+  });
+
+  it("references only local raster brand assets at runtime", () => {
+    const files: Record<string, string> = {
+      "frontend/index.html": readFileSync(join(ROOT, "frontend", "index.html"), "utf8"),
+      "frontend/public/sw.js": readBuffer(publicPath("sw.js")).toString("utf8"),
+      "frontend/src/components/Layout.tsx": readFileSync(
+        join(ROOT, "frontend", "src", "components", "Layout.tsx"),
+        "utf8",
+      ),
+    };
+    for (const [name, contents] of Object.entries(files)) {
+      expect(contents, `${name} must not reference SVG logo files`).not.toMatch(
+        /icon(?:-light)?\.svg/,
+      );
+      expect(contents, `${name} must not reference remote URLs`).not.toMatch(/https?:\/\//i);
+    }
+
+    expect(files["frontend/index.html"]).toContain('href="/icon-32.png"');
+    expect(files["frontend/index.html"]).toContain('sizes="32x32"');
+    expect(files["frontend/index.html"]).toContain('href="/icon-16.png"');
+    expect(files["frontend/index.html"]).toContain('sizes="16x16"');
+    expect(files["frontend/index.html"]).toContain('href="/favicon.ico"');
+    expect(files["frontend/index.html"]).toContain('href="/apple-touch-icon.png"');
+
+    expect(files["frontend/public/sw.js"]).toContain('icon: "/icon-192.png"');
+    expect(files["frontend/public/sw.js"]).toContain('badge: "/icon-32.png"');
+
+    expect(files["frontend/src/components/Layout.tsx"]).toContain('src="/icon-192.png"');
   });
 });
