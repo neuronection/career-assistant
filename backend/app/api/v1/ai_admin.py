@@ -17,7 +17,7 @@ from app.ai.tools import list_tools
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.encryption import mask_secret
-from app.core.errors import DomainError, PermissionDeniedError
+from app.core.errors import ConflictError, DomainError, PermissionDeniedError
 from app.models.ai_model import AIBudget
 from app.models.ai_provider_model import AIModel, AIProvider, AITaskAssignment
 from app.models.user_model import User
@@ -156,6 +156,8 @@ async def create_provider(
             is_local=data.is_local,
             country=data.country,
         )
+    except ConflictError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     except DomainError as exc:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
     return ProviderOut.model_validate(_provider_out(provider, user))
@@ -192,6 +194,8 @@ async def update_provider(
             is_local=data.is_local,
             country=data.country,
         )
+    except ConflictError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     except DomainError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     return ProviderOut.model_validate(_provider_out(provider, user))
@@ -264,6 +268,8 @@ async def add_model(
             caps=data.caps,
             decision_transport=data.decision_transport,
         )
+    except ConflictError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     except DomainError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     return ModelOut.model_validate(model)
@@ -307,6 +313,8 @@ async def update_model(
             set_caps="caps" in data.model_fields_set,
             set_decision_transport="decision_transport" in data.model_fields_set,
         )
+    except ConflictError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     except DomainError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     return ModelOut.model_validate(model)
@@ -413,6 +421,9 @@ async def setup_preset_provider(
                 "detail": exc.vendor_message,
             },
         ) from exc
+    except ConflictError as exc:
+        await db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     except DomainError as exc:
         await db.rollback()
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc

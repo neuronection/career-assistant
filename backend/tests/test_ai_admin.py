@@ -1119,3 +1119,97 @@ def test_google_sdk_model_field_contract():
     from google.genai import types
 
     assert "supported_actions" in types.Model.model_fields
+
+
+async def test_duplicate_provider_and_model_names_return_typed_conflicts(client, auth_headers):
+    first = await client.post(
+        "/api/v1/ai/providers",
+        json={"name": "Duplicate Co", "provider_type": "mock", "scope": "user"},
+        headers=auth_headers,
+    )
+    assert first.status_code == 201, first.text
+    duplicate = await client.post(
+        "/api/v1/ai/providers",
+        json={"name": "  duplicate co  ", "provider_type": "mock", "scope": "user"},
+        headers=auth_headers,
+    )
+    assert duplicate.status_code == 409, duplicate.text
+    assert "already exists" in duplicate.json()["detail"]
+
+    provider_id = first.json()["id"]
+    model = await client.post(
+        f"/api/v1/ai/providers/{provider_id}/models",
+        json={"name": "Embedding One", "model_name": "embed-one", "caps": ["embeddings"]},
+        headers=auth_headers,
+    )
+    assert model.status_code == 201, model.text
+    duplicate_id = await client.post(
+        f"/api/v1/ai/providers/{provider_id}/models",
+        json={"name": "Other Label", "model_name": "embed-one", "caps": ["embeddings"]},
+        headers=auth_headers,
+    )
+    assert duplicate_id.status_code == 409, duplicate_id.text
+    assert "embed-one" in duplicate_id.json()["detail"]
+    duplicate_label = await client.post(
+        f"/api/v1/ai/providers/{provider_id}/models",
+        json={"name": "embedding one", "model_name": "embed-two", "caps": ["embeddings"]},
+        headers=auth_headers,
+    )
+    assert duplicate_label.status_code == 409, duplicate_label.text
+    assert "already exists" in duplicate_label.json()["detail"]
+
+
+async def test_embeddings_slot_accepts_embeddings_models(client, auth_headers):
+    provider = await client.post(
+        "/api/v1/ai/providers",
+        json={"name": "Embeddings Co", "provider_type": "mock", "scope": "user"},
+        headers=auth_headers,
+    )
+    assert provider.status_code == 201, provider.text
+    provider_id = provider.json()["id"]
+    embedding = await client.post(
+        f"/api/v1/ai/providers/{provider_id}/models",
+        json={
+            "name": "Embed Small",
+            "model_name": "text-embedding-3-small",
+            "caps": ["embeddings"],
+        },
+        headers=auth_headers,
+    )
+    assert embedding.status_code == 201, embedding.text
+    embedding_id = embedding.json()["id"]
+
+    assigned = await client.put(
+        "/api/v1/ai/assignments/embeddings",
+        json={"scope": "user", "model_id": embedding_id},
+        headers=auth_headers,
+    )
+    assert assigned.status_code == 200, assigned.text
+
+    # An embeddings model (even one declaring text/vision input modalities)
+    # is not assignable to the text slot.
+    with_modalities = await client.post(
+        f"/api/v1/ai/providers/{provider_id}/models",
+        json={
+            "name": "Embed Multimodal",
+            "model_name": "embed-multimodal",
+            "caps": ["embeddings", "text", "vision"],
+        },
+        headers=auth_headers,
+    )
+    assert with_modalities.status_code == 201, with_modalities.text
+    rejected = await client.put(
+        "/api/v1/ai/assignments/text",
+        json={"scope": "user", "model_id": with_modalities.json()["id"]},
+        headers=auth_headers,
+    )
+    assert rejected.status_code == 400, rejected.text
+    assert "embeddings" in rejected.json()["detail"]
+    assert rejected.json()["detail"] != "task requires the 'text' capability"
+
+    accepted_multimodal = await client.put(
+        "/api/v1/ai/assignments/embeddings",
+        json={"scope": "user", "model_id": with_modalities.json()["id"]},
+        headers=auth_headers,
+    )
+    assert accepted_multimodal.status_code == 200, accepted_multimodal.text
