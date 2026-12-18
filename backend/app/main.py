@@ -11,6 +11,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.v1 import api_router
+from app.api.v1.deprecations import (
+    DEPRECATION_HEADER,
+    SUCCESSOR_LINK_CANONICAL,
+    SUNSET_HEADER,
+    response_link_header,
+)
 from app.auth.install import install_identity
 from app.core.boot import configure_logging, validate_boot_config
 from app.core.config import Settings, settings
@@ -64,6 +70,61 @@ def _find_spa_dist() -> Path | None:
         if (candidate / "index.html").is_file():
             return candidate
     return None
+
+
+class _McpSlashMiddleware:
+    """Serve the MCP mount roots without Starlette trailing-slash redirects.
+
+    Runs after the auth-kit route classifier (which normalizes one trailing
+    slash) and before routing, so the mounted FastMCP ASGI app receives its
+    root path without a 307.
+    """
+
+    _ROOTS = ("/mcp", "/api/v1/mcp-server")
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") == "http":
+            path = scope.get("path", "")
+            if path in self._ROOTS:
+                scope = {**scope, "path": path + "/", "raw_path": (path + "/").encode()}
+        await self.app(scope, receive, send)
+
+
+class _McpAliasHeadersMiddleware:
+    """Product-local /mcp alias headers + telemetry (canonical stays clean)."""
+
+    def __init__(self, app, *, logger: logging.Logger) -> None:
+        self.app = app
+        self.logger = logger
+
+    @staticmethod
+    def _is_alias(path: str) -> bool:
+        return path == "/mcp" or path.startswith("/mcp/")
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http" or not self._is_alias(scope.get("path", "")):
+            await self.app(scope, receive, send)
+            return
+        self.logger.info(
+            "alias_route_hit product=career alias=/mcp canonical=%s method=%s",
+            SUCCESSOR_LINK_CANONICAL,
+            scope.get("method", "GET"),
+        )
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                from starlette.datastructures import MutableHeaders
+
+                headers = MutableHeaders(scope=message)
+                headers["Deprecation"] = DEPRECATION_HEADER
+                headers["Sunset"] = SUNSET_HEADER
+                headers["Link"] = response_link_header(SUCCESSOR_LINK_CANONICAL)
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
 
 
 @asynccontextmanager
@@ -211,8 +272,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # §15 binding runs INSIDE session enforcement: the auth kit mounts
     # after this line, so its middleware wraps the binding one and the
     # verified `nx_principal` is in scope state when we read it (study's
-    # ordering).
+    # ordering). The MCP slash normalizer sits after RouteClass (which
+    # strips trailing slashes) and before routing.
     application.add_middleware(ProfileBindingMiddleware)
+    application.add_middleware(_McpSlashMiddleware)
 
     # Production boot guards (ADR-0028): fail fast BEFORE the keyring is
     # built, so weak/partial pins die with BootConfigError's guidance
@@ -224,7 +287,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         logger.critical("Refusing to boot: %s", exc)
         raise
 
-    install_identity(application, settings)
+    install_identity(application, settings, spa_build=_find_spa_dist() is not None)
 
     @application.exception_handler(AccountLockedError)
     async def account_locked_handler(request: Request, exc: AccountLockedError):
@@ -340,28 +403,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application.include_router(api_router)
 
-    # MCP server: the registry projection over Streamable HTTP,
-    # token-authenticated and rate-limited — mounted, not routed. The
-    # inner app serves at its root (the mount strips `/mcp`), and its
-    # lifespan owns the session manager's task group, so it is composed
-    # into the app lifespan below.
+    # MCP server: one FastMCP app/verifier/lifespan/rate-limiter at the
+    # canonical mount and the local-only /mcp alias. The inner app serves
+    # at its root (the mount strips the prefix), and its lifespan owns the
+    # session manager's task group, composed into the app lifespan below.
     from app.ai.mcp_server import build_mcp_asgi_app
 
     mcp_asgi = build_mcp_asgi_app()
-
-    class _McpSlashMiddleware:
-        """Serve ``/mcp`` without Starlette's trailing-slash redirect."""
-
-        def __init__(self, app) -> None:
-            self.app = app
-
-        async def __call__(self, scope, receive, send):
-            if scope.get("type") == "http" and scope.get("path") == "/mcp":
-                scope = {**scope, "path": "/mcp/", "raw_path": b"/mcp/"}
-            await self.app(scope, receive, send)
-
-    application.add_middleware(_McpSlashMiddleware)
-    application.mount("/mcp", mcp_asgi)
+    application.state.mcp_asgi = mcp_asgi
+    application.mount("/api/v1/mcp-server", mcp_asgi, name="mcp_server")
+    application.mount("/mcp", mcp_asgi, name="mcp_alias")
+    application.add_middleware(_McpAliasHeadersMiddleware, logger=logger)
 
     _base_lifespan = application.router.lifespan_context
 

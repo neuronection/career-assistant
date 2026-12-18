@@ -105,3 +105,49 @@ async def test_unrelated_path_emits_no_record(client, auth_headers, caplog):
 
     assert response.status_code == 200, response.text
     assert _hits(caplog) == []
+
+
+async def test_exact_legacy_mcp_routes_are_deprecated_with_telemetry(
+    client, client_admin_headers, caplog
+):
+    caplog.set_level(logging.INFO, logger=LOGGER_NAME)
+    status = await client.get("/api/v1/ai/mcp/status", headers=client_admin_headers)
+    assert status.status_code == 200, status.text
+    assert status.headers["Deprecation"] == DEPRECATION
+    assert status.headers["Sunset"] == SUNSET
+    assert status.headers["Link"] == '</api/v1/admin/mcp-server>; rel="successor-version"'
+    hits = _hits(caplog)
+    assert len(hits) == 1
+    assert hits[0].getMessage() == (
+        "alias_route_hit product=career alias=/api/v1/ai/mcp/status "
+        "canonical=/api/v1/admin/mcp-server method=GET"
+    )
+
+    caplog.clear()
+    tokens = await client.get("/api/v1/ai/mcp/tokens", headers=client_admin_headers)
+    assert tokens.status_code == 200, tokens.text
+    assert tokens.headers["Deprecation"] == DEPRECATION
+    assert tokens.headers["Link"] == '</api/v1/me/mcp-clients>; rel="successor-version"'
+    tokens_hits = _hits(caplog)
+    assert len(tokens_hits) == 1
+    assert tokens_hits[0].getMessage() == (
+        "alias_route_hit product=career alias=/api/v1/ai/mcp/tokens "
+        "canonical=/api/v1/me/mcp-clients method=GET"
+    )
+
+
+async def test_mcp_bridge_and_new_admin_routes_are_not_deprecated(
+    client, client_admin_headers, caplog
+):
+    caplog.set_level(logging.INFO, logger=LOGGER_NAME)
+    bridge = await client.get("/api/v1/ai/mcp/servers", headers=client_admin_headers)
+    assert bridge.status_code == 200, bridge.text
+    assert "Deprecation" not in bridge.headers
+    assert "Sunset" not in bridge.headers
+    assert _hits(caplog) == []
+
+    canonical = await client.get("/api/v1/admin/mcp-server/status", headers=client_admin_headers)
+    assert canonical.status_code == 200, canonical.text
+    assert "Deprecation" not in canonical.headers
+    assert "Sunset" not in canonical.headers
+    assert _hits(caplog) == []

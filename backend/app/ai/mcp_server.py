@@ -1,39 +1,58 @@
-"""MCP server v2 (plan 119): the registry projected over the Model
-Context Protocol — tools, resources and prompts, token-scoped.
+"""Career MCP server (plan 258 T3.2): one FastMCP app at the canonical
+``/api/v1/mcp-server`` mount plus the local-only ``/mcp`` alias.
 
-Transport = Streamable HTTP mounted at ``/mcp`` (loopback in desktop /
-self-host deployments). Governance:
+Governance:
 
-- **Token auth** — bearer secrets live hashed in ``mcp_tokens`` (plan
-  113); rotation revokes the predecessor and links the chain. Every
-  verification re-reads the table, so revoke/rotate is live.
-- **Scopes are typed and enforced per component** — ``read`` exposes the
-  read-scope registry tools and the user-data resources; ``write`` (only
-  when the admin ``mcp.write_enabled`` switch is on) adds the write
-  tools. FastMCP auth checks filter both ``tools/list`` and every call.
-- **Same funnel** — handlers execute through the tool registry's
-  ``run_tool`` with their own DB session; every call is audited on the
-  ``mcp_tool_call`` ledger and budget-checked; the shared limiter wraps
-  the ASGI app per client host.
+- **Binding auth** — opaque bearer tokens resolve through
+  :mod:`app.services.mcp.bindings` (SHA-256 digests, epoch, expiry,
+  revocation, closed ``career.read``/``career.propose`` scopes); the user
+  and profile are server-derived from the binding, never request-selected.
+- **Explicit allowlist** — only :mod:`app.services.mcp.tool_allowlist`
+  entries are registered. Direct mutations, destructive cards, inference
+  and budget tools stay internal chat-only; ``profile_update`` is Class-B
+  proposal-only (``hitl=True``).
+- **Redacted audit** — every call lands on ``ai_generations`` and
+  ``mcp_audit_events`` with redacted args (ids/digests only).
+- **Same funnel** — handlers execute through ``run_tool``; the shared
+  limiter wraps the ASGI app per client host.
 """
+
+from __future__ import annotations
 
 import inspect
 import json
 import time
 import uuid
+from contextlib import asynccontextmanager
 from typing import Any
 
 from app.core.config import settings
 from app.middleware import RATE_LIMIT_POLICY
-from app.models.enums import McpTokenScope
+from app.services.mcp import audit as mcp_audit
+from app.services.mcp import bindings as mcp_bindings
+from app.services.mcp.tool_allowlist import (
+    is_allowed_tool,
+    tool_scope,
+)
 
-READ_SCOPE = McpTokenScope.READ.value
-WRITE_SCOPE = McpTokenScope.WRITE.value
+READ_SCOPE = mcp_bindings.CAREER_READ_SCOPE
+PROPOSE_SCOPE = mcp_bindings.CAREER_PROPOSE_SCOPE
+WRITE_SCOPE = PROPOSE_SCOPE
+
+_SESSION_FACTORY: Any | None = None
+
+
+def set_session_factory(factory: Any | None) -> None:
+    """Test/DI seam for the per-request MCP session factory."""
+    global _SESSION_FACTORY
+    _SESSION_FACTORY = factory
 
 
 def _session():
     """A fresh session for one MCP request (tests patch this seam so the
     server shares the test transaction)."""
+    if _SESSION_FACTORY is not None:
+        return _SESSION_FACTORY()
     from app.core.database import AsyncSessionLocal
 
     return AsyncSessionLocal()
@@ -52,14 +71,18 @@ def _claims(access=None) -> dict:
     return dict((token.claims or {}) if token is not None else {})
 
 
-def _bound_user(claims: dict) -> uuid.UUID | None:
-    value = claims.get("user_id")
+def _bound_uuid(claims: dict, name: str) -> uuid.UUID | None:
+    value = claims.get(name)
     if not value:
         return None
     try:
         return uuid.UUID(str(value))
-    except ValueError:
+    except (TypeError, ValueError):
         return None
+
+
+def _bound_user(claims: dict) -> uuid.UUID | None:
+    return _bound_uuid(claims, "user_id")
 
 
 def _token_of(context):
@@ -72,47 +95,59 @@ def _read_scope(context) -> bool:
     return bool(token is not None and READ_SCOPE in (token.scopes or []))
 
 
+def _propose_scope_sync(context) -> bool:
+    token = _token_of(context)
+    return bool(token is not None and PROPOSE_SCOPE in (token.scopes or []))
+
+
 def _bound_read_scope(context) -> bool:
     """Read scope AND a token bound to a user — the user-data resources."""
     token = _token_of(context)
     return _read_scope(context) and bool(_bound_user(dict(token.claims or {})))
 
 
-async def _write_scope(context) -> bool:
-    """Write scope AND the admin switch on (default OFF)."""
-    token = _token_of(context)
-    if not (token is not None and WRITE_SCOPE in (token.scopes or [])):
+async def _propose_scope(context) -> bool:
+    """Propose scope AND the admin proposal switch on."""
+    if not _propose_scope_sync(context):
         return False
     from app.services.admin import mcp_tokens
 
     async with _session() as db:
-        return await mcp_tokens.write_enabled(db)
+        return await mcp_tokens.propose_enabled(db)
 
 
 def token_verifier():
-    """Build the FastMCP token verifier over the ``mcp_tokens`` table."""
+    """FastMCP token verifier over product-owned client bindings."""
     from fastmcp.server.auth import TokenVerifier
 
     class InstanceTokenVerifier(TokenVerifier):
         async def verify_token(self, token: str):
             from fastmcp.server.auth.providers.jwt import AccessToken
+            from sqlalchemy.exc import SQLAlchemyError
 
-            from app.services.admin import mcp_tokens
-
-            async with _session() as db:
-                row = await mcp_tokens.resolve(db, token)
-                if row is None:
-                    return None
-                await db.commit()
-                claims = {
-                    "token_id": str(row.id),
-                    "user_id": str(row.user_id) if row.user_id is not None else None,
-                    "label": row.label,
-                }
-                scopes = list(row.scopes or [READ_SCOPE])
+            try:
+                async with _session() as db:
+                    resolved = await mcp_bindings.resolve_token(db, token)
+                    if resolved is None:
+                        return None
+                    await db.commit()
+                    binding = resolved.binding
+                    grant = resolved.grant
+                    claims = {
+                        "token_id": str(grant.id),
+                        "grant_id": str(grant.id),
+                        "binding_id": str(binding.id),
+                        "user_id": str(resolved.user_id) if resolved.user_id else None,
+                        "profile_id": str(resolved.profile_id) if resolved.profile_id else None,
+                        "label": binding.label,
+                        "legacy_local_only": bool(resolved.legacy_local_only),
+                    }
+                    scopes = list(resolved.scopes)
+            except (mcp_bindings.McpStoreUnavailable, SQLAlchemyError):
+                return None
             return AccessToken(
                 token=token,
-                client_id=f"mcp:{row.id}",
+                client_id=f"mcp:{binding.id}",
                 scopes=scopes,
                 claims=claims,
             )
@@ -124,6 +159,8 @@ async def _audit_call(
     db,
     *,
     user_id: uuid.UUID | None,
+    binding_id: uuid.UUID | None,
+    profile_id: uuid.UUID | None,
     token_label: str,
     request_id: str,
     tool_key: str,
@@ -132,36 +169,20 @@ async def _audit_call(
     error: str,
     duration_ms: float,
 ) -> None:
-    """One `mcp_tool_call` audit row (the recent-call view reads these)."""
-    from app.ai.gateway import _record
-    from app.models.enums import AITaskType
-
-    try:
-        await _record(
-            db,
-            user_id,
-            AITaskType.MCP_TOOL_CALL,
-            "http",
-            f"mcp-server:{token_label or 'unbound'}:{tool_key}",
-            {
-                "args": json.loads(json.dumps(args, default=str)),
-                "ok": ok,
-                "request_id": request_id,
-                "tool": tool_key,
-            },
-            None,
-            None,
-            duration_ms,
-            "ok" if ok else "error",
-            error,
-            model_name=token_label or "mcp",
-            provider_type="mcp",
-        )
-        await db.commit()
-    except Exception:
-        import logging
-
-        logging.getLogger(__name__).exception("mcp tool audit write failed")
+    """One redacted ``mcp_tool_call`` audit row."""
+    await mcp_audit.record_tool_call(
+        db,
+        user_id=user_id,
+        binding_id=binding_id,
+        profile_id=profile_id,
+        token_label=token_label,
+        request_id=request_id,
+        tool_key=tool_key,
+        args=args,
+        ok=ok,
+        error=error,
+        duration_ms=duration_ms,
+    )
 
 
 def _dynamic_handler(tool):
@@ -169,63 +190,83 @@ def _dynamic_handler(tool):
     input model, so FastMCP derives a flat JSON Schema for MCP clients."""
 
     async def handler(**kwargs):
-        from app.ai.budgets import enforce_budgets
         from app.ai.tools import run_tool
-        from app.models.enums import AITaskType
+        from app.core.profile_context import (
+            reset_active_profile,
+            reset_active_user,
+            set_active_profile,
+            set_active_user,
+        )
 
         claims = _claims()
         user_id = _bound_user(claims)
+        profile_id = _bound_uuid(claims, "profile_id")
+        binding_id = _bound_uuid(claims, "binding_id")
         label = str(claims.get("label") or "")
         request_id = str(uuid.uuid4())
+        if not is_allowed_tool(tool.key):
+            raise ValueError("Tool is not exposed over MCP")
         if tool.requires_user and user_id is None:
             raise ValueError(
-                "This tool requires a token bound to a user; mint one as a "
-                "signed-in admin in Settings → Tools → Connectors → MCP."
+                "This tool requires a token bound to a user; connect a client "
+                "from Settings → Tools → Connected clients."
             )
         started = time.monotonic()
-        async with _session() as db:
-            await enforce_budgets(db, AITaskType.MCP_TOOL_CALL, user_id)
-            try:
-                result = await run_tool(
-                    db,
-                    tool.key,
-                    user_id,
-                    args=dict(kwargs),
-                    source="mcp",
-                    origin={
-                        "channel": "mcp",
-                        "token_id": claims.get("token_id"),
-                        "token_label": label,
-                        "request_id": request_id,
-                        "tool": tool.key,
-                    },
-                )
-                payload = json.loads(json.dumps(result, default=str))
-            except Exception as exc:
+        user_token = set_active_user(str(user_id) if user_id else None)
+        profile_token = set_active_profile(str(profile_id) if profile_id else None)
+        try:
+            async with _session() as db:
+                try:
+                    result = await run_tool(
+                        db,
+                        tool.key,
+                        user_id,
+                        args=dict(kwargs),
+                        source="mcp",
+                        origin={
+                            "channel": "mcp",
+                            "token_id": claims.get("token_id"),
+                            "grant_id": claims.get("grant_id"),
+                            "binding_id": claims.get("binding_id"),
+                            "profile_id": claims.get("profile_id"),
+                            "token_label": label,
+                            "request_id": request_id,
+                            "tool": tool.key,
+                        },
+                    )
+                    payload = json.loads(json.dumps(result, default=str))
+                except Exception as exc:
+                    await _audit_call(
+                        db,
+                        user_id=user_id,
+                        binding_id=binding_id,
+                        profile_id=profile_id,
+                        token_label=label,
+                        request_id=request_id,
+                        tool_key=tool.key,
+                        args=kwargs,
+                        ok=False,
+                        error=f"{type(exc).__name__}: {exc}"[:1000],
+                        duration_ms=(time.monotonic() - started) * 1000,
+                    )
+                    raise
                 await _audit_call(
                     db,
                     user_id=user_id,
+                    binding_id=binding_id,
+                    profile_id=profile_id,
                     token_label=label,
                     request_id=request_id,
                     tool_key=tool.key,
                     args=kwargs,
-                    ok=False,
-                    error=f"{type(exc).__name__}: {exc}"[:1000],
+                    ok=True,
+                    error="",
                     duration_ms=(time.monotonic() - started) * 1000,
                 )
-                raise
-            await _audit_call(
-                db,
-                user_id=user_id,
-                token_label=label,
-                request_id=request_id,
-                tool_key=tool.key,
-                args=kwargs,
-                ok=True,
-                error="",
-                duration_ms=(time.monotonic() - started) * 1000,
-            )
-            return payload
+                return payload
+        finally:
+            reset_active_profile(profile_token)
+            reset_active_user(user_token)
 
     parameters = []
     annotations: dict[str, Any] = {}
@@ -261,47 +302,70 @@ def _registry_tool(key: str):
 
 
 async def _resource_payload(tool_key: str, args: dict | None = None) -> str:
-    """Run one read tool for the token-bound user and serialize it."""
+    """Run one read tool for the binding user/profile and serialize it."""
     from app.ai.tools import run_tool
+    from app.core.profile_context import (
+        reset_active_profile,
+        reset_active_user,
+        set_active_profile,
+        set_active_user,
+    )
 
+    if not is_allowed_tool(tool_key):
+        raise ValueError("Resource tool is not allowlisted")
     claims = _claims()
     user_id = _bound_user(claims)
+    profile_id = _bound_uuid(claims, "profile_id")
     if user_id is None:
         raise ValueError("This resource requires a token bound to a user")
-    async with _session() as db:
-        result = await run_tool(db, tool_key, user_id, args=args or {})
+    user_token = set_active_user(str(user_id) if user_id else None)
+    profile_token = set_active_profile(str(profile_id) if profile_id else None)
+    try:
+        async with _session() as db:
+            result = await run_tool(
+                db,
+                tool_key,
+                user_id,
+                args=args or {},
+                source="mcp",
+                origin={
+                    "channel": "mcp",
+                    "token_id": claims.get("token_id"),
+                    "binding_id": claims.get("binding_id"),
+                    "profile_id": claims.get("profile_id"),
+                    "tool": tool_key,
+                },
+            )
+    finally:
+        reset_active_profile(profile_token)
+        reset_active_user(user_token)
     return json.dumps(result, indent=2, default=str)
 
 
 def build_mcp_server():
-    """The FastMCP server: registry tools + resources + prompts."""
+    """The FastMCP server: allowlisted tools + resources + prompts."""
     from fastmcp import FastMCP
-
-    from app.ai.tools import list_tools
 
     mcp = FastMCP(
         "career-assistant",
         instructions=(
-            "Career Assistant exposes the user's own career data. Read tools "
-            "cover the catalog, live postings, profile digests, the "
-            "application tracker, deadlines, saved searches, market history "
-            "and fit breakdowns. Resources: career://profile, "
-            "career://applications, career://saved-searches, "
-            "career://cv/{id}. Prompts package the common flows. Write tools "
-            "appear only for a write-scope token while the admin switch is on, "
-            "and every write is an approval card — never a direct mutation."
+            "Career Assistant exposes the user's own career data. Only the "
+            "explicitly allowlisted read tools are available, plus the "
+            "proposal-only profile_update capability when the binding holds "
+            "career.propose: every change is an approval card, never a direct "
+            "mutation. Resources: career://profile, career://applications, "
+            "career://saved-searches, career://cv/{id}. Prompts package the "
+            "common flows."
         ),
         auth=token_verifier(),
     )
 
-    for tool_data in list_tools():
-        if tool_data.get("kind") != "tool":
+    for key in all_tools_in_order():
+        tool = _registry_tool(key)
+        if tool is None or tool.kind != "tool":
             continue
-        scope = tool_data["scope"]
-        if scope not in (READ_SCOPE, WRITE_SCOPE):
-            continue
-        tool = _registry_tool(tool_data["key"])
-        if tool is None:
+        scope = tool_scope(key)
+        if scope is None:
             continue
         from fastmcp.tools import Tool
 
@@ -310,7 +374,7 @@ def build_mcp_server():
                 _dynamic_handler(tool),
                 name=tool.key,
                 description=tool.description,
-                auth=_read_scope if scope == READ_SCOPE else _write_scope,
+                auth=_read_scope if scope == READ_SCOPE else _propose_scope,
             )
         )
 
@@ -365,7 +429,7 @@ def build_mcp_server():
             f"({posting_ref}) with get_posting, then my_fit_breakdown for the "
             "posting. Compare the posting's requirements with the CV's "
             "bullets and propose concrete bullet/template changes only "
-            "through the write tools, which always create approval cards. "
+            "through profile_update, which always creates an approval card. "
             "Never invent experience or metrics."
         )
 
@@ -400,6 +464,12 @@ def build_mcp_server():
     return mcp
 
 
+def all_tools_in_order() -> tuple[str, ...]:
+    from app.services.mcp.tool_allowlist import MCP_TOOL_ALLOWLIST
+
+    return MCP_TOOL_ALLOWLIST
+
+
 def _mcp_rate_limit_middleware(asgi_app):
     """Per-client-host rate limiting around the MCP ASGI app."""
 
@@ -430,16 +500,24 @@ def _mcp_rate_limit_middleware(asgi_app):
 
 
 def build_mcp_asgi_app():
-    """The rate-limited ASGI app to mount at ``/mcp``.
+    """The rate-limited ASGI app mounted at canonical and alias paths.
 
     The inner FastMCP HTTP app serves at its root because Starlette's
-    ``mount`` strips the ``/mcp`` prefix before dispatch; its ``lifespan``
+    ``mount`` strips the mount prefix before dispatch; its ``lifespan``
     is re-attached to the wrapper so the parent app can compose it (the
-    StreamableHTTP session manager's task group lives there).
+    StreamableHTTP session manager's task group lives there). The mount
+    lifespan runs the mandatory ``ensure_epoch_ready`` gate first.
     """
     inner = build_mcp_server().http_app(path="/")
     wrapped = _mcp_rate_limit_middleware(inner)
-    wrapped.lifespan = inner.lifespan
+
+    @asynccontextmanager
+    async def _lifespan(app):
+        await mcp_bindings.ensure_epoch_ready(initialize_if_missing=True)
+        async with inner.lifespan(app):
+            yield
+
+    wrapped.lifespan = _lifespan
     return wrapped
 
 

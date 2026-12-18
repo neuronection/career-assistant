@@ -60,6 +60,9 @@ ADMIN_AUDIT_ACTIONS = frozenset(
         "admin.mcp.token.mint",
         "admin.mcp.token.rotate",
         "admin.mcp.token.revoke",
+        "admin.mcp_server.update",
+        "admin.mcp_server.reset_credential",
+        "admin.mcp_server.deactivate",
         "audit.read",
         "audit.export",
         # Plan 87a admin persona mutations (same transaction as the row).

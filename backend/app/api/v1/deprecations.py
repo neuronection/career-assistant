@@ -42,6 +42,26 @@ ALIAS_CANONICAL: dict[str, str] = {
 _ALIAS_PREFIXES = tuple(sorted(ALIAS_CANONICAL, key=len, reverse=True))
 
 
+#: Plan 258: exact 258 legacy mcp_admin paths are product-scoped routes
+#: pointing at the new admin policy / Connected-clients surfaces.
+MCP_LEGACY_ADMIN_PATHS = frozenset(
+    {
+        "/api/v1/ai/mcp/status",
+        "/api/v1/ai/mcp/settings",
+        "/api/v1/ai/mcp/tools",
+        "/api/v1/ai/mcp/audit",
+    }
+)
+MCP_LEGACY_TOKEN_PREFIX = "/api/v1/ai/mcp/tokens"
+MCP_ADMIN_REPLACEMENT = "/api/v1/admin/mcp-server"
+MCP_CLIENTS_REPLACEMENT = "/api/v1/me/mcp-clients"
+SUCCESSOR_LINK_CANONICAL = "/api/v1/mcp-server"
+
+
+def response_link_header(canonical: str) -> str:
+    return f'<{canonical}>; rel="successor-version"'
+
+
 def canonical_alias(path: str) -> tuple[str, str]:
     """Resolve a request path to ``(alias_prefix, canonical_prefix)``.
 
@@ -51,6 +71,10 @@ def canonical_alias(path: str) -> tuple[str, str]:
     never enter the telemetry record. An unmatched path is its own alias
     with no canonical.
     """
+    if path in MCP_LEGACY_ADMIN_PATHS:
+        return path, MCP_ADMIN_REPLACEMENT
+    if path == MCP_LEGACY_TOKEN_PREFIX or path.startswith(MCP_LEGACY_TOKEN_PREFIX + "/"):
+        return MCP_LEGACY_TOKEN_PREFIX, MCP_CLIENTS_REPLACEMENT
     for prefix in _ALIAS_PREFIXES:
         if path == prefix or path.startswith(prefix + "/"):
             return prefix, ALIAS_CANONICAL[prefix]
@@ -68,12 +92,20 @@ def deprecation_headers(request: Request, response: Response) -> None:
     )
     response.headers["Deprecation"] = DEPRECATION_HEADER
     response.headers["Sunset"] = SUNSET_HEADER
+    if canonical:
+        response.headers["Link"] = response_link_header(canonical)
 
 
 __all__ = [
     "ALIAS_CANONICAL",
     "DEPRECATION_HEADER",
+    "MCP_ADMIN_REPLACEMENT",
+    "MCP_CLIENTS_REPLACEMENT",
+    "MCP_LEGACY_ADMIN_PATHS",
+    "MCP_LEGACY_TOKEN_PREFIX",
+    "SUCCESSOR_LINK_CANONICAL",
     "SUNSET_HEADER",
     "canonical_alias",
     "deprecation_headers",
+    "response_link_header",
 ]

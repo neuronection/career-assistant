@@ -119,7 +119,14 @@ TABLES = [
     "contacts",
     "user_path_flags",
     "label_overrides",
-    "mcp_tokens",
+    "mcp_audit_events",
+    "mcp_client_grants",
+    "mcp_replay_claims",
+    "mcp_revocations",
+    "mcp_revoked_epochs",
+    "mcp_revocation_meta",
+    "mcp_epoch_state",
+    "mcp_client_bindings",
     "user_feed_tokens",
     "followup_rules",
     "user_channel_configs",
@@ -607,7 +614,29 @@ class CleanJarClient(AsyncClient):
     mid-test switch of users must be deterministic. This mirrors the
     family test-client rule (handoff §5.10)."""
 
+    preserve_authorization: bool = False
+
+    @staticmethod
+    def _management_path(method: str, raw_path: str) -> bool:
+        path = raw_path.split("?", 1)[0]
+        try:
+            classification = app.state.route_classifier.classify(method, path)
+        except Exception:
+            return False
+        return classification.route_class == "management"
+
     async def send(self, request: httpx.Request, **kwargs) -> httpx.Response:
+        if (
+            not self.preserve_authorization
+            and request.headers.get("authorization", "").startswith("Bearer ")
+            and request.headers.get("cookie")
+            and self._management_path(request.method, request.url.path)
+            and request.headers["authorization"].count(".") == 2
+        ):
+            # Test helpers mint both a cookie session and a Bearer session
+            # token; management routes are browser-cookie-only (auth-kit
+            # rejects any Bearer there), so strip the duplicate test header.
+            request.headers.pop("authorization", None)
         response = await super().send(request, **kwargs)
         self.cookies.clear()
         return response
@@ -636,9 +665,17 @@ async def client(clean_db) -> AsyncGenerator[AsyncClient, None]:
         # §15 binding must read through the test's transaction too, or
         # profile rows created by routes stay invisible to the middleware.
         app.state.profile_sessions = lambda: _test_session(clean_db)
+
+    import app.ai.mcp_server as mcp_server_module
+
+    if IS_SQLITE:
+        mcp_server_module.set_session_factory(None)
+    else:
+        mcp_server_module.set_session_factory(lambda: _test_session(clean_db))
     transport = ASGITransport(app=app)
     async with CleanJarClient(transport=transport, base_url="http://test") as ac:
         yield ac
+    mcp_server_module.set_session_factory(None)
     app.dependency_overrides.clear()
     if hasattr(app.state, "profile_sessions"):
         delattr(app.state, "profile_sessions")
@@ -802,7 +839,7 @@ def session_headers(response, *, grant_config_proofs: bool = True) -> dict:
     Like `mint_session_headers`, the fixture session is pre-cleared for
     career's configuration step-ups unless the caller opts out.
     """
-    access = refresh = csrf = None
+    access = refresh = csrf = shell = marker = None
     for line in response.headers.get_list("set-cookie"):
         name, _, rest = line.partition("=")
         value = rest.split(";", 1)[0]
@@ -812,11 +849,19 @@ def session_headers(response, *, grant_config_proofs: bool = True) -> dict:
             refresh = value
         elif name.strip() == _cookie_csrf_name():
             csrf = value
+        elif name.strip() == "career_shell":
+            shell = value
+        elif name.strip() == "career_desktop_csp":
+            marker = value
     assert access, f"no session cookie in response: {response.headers.get_list('set-cookie')}"
     cookie = f"{_cookie_access_name()}={access}"
     if refresh:
         cookie += f"; {_cookie_refresh_name()}={refresh}"
     cookie += f"; {_cookie_csrf_name()}={csrf}"
+    if shell:
+        cookie += f"; career_shell={shell}"
+    if marker:
+        cookie += f"; career_desktop_csp={marker}"
     headers = {
         "Cookie": cookie,
         "X-CSRF-Token": csrf or "",

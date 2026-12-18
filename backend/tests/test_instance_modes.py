@@ -17,6 +17,25 @@ from app.core.database import AuthSessionLocal
 from tests.conftest import CleanJarClient, session_headers
 
 PASSWORD = "supersecret1"
+LOOPBACK_HOST = "127.0.0.1:8090"
+LOOPBACK_ORIGIN = f"http://{LOOPBACK_HOST}"
+
+
+async def _desktop_exchange(application, client, **extra_headers):
+    code = application.state.auth.issue_shell_code()
+    headers = {"Origin": LOOPBACK_ORIGIN, **extra_headers}
+    return await client.post("/api/v1/auth/desktop/exchange", json={"code": code}, headers=headers)
+
+
+def _shell_cookie_headers(application, *, extra: str = "") -> dict[str, str]:
+    store = application.state.auth.shell_bootstrap
+    cookie = (
+        f"career_shell={store.shell_token_value}; career_desktop_csp={store.marker_token_value}"
+    )
+    if extra:
+        cookie = f"{cookie}; {extra}"
+    return {"Cookie": cookie}
+
 
 # Every test here implements identity-auth §18.6 (instance modes, §4)
 # through career's real boot paths — the family contract drift gate.
@@ -167,7 +186,7 @@ async def test_exchange_absent_on_server_entrypoint(client):
 def desktop_factory(monkeypatch, tmp_path):
     """Build desktop-mode apps (identity_mode=desktop + CAREER_SHELL=1,
     the shell.py attachment flag ⇒ shell secret + DIM exchange). Returns
-    make(auth_mode_env) → (app, client, secret)."""
+    make(auth_mode_env) → (app, loopback client, auth kit)."""
     from app.desktop import shell_token
 
     monkeypatch.setenv("CAREER_SHELL", "1")
@@ -176,31 +195,28 @@ def desktop_factory(monkeypatch, tmp_path):
         application = _boot_app(
             monkeypatch, tmp_path, identity_mode="desktop", auth_mode=auth_mode_env
         )
-        secret = shell_token.current()
-        assert secret
-        client = CleanJarClient(transport=ASGITransport(app=application), base_url="http://test")
-        return application, client, secret
+        assert application.state.auth.shell_attached is True
+        client = CleanJarClient(transport=ASGITransport(app=application), base_url=LOOPBACK_ORIGIN)
+        return application, client, application.state.auth
 
     yield make
     shell_token.reset()
 
 
 async def test_desktop_open_exchanges_the_implicit_owner(desktop_factory):
-    application, client, secret = desktop_factory()
-    assert application.state.auth.config.identity_mode == "desktop", (
-        "CAREER_IDENTITY_MODE rides the §16 map"
-    )
-    assert application.state.auth.config.require_shell_secret is True, (
+    application, client, kit = desktop_factory()
+    assert kit.config.identity_mode == "desktop", "CAREER_IDENTITY_MODE rides the §16 map"
+    assert kit.config.require_shell_secret is True, (
         "the computed §11 value must reach the kit config (S11)"
     )
 
-    # The gate is the per-boot shell secret (§11.1): no/wrong token ⇒ 403.
+    # The shell gate is the server-set shell cookie (§11.1): missing ⇒ 403.
     assert (await client.get("/api/v1/auth/me")).status_code == 403
     assert (
-        await client.get("/api/v1/auth/me", headers={"X-Shell-Token": "wrong"})
+        await client.get("/api/v1/auth/me", headers={"Cookie": "career_shell=wrong"})
     ).status_code == 403
 
-    exchange = await client.post("/api/v1/auth/desktop/exchange", headers={"X-Shell-Token": secret})
+    exchange = await _desktop_exchange(application, client)
     assert exchange.status_code == 200, exchange.text
     body = exchange.json()
     assert body["email"] == "owner@local"
@@ -208,7 +224,8 @@ async def test_desktop_open_exchanges_the_implicit_owner(desktop_factory):
     assert body["is_active"] is True
 
     headers = session_headers(exchange)
-    me = await client.get("/api/v1/auth/me", headers=headers | {"X-Shell-Token": secret})
+    assert "career_shell=" in headers["Cookie"]
+    me = await client.get("/api/v1/auth/me", headers=headers)
     assert me.status_code == 200
     assert me.json()["email"] == "owner@local"
 
@@ -219,8 +236,8 @@ async def test_desktop_open_exchanges_the_implicit_owner(desktop_factory):
 
 
 async def test_desktop_open_needs_no_login_routes_but_mints_local_boot(desktop_factory):
-    application, client, secret = desktop_factory()
-    exchange = await client.post("/api/v1/auth/desktop/exchange", headers={"X-Shell-Token": secret})
+    application, client, _kit = desktop_factory()
+    exchange = await _desktop_exchange(application, client)
     token = session_headers(exchange)["Authorization"].split(" ", 1)[1]
     from nx_auth.tokens import AuthMode, TokenKind, verify_token
 
@@ -230,33 +247,29 @@ async def test_desktop_open_needs_no_login_routes_but_mints_local_boot(desktop_f
 
 
 async def test_desktop_authenticated_requires_login(desktop_factory):
-    _application, client, secret = desktop_factory(auth_mode_env="authenticated")
+    application, client, _kit = desktop_factory(auth_mode_env="authenticated")
     assert _store().get("auth_mode") == "authenticated", (
         "S13 — desktop + CAREER_AUTH_MODE=authenticated seeds authenticated"
     )
 
     # DIM does not apply (§4.3) — the exchange endpoint answers 404 …
-    exchange = await client.post("/api/v1/auth/desktop/exchange", headers={"X-Shell-Token": secret})
+    exchange = await client.post("/api/v1/auth/desktop/exchange", json={"code": "x"})
     assert exchange.status_code == 404
 
-    # … and login is the boot flow.
-    anonymous = await client.get("/api/v1/auth/me", headers={"X-Shell-Token": secret})
+    # … and login is the boot flow (the shell gate still needs a shell cookie).
+    anonymous = await client.get("/api/v1/auth/me", headers=_shell_cookie_headers(application))
     assert anonymous.status_code == 401
     registered = await client.post(
         "/api/v1/auth/register",
         json={"email": "desk@example.com", "password": PASSWORD},
-        headers={"X-Shell-Token": secret},
     )
     assert registered.status_code == 201
-    me = await client.get(
-        "/api/v1/auth/me",
-        headers=session_headers(registered) | {"X-Shell-Token": secret},
-    )
+    me = await client.get("/api/v1/auth/me", headers=session_headers(registered))
     assert me.status_code == 200
 
 
 async def test_desktop_authenticated_rejects_local_boot(desktop_factory):
-    application, client, secret = desktop_factory(auth_mode_env="authenticated")
+    application, client, _kit = desktop_factory(auth_mode_env="authenticated")
     token = _mint_token(
         application,
         kind="session",
@@ -265,20 +278,19 @@ async def test_desktop_authenticated_rejects_local_boot(desktop_factory):
     )
     response = await client.get(
         "/api/v1/auth/me",
-        headers={"Cookie": f"career_access={token}", "X-Shell-Token": secret},
+        headers=_shell_cookie_headers(application, extra=f"career_access={token}"),
     )
     assert response.status_code == 401, "no local-boot token is ever valid here (§11.5)"
 
 
 async def test_shell_secret_gates_every_api_request(desktop_factory):
-    _application, client, _secret = desktop_factory()
+    _application, client, _kit = desktop_factory()
     for method, path in (
         ("GET", "/api/v1/auth/me"),
-        ("POST", "/api/v1/auth/login"),
         ("GET", "/api/v1/me/bootstrap"),
     ):
         denied = await client.request(method, path, headers={"Cookie": "career_access=x"})
-        assert denied.status_code == 403, f"{method} {path} without the shell secret"
+        assert denied.status_code == 403, f"{method} {path} without the shell cookie"
     # The liveness probe stays reachable (outside /api — §11 gates API traffic).
     assert (await client.get("/health")).status_code == 200
 
@@ -337,9 +349,9 @@ async def test_env_require_shell_secret_never_arms_the_gate(monkeypatch, tmp_pat
 async def test_instance_mode_reads_are_per_request(desktop_factory):
     """§4.2 — enforcement derives from live DB state, never a boot
     snapshot: flipping auth_mode invalidates local-boot immediately."""
-    _application, client, secret = desktop_factory()
-    exchange = await client.post("/api/v1/auth/desktop/exchange", headers={"X-Shell-Token": secret})
-    headers = session_headers(exchange) | {"X-Shell-Token": secret}
+    application, client, _kit = desktop_factory()
+    exchange = await _desktop_exchange(application, client)
+    headers = session_headers(exchange)
     assert (await client.get("/api/v1/auth/me", headers=headers)).status_code == 200
 
     _store().set("auth_mode", "authenticated")
@@ -366,9 +378,9 @@ async def test_admin_instance_transition_round_trip(desktop_factory):
     (§4.5 `open → authenticated`), then confirms the password to go back
     open; a wrong password never flips anything. Server entrypoints
     refuse `open` outright (pinned in test_server_never_runs_open)."""
-    _application, client, secret = desktop_factory()
-    exchange = await client.post("/api/v1/auth/desktop/exchange", headers={"X-Shell-Token": secret})
-    dim_headers = session_headers(exchange) | {"X-Shell-Token": secret}
+    application, client, _kit = desktop_factory()
+    exchange = await _desktop_exchange(application, client)
+    dim_headers = session_headers(exchange)
     assert _store().get("auth_mode") == "open"
 
     to_auth = await client.patch(
@@ -383,10 +395,9 @@ async def test_admin_instance_transition_round_trip(desktop_factory):
     login = await client.post(
         "/api/v1/auth/login",
         json={"email": "owner@local", "password": "supersecret1"},
-        headers={"X-Shell-Token": secret},
     )
     assert login.status_code == 200, login.text
-    authed_headers = session_headers(login) | {"X-Shell-Token": secret}
+    authed_headers = session_headers(login)
 
     wrong = await client.patch(
         "/api/v1/admin/instance",
@@ -409,9 +420,9 @@ async def test_admin_instance_open_refused_with_other_users(desktop_factory):
     """S14 — multi-user instances cannot go open (§4.5 refusal rail):
     the password-confirmed flip is refused while another user row
     exists, and succeeds once the account is gone."""
-    _application, client, secret = desktop_factory()
-    exchange = await client.post("/api/v1/auth/desktop/exchange", headers={"X-Shell-Token": secret})
-    dim_headers = session_headers(exchange) | {"X-Shell-Token": secret}
+    application, client, _kit = desktop_factory()
+    exchange = await _desktop_exchange(application, client)
+    dim_headers = session_headers(exchange)
     assert (
         await client.patch(
             "/api/v1/admin/instance",
@@ -424,17 +435,15 @@ async def test_admin_instance_open_refused_with_other_users(desktop_factory):
         await client.post(
             "/api/v1/auth/login",
             json={"email": "owner@local", "password": "supersecret1"},
-            headers={"X-Shell-Token": secret},
         )
-    ) | {"X-Shell-Token": secret}
+    )
 
     registered = await client.post(
         "/api/v1/auth/register",
         json={"email": "second@example.com", "password": "supersecret1"},
-        headers={"X-Shell-Token": secret},
     )
     assert registered.status_code == 201, registered.text
-    second = session_headers(registered) | {"X-Shell-Token": secret}
+    second = session_headers(registered)
 
     refused = await client.patch(
         "/api/v1/admin/instance",

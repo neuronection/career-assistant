@@ -250,22 +250,23 @@ async def test_web_csp_stays_strict(client):
 
 @pytest.mark.contract  # §18.21 — eval only under the per-boot marker (H2)
 async def test_desktop_shell_query_gets_eval_csp(client):
-    """The per-boot shell token unlocks the desktop CSP variant; old tokens
-    die with the next issue() (token rotates per boot)."""
+    """The boot-bound HttpOnly desktop CSP marker cookie unlocks eval;
+    the legacy ``?shell=`` query is ignored and stale markers stay strict."""
     from app.desktop import shell_token
 
+    kit = auth_kit()
     token = shell_token.issue()
     try:
-        response = await client.get(f"/health?shell={token}")
-        csp = response.headers["content-security-policy"]
-        assert "script-src 'self' 'unsafe-eval';" in csp
+        query_only = await client.get(f"/health?shell={token}")
+        assert "unsafe-eval" not in query_only.headers["content-security-policy"]
 
-        rotated = shell_token.issue()
-        stale = await client.get(f"/health?shell={token}")
+        marker = kit.shell_bootstrap.marker_token_value
+        response = await client.get("/health", headers={"Cookie": f"career_desktop_csp={marker}"})
+        assert "script-src 'self' 'unsafe-eval';" in response.headers["content-security-policy"]
+
+        kit.shell_bootstrap.rotate_session_marker()
+        stale = await client.get("/health", headers={"Cookie": f"career_desktop_csp={marker}"})
         assert "unsafe-eval" not in stale.headers["content-security-policy"]
-
-        fresh = await client.get(f"/health?shell={rotated}")
-        assert "unsafe-eval" in fresh.headers["content-security-policy"]
     finally:
         shell_token.reset()
 

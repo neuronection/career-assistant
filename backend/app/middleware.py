@@ -51,8 +51,12 @@ RATE_LIMIT_POLICY = RateLimitPolicy(
 )
 
 #: Career's header policy (D4): the family CSP template — web strict,
-#: desktop variant ONLY under the valid per-boot `?shell=` marker.
-HEADER_POLICY = HeaderPolicy(web_csp=web_csp(), desktop_csp=desktop_csp())
+#: desktop variant ONLY under the valid server-set HttpOnly marker cookie.
+HEADER_POLICY = HeaderPolicy(
+    web_csp=web_csp(),
+    desktop_csp=desktop_csp(),
+    marker_cookie="career_desktop_csp",
+)
 
 
 def client_identity(scope: dict[str, Any]) -> str:
@@ -90,13 +94,23 @@ def api_bucket_for(scope: dict[str, Any]) -> str | None:
     return "DEFAULT"
 
 
+def _desktop_marker_predicate(application):
+    def _valid(marker: str | None) -> bool:
+        kit = getattr(application.state, "auth", None)
+        if kit is None:
+            return False
+        return bool(kit.desktop_csp_marker_valid(marker))
+
+    return _valid
+
+
 def mount_rate_limiting(application) -> None:
     """Mount the kit limiter + security headers (plan 21 adoption)."""
     mount_rate_limit(application, policy=RATE_LIMIT_POLICY, bucket_for=api_bucket_for)
     application.add_middleware(
         SecurityHeadersMiddleware,
         policy=HEADER_POLICY,
-        desktop_marker=_shell_marker,
+        desktop_marker=_desktop_marker_predicate(application),
     )
     # Outer wrapper: the version preview is a raw HTML document served from
     # the API origin; it must not inherit the SPA's script-capable CSP.
@@ -164,6 +178,7 @@ PROFILE_BIND_EXEMPT_PREFIXES = (
     "/api/v1/health",
     "/api/v1/instance",
     "/api/v1/shell",
+    "/api/v1/mcp-server",
 )
 
 
@@ -235,6 +250,13 @@ class ProfileBindingMiddleware:
             return
         path = scope.get("path", "")
         if not path.startswith("/api/"):
+            await self.app(scope, receive, send)
+            return
+        route_class = (scope.get("state") or {}).get("nx_route_class")
+        if route_class in ("public", "machine", "bootstrap"):
+            # Public endpoint-token/OAuth routes, machine MCP bindings and
+            # bootstrap exchanges derive their subject server-side (or have
+            # none); they never take a request-selected profile header.
             await self.app(scope, receive, send)
             return
         headers = {

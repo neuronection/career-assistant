@@ -117,13 +117,6 @@ class BackgroundJobStatus(StrEnum):
     CANCELLED = "cancelled"
 
 
-class McpTokenScope(StrEnum):
-    """Closed MCP token scope vocabulary; `write` ships with 119's tools."""
-
-    READ = "read"
-    WRITE = "write"
-
-
 class FeedTokenKind(StrEnum):
     """Signed-subscription flavours (calendar feed, RSS)."""
 

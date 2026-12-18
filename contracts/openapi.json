@@ -17281,20 +17281,126 @@
         "title": "MatchStatus",
         "type": "string"
       },
-      "McpSettingsIn": {
-        "description": "The admin write-scope switch (default OFF).",
+      "McpClientIn": {
         "properties": {
+          "expires_in_days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires In Days"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Label",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "title": "McpClientIn",
+        "type": "object"
+      },
+      "McpExchangeIn": {
+        "properties": {
+          "code": {
+            "maxLength": 512,
+            "minLength": 8,
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "McpExchangeIn",
+        "type": "object"
+      },
+      "McpPairIn": {
+        "properties": {
+          "expires_in_days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires In Days"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Label",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "title": "McpPairIn",
+        "type": "object"
+      },
+      "McpSettingsIn": {
+        "properties": {
+          "propose_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Propose Enabled"
+          },
           "write_enabled": {
-            "default": false,
-            "title": "Write Enabled",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Write Enabled"
           }
         },
         "title": "McpSettingsIn",
         "type": "object"
       },
       "McpTokenIn": {
-        "description": "Mint request: a human label plus the closed scope list.",
         "properties": {
           "label": {
             "default": "",
@@ -39558,6 +39664,383 @@
         ]
       }
     },
+    "/api/v1/admin/mcp-server/audit": {
+      "get": {
+        "operationId": "admin_mcp_audit_api_v1_admin_mcp_server_audit_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Admin Mcp Audit Api V1 Admin Mcp Server Audit Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Mcp Audit",
+        "tags": [
+          "mcp-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/mcp-server/clients": {
+      "get": {
+        "operationId": "admin_list_clients_api_v1_admin_mcp_server_clients_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Admin List Clients Api V1 Admin Mcp Server Clients Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Admin List Clients",
+        "tags": [
+          "mcp-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/mcp-server/clients/{binding_id}": {
+      "delete": {
+        "operationId": "admin_revoke_client_api_v1_admin_mcp_server_clients__binding_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "binding_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Binding Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Revoke Client",
+        "tags": [
+          "mcp-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/mcp-server/clients/{binding_id}/rotate": {
+      "post": {
+        "operationId": "admin_rotate_client_api_v1_admin_mcp_server_clients__binding_id__rotate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "binding_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Binding Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Rotate Client Api V1 Admin Mcp Server Clients  Binding Id  Rotate Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Rotate Client",
+        "tags": [
+          "mcp-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/mcp-server/legacy-tokens": {
+      "get": {
+        "operationId": "admin_legacy_tokens_api_v1_admin_mcp_server_legacy_tokens_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Admin Legacy Tokens Api V1 Admin Mcp Server Legacy Tokens Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Admin Legacy Tokens",
+        "tags": [
+          "mcp-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/mcp-server/legacy-tokens/{binding_id}": {
+      "delete": {
+        "operationId": "admin_revoke_legacy_token_api_v1_admin_mcp_server_legacy_tokens__binding_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "binding_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Binding Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Revoke Legacy Token",
+        "tags": [
+          "mcp-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/mcp-server/legacy-tokens/{binding_id}/rotate": {
+      "post": {
+        "operationId": "admin_rotate_legacy_token_api_v1_admin_mcp_server_legacy_tokens__binding_id__rotate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "binding_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Binding Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Rotate Legacy Token Api V1 Admin Mcp Server Legacy Tokens  Binding Id  Rotate Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Rotate Legacy Token",
+        "tags": [
+          "mcp-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/mcp-server/settings": {
+      "get": {
+        "operationId": "admin_mcp_settings_api_v1_admin_mcp_server_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Mcp Settings Api V1 Admin Mcp Server Settings Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Admin Mcp Settings",
+        "tags": [
+          "mcp-admin"
+        ]
+      },
+      "put": {
+        "operationId": "admin_update_mcp_settings_api_v1_admin_mcp_server_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Update Mcp Settings Api V1 Admin Mcp Server Settings Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Update Mcp Settings",
+        "tags": [
+          "mcp-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/mcp-server/status": {
+      "get": {
+        "operationId": "admin_mcp_status_api_v1_admin_mcp_server_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Mcp Status Api V1 Admin Mcp Server Status Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Admin Mcp Status",
+        "tags": [
+          "mcp-admin"
+        ]
+      }
+    },
+    "/api/v1/admin/mcp-server/tools": {
+      "get": {
+        "operationId": "admin_mcp_tools_api_v1_admin_mcp_server_tools_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Admin Mcp Tools Api V1 Admin Mcp Server Tools Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Admin Mcp Tools",
+        "tags": [
+          "mcp-admin"
+        ]
+      }
+    },
     "/api/v1/admin/notifications/broadcast": {
       "post": {
         "description": "`system_announcement` fan-out to every active user (admin only).",
@@ -46705,7 +47188,6 @@
     },
     "/api/v1/admin/tools/connectors/audit": {
       "get": {
-        "description": "Recent MCP server calls from the audit ledger.",
         "operationId": "mcp_audit_api_v1_admin_tools_connectors_audit_get",
         "parameters": [
           {
@@ -46756,7 +47238,6 @@
     },
     "/api/v1/admin/tools/connectors/settings": {
       "put": {
-        "description": "Flip the write-scope switch; write tools appear only while it is on.",
         "operationId": "update_mcp_settings_api_v1_admin_tools_connectors_settings_put",
         "requestBody": {
           "content": {
@@ -46800,7 +47281,6 @@
     },
     "/api/v1/admin/tools/connectors/status": {
       "get": {
-        "description": "Endpoint URL, write switch and the projected surface counts.",
         "operationId": "mcp_status_api_v1_admin_tools_connectors_status_get",
         "responses": {
           "200": {
@@ -46824,7 +47304,6 @@
     },
     "/api/v1/admin/tools/connectors/tokens": {
       "get": {
-        "description": "Token metadata, newest first \u2014 never the hash or plaintext.",
         "operationId": "list_mcp_tokens_api_v1_admin_tools_connectors_tokens_get",
         "responses": {
           "200": {
@@ -46849,7 +47328,6 @@
         ]
       },
       "post": {
-        "description": "Mint a token bound to the calling admin; the plaintext is here once.",
         "operationId": "mint_mcp_token_api_v1_admin_tools_connectors_tokens_post",
         "requestBody": {
           "content": {
@@ -46893,7 +47371,6 @@
     },
     "/api/v1/admin/tools/connectors/tokens/{token_id}": {
       "delete": {
-        "description": "Revoke a token (its next request answers 401).",
         "operationId": "revoke_mcp_token_api_v1_admin_tools_connectors_tokens__token_id__delete",
         "parameters": [
           {
@@ -46930,7 +47407,6 @@
     },
     "/api/v1/admin/tools/connectors/tokens/{token_id}/rotate": {
       "post": {
-        "description": "Revoke the token and return its successor's one-time plaintext.",
         "operationId": "rotate_mcp_token_api_v1_admin_tools_connectors_tokens__token_id__rotate_post",
         "parameters": [
           {
@@ -46976,7 +47452,6 @@
     },
     "/api/v1/admin/tools/connectors/tools": {
       "get": {
-        "description": "The live tool list with scopes (write tools only while enabled).",
         "operationId": "mcp_tools_api_v1_admin_tools_connectors_tools_get",
         "responses": {
           "200": {
@@ -48846,7 +49321,6 @@
     "/api/v1/ai/mcp/audit": {
       "get": {
         "deprecated": true,
-        "description": "Recent MCP server calls from the audit ledger.",
         "operationId": "mcp_audit_api_v1_ai_mcp_audit_get",
         "parameters": [
           {
@@ -49140,7 +49614,6 @@
     "/api/v1/ai/mcp/settings": {
       "put": {
         "deprecated": true,
-        "description": "Flip the write-scope switch; write tools appear only while it is on.",
         "operationId": "update_mcp_settings_api_v1_ai_mcp_settings_put",
         "requestBody": {
           "content": {
@@ -49185,7 +49658,6 @@
     "/api/v1/ai/mcp/status": {
       "get": {
         "deprecated": true,
-        "description": "Endpoint URL, write switch and the projected surface counts.",
         "operationId": "mcp_status_api_v1_ai_mcp_status_get",
         "responses": {
           "200": {
@@ -49210,7 +49682,6 @@
     "/api/v1/ai/mcp/tokens": {
       "get": {
         "deprecated": true,
-        "description": "Token metadata, newest first \u2014 never the hash or plaintext.",
         "operationId": "list_mcp_tokens_api_v1_ai_mcp_tokens_get",
         "responses": {
           "200": {
@@ -49236,7 +49707,6 @@
       },
       "post": {
         "deprecated": true,
-        "description": "Mint a token bound to the calling admin; the plaintext is here once.",
         "operationId": "mint_mcp_token_api_v1_ai_mcp_tokens_post",
         "requestBody": {
           "content": {
@@ -49281,7 +49751,6 @@
     "/api/v1/ai/mcp/tokens/{token_id}": {
       "delete": {
         "deprecated": true,
-        "description": "Revoke a token (its next request answers 401).",
         "operationId": "revoke_mcp_token_api_v1_ai_mcp_tokens__token_id__delete",
         "parameters": [
           {
@@ -49319,7 +49788,6 @@
     "/api/v1/ai/mcp/tokens/{token_id}/rotate": {
       "post": {
         "deprecated": true,
-        "description": "Revoke the token and return its successor's one-time plaintext.",
         "operationId": "rotate_mcp_token_api_v1_ai_mcp_tokens__token_id__rotate_post",
         "parameters": [
           {
@@ -49366,7 +49834,6 @@
     "/api/v1/ai/mcp/tools": {
       "get": {
         "deprecated": true,
-        "description": "The live tool list with scopes (write tools only while enabled).",
         "operationId": "mcp_tools_api_v1_ai_mcp_tools_get",
         "responses": {
           "200": {
@@ -61001,6 +61468,30 @@
         ]
       }
     },
+    "/api/v1/mcp-server/descriptor": {
+      "get": {
+        "description": "Canonical session-only MCP server descriptor (never the machine mount).",
+        "operationId": "mcp_server_descriptor_api_v1_mcp_server_descriptor_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Mcp Server Descriptor Api V1 Mcp Server Descriptor Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Mcp Server Descriptor",
+        "tags": [
+          "mcp-server"
+        ]
+      }
+    },
     "/api/v1/me": {
       "delete": {
         "operationId": "delete_me_api_v1_me_delete",
@@ -63905,6 +64396,301 @@
         "summary": "Put Locale",
         "tags": [
           "me"
+        ]
+      }
+    },
+    "/api/v1/me/mcp-clients": {
+      "get": {
+        "operationId": "list_my_clients_api_v1_me_mcp_clients_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response List My Clients Api V1 Me Mcp Clients Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List My Clients",
+        "tags": [
+          "mcp-clients"
+        ]
+      },
+      "post": {
+        "operationId": "create_my_client_api_v1_me_mcp_clients_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpClientIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Create My Client Api V1 Me Mcp Clients Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create My Client",
+        "tags": [
+          "mcp-clients"
+        ]
+      }
+    },
+    "/api/v1/me/mcp-clients/exchange": {
+      "post": {
+        "description": "Exact bootstrap exchange: loopback/JSON/Origin enforced by auth-kit.",
+        "operationId": "exchange_pairing_code_api_v1_me_mcp_clients_exchange_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpExchangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Exchange Pairing Code Api V1 Me Mcp Clients Exchange Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Exchange Pairing Code",
+        "tags": [
+          "mcp-clients"
+        ]
+      }
+    },
+    "/api/v1/me/mcp-clients/pair": {
+      "post": {
+        "operationId": "pair_my_client_api_v1_me_mcp_clients_pair_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpPairIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Pair My Client Api V1 Me Mcp Clients Pair Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pair My Client",
+        "tags": [
+          "mcp-clients"
+        ]
+      }
+    },
+    "/api/v1/me/mcp-clients/{binding_id}": {
+      "delete": {
+        "operationId": "revoke_my_client_api_v1_me_mcp_clients__binding_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "binding_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Binding Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke My Client",
+        "tags": [
+          "mcp-clients"
+        ]
+      }
+    },
+    "/api/v1/me/mcp-clients/{binding_id}/audit": {
+      "get": {
+        "operationId": "my_client_audit_api_v1_me_mcp_clients__binding_id__audit_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "binding_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Binding Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response My Client Audit Api V1 Me Mcp Clients  Binding Id  Audit Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "My Client Audit",
+        "tags": [
+          "mcp-clients"
+        ]
+      }
+    },
+    "/api/v1/me/mcp-clients/{binding_id}/rotate": {
+      "post": {
+        "operationId": "rotate_my_client_api_v1_me_mcp_clients__binding_id__rotate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "binding_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Binding Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Rotate My Client Api V1 Me Mcp Clients  Binding Id  Rotate Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rotate My Client",
+        "tags": [
+          "mcp-clients"
         ]
       }
     },
@@ -71613,6 +72399,26 @@
         "summary": "Rankings",
         "tags": [
           "matching"
+        ]
+      }
+    },
+    "/api/v1/shell/exchange": {
+      "post": {
+        "description": "Exact shell re-arm / pre-login arm: sets only shell + marker cookies.\n\nNever mints, changes or clears a session.  Open desktop accepts the\none-time code proof without a session; any request presenting a session\ncookie must also prove a valid session plus the CSRF echo.",
+        "operationId": "shell_exchange_api_v1_shell_exchange_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Shell Exchange",
+        "tags": [
+          "shell"
         ]
       }
     },

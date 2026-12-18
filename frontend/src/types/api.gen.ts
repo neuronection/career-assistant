@@ -1568,6 +1568,177 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/mcp-server/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Mcp Audit */
+        get: operations["admin_mcp_audit_api_v1_admin_mcp_server_audit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/mcp-server/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin List Clients */
+        get: operations["admin_list_clients_api_v1_admin_mcp_server_clients_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/mcp-server/clients/{binding_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Admin Revoke Client */
+        delete: operations["admin_revoke_client_api_v1_admin_mcp_server_clients__binding_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/mcp-server/clients/{binding_id}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Rotate Client */
+        post: operations["admin_rotate_client_api_v1_admin_mcp_server_clients__binding_id__rotate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/mcp-server/legacy-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Legacy Tokens */
+        get: operations["admin_legacy_tokens_api_v1_admin_mcp_server_legacy_tokens_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/mcp-server/legacy-tokens/{binding_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Admin Revoke Legacy Token */
+        delete: operations["admin_revoke_legacy_token_api_v1_admin_mcp_server_legacy_tokens__binding_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/mcp-server/legacy-tokens/{binding_id}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Rotate Legacy Token */
+        post: operations["admin_rotate_legacy_token_api_v1_admin_mcp_server_legacy_tokens__binding_id__rotate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/mcp-server/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Mcp Settings */
+        get: operations["admin_mcp_settings_api_v1_admin_mcp_server_settings_get"];
+        /** Admin Update Mcp Settings */
+        put: operations["admin_update_mcp_settings_api_v1_admin_mcp_server_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/mcp-server/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Mcp Status */
+        get: operations["admin_mcp_status_api_v1_admin_mcp_server_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/mcp-server/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Mcp Tools */
+        get: operations["admin_mcp_tools_api_v1_admin_mcp_server_tools_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/notifications/broadcast": {
         parameters: {
             query?: never;
@@ -4065,10 +4236,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Mcp Audit
-         * @description Recent MCP server calls from the audit ledger.
-         */
+        /** Mcp Audit */
         get: operations["mcp_audit_api_v1_admin_tools_connectors_audit_get"];
         put?: never;
         post?: never;
@@ -4086,10 +4254,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /**
-         * Update Mcp Settings
-         * @description Flip the write-scope switch; write tools appear only while it is on.
-         */
+        /** Update Mcp Settings */
         put: operations["update_mcp_settings_api_v1_admin_tools_connectors_settings_put"];
         post?: never;
         delete?: never;
@@ -4105,10 +4270,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Mcp Status
-         * @description Endpoint URL, write switch and the projected surface counts.
-         */
+        /** Mcp Status */
         get: operations["mcp_status_api_v1_admin_tools_connectors_status_get"];
         put?: never;
         post?: never;
@@ -4125,16 +4287,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Mcp Tokens
-         * @description Token metadata, newest first — never the hash or plaintext.
-         */
+        /** List Mcp Tokens */
         get: operations["list_mcp_tokens_api_v1_admin_tools_connectors_tokens_get"];
         put?: never;
-        /**
-         * Mint Mcp Token
-         * @description Mint a token bound to the calling admin; the plaintext is here once.
-         */
+        /** Mint Mcp Token */
         post: operations["mint_mcp_token_api_v1_admin_tools_connectors_tokens_post"];
         delete?: never;
         options?: never;
@@ -4152,10 +4308,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /**
-         * Revoke Mcp Token
-         * @description Revoke a token (its next request answers 401).
-         */
+        /** Revoke Mcp Token */
         delete: operations["revoke_mcp_token_api_v1_admin_tools_connectors_tokens__token_id__delete"];
         options?: never;
         head?: never;
@@ -4171,10 +4324,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Rotate Mcp Token
-         * @description Revoke the token and return its successor's one-time plaintext.
-         */
+        /** Rotate Mcp Token */
         post: operations["rotate_mcp_token_api_v1_admin_tools_connectors_tokens__token_id__rotate_post"];
         delete?: never;
         options?: never;
@@ -4189,10 +4339,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Mcp Tools
-         * @description The live tool list with scopes (write tools only while enabled).
-         */
+        /** Mcp Tools */
         get: operations["mcp_tools_api_v1_admin_tools_connectors_tools_get"];
         put?: never;
         post?: never;
@@ -4873,7 +5020,6 @@ export interface paths {
         /**
          * Mcp Audit
          * @deprecated
-         * @description Recent MCP server calls from the audit ledger.
          */
         get: operations["mcp_audit_api_v1_ai_mcp_audit_get"];
         put?: never;
@@ -4980,7 +5126,6 @@ export interface paths {
         /**
          * Update Mcp Settings
          * @deprecated
-         * @description Flip the write-scope switch; write tools appear only while it is on.
          */
         put: operations["update_mcp_settings_api_v1_ai_mcp_settings_put"];
         post?: never;
@@ -5000,7 +5145,6 @@ export interface paths {
         /**
          * Mcp Status
          * @deprecated
-         * @description Endpoint URL, write switch and the projected surface counts.
          */
         get: operations["mcp_status_api_v1_ai_mcp_status_get"];
         put?: never;
@@ -5021,14 +5165,12 @@ export interface paths {
         /**
          * List Mcp Tokens
          * @deprecated
-         * @description Token metadata, newest first — never the hash or plaintext.
          */
         get: operations["list_mcp_tokens_api_v1_ai_mcp_tokens_get"];
         put?: never;
         /**
          * Mint Mcp Token
          * @deprecated
-         * @description Mint a token bound to the calling admin; the plaintext is here once.
          */
         post: operations["mint_mcp_token_api_v1_ai_mcp_tokens_post"];
         delete?: never;
@@ -5050,7 +5192,6 @@ export interface paths {
         /**
          * Revoke Mcp Token
          * @deprecated
-         * @description Revoke a token (its next request answers 401).
          */
         delete: operations["revoke_mcp_token_api_v1_ai_mcp_tokens__token_id__delete"];
         options?: never;
@@ -5070,7 +5211,6 @@ export interface paths {
         /**
          * Rotate Mcp Token
          * @deprecated
-         * @description Revoke the token and return its successor's one-time plaintext.
          */
         post: operations["rotate_mcp_token_api_v1_ai_mcp_tokens__token_id__rotate_post"];
         delete?: never;
@@ -5089,7 +5229,6 @@ export interface paths {
         /**
          * Mcp Tools
          * @deprecated
-         * @description The live tool list with scopes (write tools only while enabled).
          */
         get: operations["mcp_tools_api_v1_ai_mcp_tools_get"];
         put?: never;
@@ -9278,6 +9417,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mcp-server/descriptor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mcp Server Descriptor
+         * @description Canonical session-only MCP server descriptor (never the machine mount).
+         */
+        get: operations["mcp_server_descriptor_api_v1_mcp_server_descriptor_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -10286,6 +10445,112 @@ export interface paths {
          */
         put: operations["put_locale_api_v1_me_locale_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mcp-clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List My Clients */
+        get: operations["list_my_clients_api_v1_me_mcp_clients_get"];
+        put?: never;
+        /** Create My Client */
+        post: operations["create_my_client_api_v1_me_mcp_clients_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mcp-clients/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exchange Pairing Code
+         * @description Exact bootstrap exchange: loopback/JSON/Origin enforced by auth-kit.
+         */
+        post: operations["exchange_pairing_code_api_v1_me_mcp_clients_exchange_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mcp-clients/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pair My Client */
+        post: operations["pair_my_client_api_v1_me_mcp_clients_pair_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mcp-clients/{binding_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke My Client */
+        delete: operations["revoke_my_client_api_v1_me_mcp_clients__binding_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mcp-clients/{binding_id}/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Client Audit */
+        get: operations["my_client_audit_api_v1_me_mcp_clients__binding_id__audit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mcp-clients/{binding_id}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rotate My Client */
+        post: operations["rotate_my_client_api_v1_me_mcp_clients__binding_id__rotate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12906,6 +13171,30 @@ export interface paths {
         get: operations["rankings_api_v1_rankings_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shell/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Shell Exchange
+         * @description Exact shell re-arm / pre-login arm: sets only shell + marker cookies.
+         *
+         *     Never mints, changes or clears a session.  Open desktop accepts the
+         *     one-time code proof without a session; any request presenting a session
+         *     cookie must also prove a valid session plus the CSRF echo.
+         */
+        post: operations["shell_exchange_api_v1_shell_exchange_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -20190,21 +20479,45 @@ export interface components {
          * @enum {string}
          */
         MatchStatus: "interested" | "considering" | "dismissed";
-        /**
-         * McpSettingsIn
-         * @description The admin write-scope switch (default OFF).
-         */
-        McpSettingsIn: {
+        /** McpClientIn */
+        McpClientIn: {
+            /** Expires In Days */
+            expires_in_days?: number | null;
             /**
-             * Write Enabled
-             * @default false
+             * Label
+             * @default
              */
-            write_enabled: boolean;
+            label: string;
+            /** Scopes */
+            scopes?: string[];
         };
-        /**
-         * McpTokenIn
-         * @description Mint request: a human label plus the closed scope list.
-         */
+        /** McpExchangeIn */
+        McpExchangeIn: {
+            /** Code */
+            code: string;
+            /** Label */
+            label?: string | null;
+        };
+        /** McpPairIn */
+        McpPairIn: {
+            /** Expires In Days */
+            expires_in_days?: number | null;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /** Scopes */
+            scopes?: string[];
+        };
+        /** McpSettingsIn */
+        McpSettingsIn: {
+            /** Propose Enabled */
+            propose_enabled?: boolean | null;
+            /** Write Enabled */
+            write_enabled?: boolean | null;
+        };
+        /** McpTokenIn */
         McpTokenIn: {
             /**
              * Label
@@ -29822,6 +30135,308 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_mcp_audit_api_v1_admin_mcp_server_audit_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_list_clients_api_v1_admin_mcp_server_clients_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+        };
+    };
+    admin_revoke_client_api_v1_admin_mcp_server_clients__binding_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                binding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_rotate_client_api_v1_admin_mcp_server_clients__binding_id__rotate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                binding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_legacy_tokens_api_v1_admin_mcp_server_legacy_tokens_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+        };
+    };
+    admin_revoke_legacy_token_api_v1_admin_mcp_server_legacy_tokens__binding_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                binding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_rotate_legacy_token_api_v1_admin_mcp_server_legacy_tokens__binding_id__rotate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                binding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_mcp_settings_api_v1_admin_mcp_server_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    admin_update_mcp_settings_api_v1_admin_mcp_server_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_mcp_status_api_v1_admin_mcp_server_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    admin_mcp_tools_api_v1_admin_mcp_server_tools_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
                 };
             };
         };
@@ -43824,6 +44439,28 @@ export interface operations {
             };
         };
     };
+    mcp_server_descriptor_api_v1_mcp_server_descriptor_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     delete_me_api_v1_me_delete: {
         parameters: {
             query?: never;
@@ -45917,6 +46554,230 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeLocaleStateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_my_clients_api_v1_me_mcp_clients_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+        };
+    };
+    create_my_client_api_v1_me_mcp_clients_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpClientIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exchange_pairing_code_api_v1_me_mcp_clients_exchange_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpExchangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pair_my_client_api_v1_me_mcp_clients_pair_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpPairIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_my_client_api_v1_me_mcp_clients__binding_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                binding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_client_audit_api_v1_me_mcp_clients__binding_id__audit_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                binding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rotate_my_client_api_v1_me_mcp_clients__binding_id__rotate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                binding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -50729,6 +51590,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    shell_exchange_api_v1_shell_exchange_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };

@@ -75,11 +75,11 @@ async def test_bridge_registration_discovery_and_invoke(
 async def test_bridge_admin_api_round_trip(
     client, client_admin_headers, profile_ready, seeded_catalog, db
 ):
-    status = await client.get("/api/v1/ai/mcp/status", headers=client_admin_headers)
+    status = await client.get("/api/v1/admin/mcp-server/status", headers=client_admin_headers)
     assert status.status_code == 200, status.text
-    assert status.json()["write_enabled"] is False
-    assert status.json()["write_tools"] == []
-    assert status.json()["endpoint"].endswith("/mcp")
+    assert status.json()["propose_enabled"] is True
+    assert status.json()["write_tools"] == ["profile_update"]
+    assert status.json()["endpoint"].endswith("/api/v1/mcp-server")
 
     minted = await client.post(
         "/api/v1/ai/mcp/tokens",
@@ -88,27 +88,37 @@ async def test_bridge_admin_api_round_trip(
     )
     assert minted.status_code == 201, minted.text
     assert minted.json()["token"]
-    assert minted.json()["scopes"] == ["read"]
+    assert minted.json()["scopes"] == ["career.read"]
+    assert "token_hash" not in minted.json()
 
-    write_denied = await client.post(
+    write_minted = await client.post(
         "/api/v1/ai/mcp/tokens",
-        json={"label": "Writer", "scopes": ["read", "write"]},
+        json={"label": "Proposal Writer", "scopes": ["read", "write"]},
         headers=client_admin_headers,
     )
-    assert write_denied.status_code == 400, "write scope needs the admin switch"
+    assert write_minted.status_code == 201, write_minted.text
+    assert write_minted.json()["scopes"] == ["career.read", "career.propose"]
 
+    disabled = await client.put(
+        "/api/v1/ai/mcp/settings",
+        json={"write_enabled": False},
+        headers=client_admin_headers,
+    )
+    assert disabled.status_code == 200
+    assert disabled.json()["write_enabled"] is False
+    assert disabled.json()["write_tools"] == []
     enabled = await client.put(
         "/api/v1/ai/mcp/settings",
         json={"write_enabled": True},
         headers=client_admin_headers,
     )
     assert enabled.status_code == 200
-    assert "application_transition" in enabled.json()["write_tools"]
+    assert "profile_update" in enabled.json()["write_tools"]
+    assert "application_transition" not in enabled.json()["write_tools"]
 
     listed = await client.get("/api/v1/ai/mcp/tokens", headers=client_admin_headers)
-    assert [row["label"] for row in listed.json()] == ["Desktop"]
-    token_id = listed.json()[0]["id"]
-
+    assert {row["label"] for row in listed.json()} == {"Desktop", "Proposal Writer"}
+    token_id = next(row["id"] for row in listed.json() if row["label"] == "Desktop")
     rotated = await client.post(
         f"/api/v1/ai/mcp/tokens/{token_id}/rotate", headers=client_admin_headers
     )
@@ -135,6 +145,7 @@ async def test_bridge_admin_api_round_trip(
     names = [s["name"] for s in listing.json()]
     assert names == ["bridge-1"]
     assert listing.json()[0]["enabled"] is False
+    assert "Deprecation" not in listing.headers
 
 
 async def test_mcp_admin_surface_requires_an_admin(client):
@@ -161,3 +172,5 @@ async def test_connector_canonical_and_alias_are_identical(client, client_admin_
         assert "Deprecation" not in canonical.headers, path
         assert alias.headers["Deprecation"] == "@1797033600", path
         assert alias.headers["Sunset"] == "Wed, 30 Jun 2027 00:00:00 GMT", path
+        assert "Link" in alias.headers, path
+        assert "Link" not in canonical.headers, path

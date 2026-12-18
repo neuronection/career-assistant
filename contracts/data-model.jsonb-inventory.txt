@@ -77,3 +77,7 @@ profile_proposals.variable_snapshot :: typed-out frozen runtime values ({now, us
 profile_proposals.bound_tool_keys :: typed-out list[str] sorted frozen bound-tool set
 ai_generations.skill_version_ids :: typed-out list[uuid] skill versions that served the turn
 ai_generations.bound_tool_keys :: typed-out list[str] sorted bound-tool set
+# plan 258 T3.2: MCP binding grant scope/allowlist and redacted audit args.
+mcp_client_grants.scopes :: typed-out closed career.read|career.propose scope list
+mcp_client_grants.allowlist :: typed-out bounded {course_ids, node_ids} allowlist
+mcp_audit_events.args_redacted :: typed-out content-free redacted args (ids/refs/counts/digests)

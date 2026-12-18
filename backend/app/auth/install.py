@@ -41,7 +41,13 @@ from nx_auth import install as install_auth_kit
 from nx_auth.config import knob_overrides
 from nx_auth.instance import initialize_instance
 
+from app.auth.route_rules import (
+    career_route_rules,
+    spa_build_available,
+    validate_career_route_rules,
+)
 from app.core.config import Settings
+from app.services.mcp.bindings import verify_machine_token
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +57,9 @@ def _settings_knob(settings: Settings, name: str) -> object | None:
     return getattr(settings, name.removeprefix("CAREER_").lower(), None)
 
 
-def install_identity(application: FastAPI, settings: Settings) -> None:
+def install_identity(
+    application: FastAPI, settings: Settings, *, spa_build: bool | None = None
+) -> None:
     """Mount the family auth-kit (identity-auth §4/§5/§8/§10/§11)."""
     from app.auth.stores import (
         CareerAuditSink,
@@ -63,6 +71,9 @@ def install_identity(application: FastAPI, settings: Settings) -> None:
     )
     from app.core.database import AuthSessionLocal
     from app.core.keys import keyring
+
+    if spa_build is None:
+        spa_build = spa_build_available(settings)
 
     instance_store = CareerInstanceStore(AuthSessionLocal)
     effective_auth_mode = initialize_instance(
@@ -142,20 +153,26 @@ def install_identity(application: FastAPI, settings: Settings) -> None:
         # wins per key) — the kit's own `os.environ` read is the fallback.
         # `identity_mode`/`require_shell_secret` ride the same map (kit
         # 0.3.2) — see the module docstring for the routing note.
+        # Plan 258: resolved public base origin (never Host-derived) for the
+        # refresh bootstrap same-origin rule.
+        public_origin=settings.public_url,
         **knob_overrides("CAREER", _knob),
     )
     config = replace(
         config,
-        # Public instance facts (P3e demo badge) must be readable pre-login.
+        # Narrowed from the old broad /api/v1/instance prefix: only the
+        # exact public facts route is pre-login; update-check is session.
         auth_exempt_prefixes=(
             *config.auth_exempt_prefixes,
-            "/api/v1/instance",
-            # Feed URLs authenticate with their own rotatable token — calendar
-            # clients and feed readers cannot send session cookies or headers.
+            "/api/v1/instance/config",
+            # Feed URLs authenticate with their own rotatable token — exact
+            # public routes; cookies are never authority.
             "/api/v1/me/calendar.ics",
-            "/api/v1/me/feeds",
+            "/api/v1/me/feeds/rss",
         ),
     )
+    validate_career_route_rules(spa_build=spa_build)
+    route_rules = career_route_rules(spa_build=spa_build)
     install_auth_kit(
         application,
         config=config,
@@ -168,11 +185,10 @@ def install_identity(application: FastAPI, settings: Settings) -> None:
         profiles=CareerProfileStore(AuthSessionLocal),
         audit=CareerAuditSink(AuthSessionLocal),
         shell_secret=shell_secret,
-        shell_exempt_prefixes=(
-            "/api/v1/me/calendar.ics",
-            "/api/v1/me/feeds",
-        ),
+        shell_exempt_prefixes=(),
         owner_email="owner@local",
+        route_rules=route_rules,
+        machine_verifier=verify_machine_token,
         # Plan 89: career adopts the kit's reusable password proof. The
         # store is product-owned SQL (`step_up_proofs`), so a proof minted
         # by one worker is seen by every worker; the kit builds the

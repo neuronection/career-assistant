@@ -207,10 +207,30 @@ def test_extractor_labels_career_tool_surfaces_and_not_the_mcp_bridge():
     for resource_id, canonical, alias in TOOL_SURFACES:
         labelled = [row for row in rows if row.get("common_resource") == resource_id]
         assert any(_under(row["path"], canonical) for row in labelled), resource_id
-        assert any(_under(row["path"], alias) for row in labelled), resource_id
+        if resource_id == "tools.connectors":
+            # The duplicated mcp_admin alias now belongs to tools.mcp-server;
+            # /api/v1/ai/mcp/servers* stays the live external bridge.
+            assert any(
+                row.get("common_resource") == "tools.mcp-server"
+                and _under(row["path"], "/api/v1/ai/mcp/status")
+                for row in rows
+            )
+        else:
+            assert any(_under(row["path"], alias) for row in labelled), resource_id
     bridge = [row for row in rows if _under(row["path"], "/api/v1/ai/mcp/servers")]
     assert bridge, "the MCP bridge routes must stay live"
     assert all("common_resource" not in row for row in bridge)
+    server_rows = [row for row in rows if row.get("common_resource") == "tools.mcp-server"]
+    assert {row["path"] for row in server_rows} >= {
+        "/api/v1/ai/mcp/status",
+        "/api/v1/ai/mcp/settings",
+        "/api/v1/ai/mcp/tools",
+        "/api/v1/ai/mcp/audit",
+        "/api/v1/ai/mcp/tokens",
+        "/api/v1/ai/mcp/tokens/{token_id}",
+        "/api/v1/ai/mcp/tokens/{token_id}/rotate",
+    }
+    assert all(row.get("deprecated") is True for row in server_rows)
 
 
 def test_tool_alias_operations_are_deprecated_and_canonical_are_not():
@@ -222,6 +242,28 @@ def test_tool_alias_operations_are_deprecated_and_canonical_are_not():
                 assert operation.get("deprecated") is True, (row["method"], row["path"])
             else:
                 assert not operation.get("deprecated"), (row["method"], row["path"])
+    exact_legacy = (
+        "/api/v1/ai/mcp/status",
+        "/api/v1/ai/mcp/settings",
+        "/api/v1/ai/mcp/tokens",
+        "/api/v1/ai/mcp/tools",
+        "/api/v1/ai/mcp/audit",
+    )
+    for path in exact_legacy:
+        for method, operation in paths[path].items():
+            if method == "parameters":
+                continue
+            assert operation.get("deprecated") is True, (method, path)
+    for path in (
+        "/api/v1/ai/mcp/servers",
+        "/api/v1/admin/mcp-server/status",
+        "/api/v1/me/mcp-clients",
+        "/api/v1/mcp-server/descriptor",
+    ):
+        for method, operation in paths[path].items():
+            if method == "parameters":
+                continue
+            assert not operation.get("deprecated"), (method, path)
 
 
 def test_tool_move_does_not_touch_unrelated_routes():
@@ -302,6 +344,101 @@ async def test_tool_paths_are_401_anonymous(client):
         "/api/v1/ai/tools",
         "/api/v1/tools/skills",
         "/api/v1/ai/skill-packs",
+        "/api/v1/me/mcp-clients",
+        "/api/v1/admin/mcp-server/status",
     ):
         response = await client.get(path)
         assert response.status_code == 401, (path, response.status_code)
+
+
+# --------------------------------------------------- plan 258 schema 2
+
+
+def _extracted_document() -> dict:
+    return json.loads(EXTRACTED.read_text(encoding="utf-8"))
+
+
+def _rows_by_path() -> dict[str, list[dict]]:
+    grouped: dict[str, list[dict]] = {}
+    for row in _extracted_document()["routes"]:
+        grouped.setdefault(row["path"], []).append(row)
+    return grouped
+
+
+def test_extracted_artifact_is_schema_2_with_mounts_and_route_classes():
+    document = _extracted_document()
+    assert document["schema"] == 2
+    assert document["product"] == "career-assistant"
+    rows = _rows_by_path()
+    mounts = {path: rows[path][0] for path in rows if rows[path][0]["source"] == "mount"}
+    assert mounts["/api/v1/mcp-server"]["route_class"] == "machine"
+    assert mounts["/api/v1/mcp-server"]["static"] is False
+    assert mounts["/api/v1/mcp-server"]["opaque"] is True
+    assert mounts["/mcp"]["route_class"] == "machine"
+    assert mounts["/mcp"]["product_local"] is True
+    assert mounts["/mcp"]["static"] is False
+    assert "/" not in mounts, "no SPA build is present in this checkout"
+    assert rows["/api/v1/mcp-server/descriptor"][0]["route_class"] == "session"
+    assert rows["/api/v1/mcp-server/descriptor"][0]["source"] == "router"
+    assert rows["/api/v1/instance/config"][0]["route_class"] == "public"
+    assert rows["/api/v1/instance/update-check"][0]["route_class"] == "session"
+    assert rows["/docs"][0]["route_class"] == "public"
+    assert rows["/openapi.json"][0]["route_class"] == "public"
+    assert rows["/api/v1/shell/rendered"][0]["route_class"] == "public"
+    refresh = rows["/api/v1/auth/refresh"][0]
+    assert refresh["route_class"] == "bootstrap"
+    assert refresh["bootstrap_kind"] == "refresh"
+    exchange = rows["/api/v1/me/mcp-clients/exchange"][0]
+    assert exchange["route_class"] == "bootstrap"
+    assert exchange["bootstrap_kind"] == "exchange"
+    assert rows["/api/v1/me/calendar.ics"][0]["route_class"] == "public"
+    assert rows["/api/v1/me/feeds/rss"][0]["route_class"] == "public"
+    assert rows["/api/v1/me/feed-tokens"][0]["route_class"] == "management"
+    assert rows["/api/v1/me/mcp-clients"][0]["route_class"] == "management"
+    assert rows["/api/v1/ai/mcp/servers"][0]["route_class"] == "management"
+    assert rows["/api/v1/ai/mcp/status"][0]["route_class"] == "management"
+
+
+def test_extracted_artifact_validates_against_vendored_route_classes():
+    from nx_auth.route_classes import validate_contract
+
+    contract = json.loads(
+        (REPO / "contracts" / "api-route-classes.json").read_text(encoding="utf-8")
+    )
+    assert contract["schema"] == 2
+    validate_contract(contract)
+    document = _extracted_document()
+    for row in document["routes"]:
+        assert row["route_class"] in contract["classes"]
+        assert row["source"] in ("router", "mount")
+        if row["source"] == "mount":
+            assert row["method"] == "*"
+            assert isinstance(row["static"], bool)
+        if row["route_class"] == "bootstrap":
+            assert row["bootstrap_kind"] in contract["bootstrap_kinds"]
+
+
+def test_route_class_rule_table_covers_conditional_spa_mount_and_exact_overrides():
+    from nx_auth.route_classes import build_classifier
+
+    from app.auth.route_rules import career_route_rules
+
+    no_spa = build_classifier(career_route_rules(spa_build=False))
+    assert no_spa.classify("GET", "/api/v1/instance/config").route_class == "public"
+    assert no_spa.classify("GET", "/api/v1/instance/update-check").route_class == "session"
+    assert no_spa.classify("GET", "/api/v1/instance/color").route_class == "session"
+    assert no_spa.classify("GET", "/api/v1/mcp-server/descriptor").route_class == "session"
+    assert no_spa.classify("POST", "/api/v1/mcp-server/tools").route_class == "machine"
+    assert no_spa.classify("POST", "/mcp").route_class == "machine"
+    assert no_spa.classify("POST", "/api/v1/me/mcp-clients/exchange").route_class == "bootstrap"
+    assert no_spa.classify("GET", "/api/v1/me/mcp-clients").route_class == "management"
+    assert no_spa.classify("GET", "/api/v1/me/feed-tokens").route_class == "management"
+    assert no_spa.classify("GET", "/api/v1/me/calendar.ics").route_class == "public"
+    assert no_spa.classify("GET", "/api/v1/me/feeds/rss").route_class == "public"
+    assert no_spa.classify("POST", "/api/v1/auth/refresh").bootstrap_kind == "refresh"
+    assert no_spa.classify("GET", "/api/v1/shell/rendered").route_class == "public"
+    with_spa = build_classifier(career_route_rules(spa_build=True))
+    spa = with_spa.classify("GET", "/settings")
+    assert spa.route_class == "public"
+    assert spa.source == "mount"
+    assert spa.static is True
