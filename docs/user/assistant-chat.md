@@ -86,12 +86,14 @@ agents):
 
 - The MCP server speaks **Streamable HTTP at `/api/v1/mcp-server`** (the
   local-only `/mcp` alias stays available), authenticated by a bearer
-  **token** bound to you. Manage tokens in **Settings → Tools → Connected
-  clients**: pair a client, mint/list a token (the secret is shown exactly
-  once), label it, **rotate** it (the predecessor dies immediately) or
-  revoke it. Copy-ready snippets for Claude Desktop and generic HTTP clients
-  live next to the endpoint URL; pairing tokens and exchange are bounded,
-  rate-limited and single-use.
+  **token** bound to you. Manage clients in **Settings → Tools → Connected
+  clients**: pair a local harness with a one-time code (the browser never
+  exchanges it) or create a one-time token (shown exactly once), label it,
+  review its closed `career.read` / `career.propose` scopes, **rotate** it
+  (the predecessor dies immediately) or revoke it with a confirm step.
+  Copy-ready local setup snippets live next to the endpoint URL; pairing
+  codes are bounded, rate-limited and single-use. Remote MCP and hosted
+  OAuth stay off by default and are not advertised.
 - The tool surface is an explicit closed allowlist of safe read tools plus
   **proposal-only** `profile_update` (Class-B approval card — never a direct
   write) when the admin proposal switch is on; mutation, inference, budget,
@@ -110,14 +112,16 @@ agents):
 - **Every call is audited** (`mcp_tool_call`, visible in the recent-call
   list) and rate-limited per client host.
 - **Writes are approval cards, never direct changes.** While an admin has
-  write access on, a write-scope token sees `profile_update`,
-  `application_transition` and `cv_ops`. Each call creates a pending card
-  in the MCP section of the settings page (with its token label and request
-  id as origin); approving it applies the change through the same service
-  the app's forms use. Read-only tokens never see these tools.
-- Admins can also register **external MCP servers** — tools are namespaced,
-  disabled by default, enabled per tool, and every invocation is audited and
-  budgeted.
+  the proposal switch on, a `career.propose` token sees proposal-only
+  `profile_update`; `application_transition`, `cv_ops`, `run_autopilot` and
+  `my_notifications` are never exposed over MCP. Each call creates a pending
+  card in Connected clients (with its token label and request id as origin);
+  approving it applies the change through the same service the app's forms
+  use. Read-only tokens never see these tools. Migrated legacy tokens stay
+  local-only and appear in the deprecated legacy panel for rotate/revoke.
+- Admins can also register **external MCP servers** in Tools → MCP (the
+  separate external client bridge) — tools are namespaced, disabled by
+  default, enabled per tool, and every invocation is audited and budgeted.
 
 ## Bring your own LLM
 

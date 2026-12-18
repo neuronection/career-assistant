@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+/* One-time secrets (plan 258 T3.3c): the shared SecretOnceBlock copy button
+   is a primary recovery action; give it the family 44px touch target without
+   forking the library component. */
+[data-as="secret-once-copy"] {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+}
+
 body {
   @apply text-slate-900 antialiased;
 }
