@@ -30,7 +30,7 @@ def _mcp(page, token: str, method: str, params: dict | None = None, *, session: 
     if session:
         headers["mcp-session-id"] = session
     response = page.request.post(
-        f"{BASE_URL}/mcp",
+        f"{BASE_URL}/api/v1/mcp-server",
         data=json.dumps(
             {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}
         ),
@@ -78,13 +78,15 @@ def test_mcp_token_lifecycle_scope_and_proposal_write(page) -> None:
     page.goto(f"{BASE_URL}/settings/tools?section=connectors")
     page.wait_for_selector('[data-testid="mcp-server-section"]')
     endpoint = page.get_by_test_id("mcp-endpoint").inner_text()
-    assert endpoint.endswith("/mcp")
+    assert endpoint.endswith("/api/v1/mcp-server")
     snippet = page.get_by_test_id("mcp-snippet")
     page.wait_for_function(
         "() => document.querySelector('[data-testid=\"mcp-snippet\"]')?.textContent?.includes('mcp-remote')",
         timeout=20_000,
     )
-    assert "mcp-remote" in (snippet.text_content() or "")
+    snippet_text = snippet.text_content() or ""
+    assert "mcp-remote" in snippet_text
+    assert endpoint in snippet_text
 
     # Mint a read token through the UI; the secret is shown once.
     page.get_by_test_id("mcp-token-label").fill("E2E laptop")

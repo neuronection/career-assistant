@@ -236,6 +236,40 @@ describe("admin-surface contract conformance (plan 88)", () => {
     }
   });
 
+  it("maps the product admin MCP server surface to tools.mcp-server", () => {
+    const tuples = routes.map((route) => `${route.method} ${route.path}`);
+    const expected = [
+      "GET /api/v1/admin/mcp-server/status",
+      "GET /api/v1/admin/mcp-server/settings",
+      "PUT /api/v1/admin/mcp-server/settings",
+      "GET /api/v1/admin/mcp-server/tools",
+      "GET /api/v1/admin/mcp-server/clients",
+      "DELETE /api/v1/admin/mcp-server/clients/{binding_id}",
+      "POST /api/v1/admin/mcp-server/clients/{binding_id}/rotate",
+      "GET /api/v1/admin/mcp-server/legacy-tokens",
+      "DELETE /api/v1/admin/mcp-server/legacy-tokens/{binding_id}",
+      "POST /api/v1/admin/mcp-server/legacy-tokens/{binding_id}/rotate",
+      "GET /api/v1/admin/mcp-server/audit",
+    ];
+    for (const tuple of expected) {
+      expect(tuples, `${tuple} not in the route manifest`).toContain(tuple);
+    }
+    const mcpServerRoutes = routes.filter((route) =>
+      route.path.startsWith("/api/v1/admin/mcp-server/"),
+    );
+    expect(mcpServerRoutes).toHaveLength(expected.length);
+    for (const route of mcpServerRoutes) {
+      expect(route.resource, `${route.path}: resource`).toBe("tools.mcp-server");
+      expect(route.common_resource, `${route.path}: common resource`).toBe("tools.mcp-server");
+      expect(route.ui_route, `${route.path}: ui route`).toBe(
+        "/settings/tools/connected-clients",
+      );
+      expect(route.variant, `${route.path}: variant`).toBe("admin");
+      expect(route.scope, `${route.path}: scope`).toBe("system");
+      expect(route.role, `${route.path}: admin`).toBe(product.admin_role);
+    }
+  });
+
   it("declares tools.personas and maps every instance persona admin route", () => {
     const resource = resources.get("tools.personas");
     expect(resource, "tools.personas missing from the contract").toBeDefined();

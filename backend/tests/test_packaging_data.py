@@ -63,6 +63,31 @@ def test_the_spec_uses_the_shared_projection():
     assert "builtin_data_entries(Path(ROOT))" in text
 
 
+def test_auth_kit_route_class_contract_data_is_collected_and_shipped():
+    """auth-kit's route-class loader reads its vendored JSON at import time."""
+    text = SPEC.read_text(encoding="utf-8")
+    assert 'collect_data_files("nx_auth", includes=["contracts/*.json"])' in text
+
+    from PyInstaller.utils.hooks import collect_data_files
+
+    spec = importlib.util.find_spec("nx_auth")
+    assert spec and spec.submodule_search_locations
+    package_root = Path(next(iter(spec.submodule_search_locations))).resolve()
+    contract = (package_root / "contracts" / "api-route-classes.json").resolve()
+    assert contract.is_file()
+    # Every JSON data file auth-kit ships is matched by the spec's include.
+    json_files = sorted(p.resolve() for p in package_root.rglob("*.json"))
+    assert contract in json_files
+    assert all(path.is_relative_to(package_root / "contracts") for path in json_files), json_files
+
+    collected = {
+        (Path(source).resolve(), str(destination).replace("\\", "/"))
+        for source, destination in collect_data_files("nx_auth", includes=["contracts/*.json"])
+    }
+    assert (contract, "nx_auth/contracts") in collected
+    assert all(any(source == path for source, _ in collected) for path in json_files)
+
+
 SEED_DATA = _bundle_data().seed_pack_root(REPO_ROOT)
 
 

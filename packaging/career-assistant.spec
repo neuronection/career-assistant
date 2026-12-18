@@ -91,6 +91,10 @@ datas = [
     ),
 ]
 datas += collect_data_files("webview")
+# Family auth-kit loads its vendored route-class contract JSON at import
+# time; PyInstaller only collects Python modules unless package data is
+# requested explicitly. Keep this at nx_auth/contracts/.
+datas += collect_data_files("nx_auth", includes=["contracts/*.json"])
 
 # PDF engine (plan 76): the playwright package carries its node driver as
 # package data — without it the frozen app cannot launch any browser. The
