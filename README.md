@@ -27,6 +27,8 @@ Use the desktop app for a personal workspace on Windows or Linux, or host the we
 <!-- NEURONECTION:INSTALLATION:START -->
 ## Quick start
 
+> **Upgrading from before 0.17?** Back up first. Older databases cannot be upgraded in place. Desktop moves the old database aside and starts empty. See [desktop recovery](docs/user/troubleshooting.md#after-an-update-the-app-says-my-previous-data-was-kept) or [server upgrades](docs/dev/deployment.md#upgrades).
+
 ### Desktop
 
 | Platform | Stable download |
@@ -36,6 +38,17 @@ Use the desktop app for a personal workspace on Windows or Linux, or host the we
 | Linux amd64 | <a href="https://github.com/neuronection/career-assistant/releases/latest/download/careerassistant_amd64.deb" title="Download Linux amd64 .deb"><img src="https://api.iconify.design/lucide/download.svg?color=%230969da" width="16" height="16" align="middle" alt=""> Download .deb</a> |
 
 [All releases](https://github.com/neuronection/career-assistant/releases)
+
+<details>
+<summary>How to install on your platform</summary>
+
+Use the folder containing your download. If the filename includes a version, use the actual filename in each command.
+
+- **Windows** — Open `CareerAssistant-windows-x64.exe`.
+- **Linux AppImage** — Run `chmod +x CareerAssistant-x86_64.AppImage`, then `./CareerAssistant-x86_64.AppImage`.
+- **Debian or Ubuntu** — Run `sudo apt install ./careerassistant_amd64.deb`, then open the app from the application menu.
+
+</details>
 
 1. [Open the downloaded app](docs/user/getting-started.md#install-the-desktop-app). Your profile stays on this computer. No login or Docker required.
 2. Choose **Skip for now** if you want to explore without AI.
@@ -125,9 +138,12 @@ Wait for the installer to report success, then [check readiness](docs/dev/instal
 
 ## Features
 
-- [Compare careers](docs/user/matching-and-rankings.md) against your skills, interests and qualifications.
+- [Explore the career graph](docs/user/explore-the-catalog.md) to find related roles, transferable skills and possible next steps.
+- [Compare matches](docs/user/matching-and-rankings.md), inspect the reasons for a score and add your own assessment.
+- [Import university admissions data](docs/user/universities.md) from a PDF and check the draft before applying it.
 - [Find openings](docs/user/postings-and-search.md) and let [Career Autopilot](docs/user/career-autopilot.md) build a shortlist on a schedule.
-- [Tailor a CV](docs/user/cv-studio.md), save variants and draft a [cover letter](docs/user/cover-letters.md) for a specific posting.
+- [Design a CV](docs/user/cv-studio.md), customize templates, check ATS compatibility and export to PDF, DOCX, Markdown, JSON or plain text.
+- Draft a [cover letter](docs/user/cover-letters.md) for a specific posting.
 - [Track applications](docs/user/applications.md) and prepare for [interviews](docs/user/interviews.md).
 
 [All features](docs/user/features.md) · [Assistant tools and approvals](docs/user/chat-tools-and-approval.md) · [Screenshots](docs/SCREENSHOTS.md)
@@ -183,6 +199,7 @@ The app marks features under evaluation as `beta`. Features marked `on` are avai
 
 [Connect an AI provider](docs/user/ai-setup.md) for matching, CV writing and chat. You can browse the catalog without one.
 
+<!-- NEURONECTION:PROVIDERS:START -->
 <table>
   <tr>
     <td align="center" width="25%"><img src="docs/images/providers/openai.png" height="24" alt=""><br><strong>OpenAI</strong></td>
@@ -197,6 +214,7 @@ The app marks features under evaluation as `beta`. Features marked `on` are avai
     <td align="center" width="25%"><img src="docs/images/providers/typesafeai.png" height="24" alt=""><br><strong>TypeSafe</strong></td>
   </tr>
 </table>
+<!-- NEURONECTION:PROVIDERS:END -->
 
 - **Local models** — Choose Ollama or enter an OpenAI-compatible endpoint such as LM Studio.
 - **Decision models** — TypeSafe handles decision tasks. Choose a separate text model for chat and writing.
@@ -220,17 +238,19 @@ English · Ελληνικά · español · Deutsch · français · 简体中文
 [![FastAPI](https://img.shields.io/badge/FastAPI-005571?style=flat&logo=fastapi)](https://fastapi.tiangolo.com/) [![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)](https://react.dev/) [![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat&logo=docker&logoColor=white)](https://www.docker.com/)
 <!-- NEURONECTION:DOCUMENTATION:END -->
 
+## Privacy & data
+
+Your profile and files stay on your computer or server. Hosted models receive the content used for each task. Check [what gets shared](docs/user/privacy-and-security.md) before uploading a CV. Review an extension’s [permissions and origin](docs/user/extension-consent.md) before approving it.
+
 <!-- NEURONECTION:SECURITY:START -->
 ## Security
 
 Report vulnerabilities privately using the [security policy](SECURITY.md).
 <!-- NEURONECTION:SECURITY:END -->
 
-Your profile and files live on your computer or server. A remote AI provider receives the content needed for the tasks you run. Review [privacy and security](docs/user/privacy-and-security.md) before sharing a CV.
-
 ## Scope & limitations
 
-Career Assistant is in public beta. APIs and database schemas can change. Back up your data and review [upgrade instructions](docs/dev/deployment.md#upgrades) before updating. Databases from before 0.17 cannot be upgraded in place.
+A server supports multiple users in one organization. Use separate instances if organizations need isolated data. APIs and database schemas can change during beta. Back up your data before [upgrading](docs/dev/deployment.md#upgrades).
 
 ### Disclaimer
 
@@ -241,8 +261,6 @@ Career Assistant provides information, not professional career counseling. Verif
 
 [![Join our Discord](https://img.shields.io/badge/Join_our_Discord-5865F2?logo=discord&logoColor=white)](https://discord.gg/Wfx5J9RZRh)
 [![Follow Neuronection on LinkedIn][linkedin-follow-badge]](https://www.linkedin.com/company/144838950/)
-
-Ask questions about Career Assistant on Discord or follow Neuronection on LinkedIn for project updates.
 
 - [Troubleshoot common problems](docs/user/troubleshooting.md).
 - [Report a bug or suggest a feature](https://github.com/neuronection/career-assistant/issues). Leave personal data and credentials out of public posts.
