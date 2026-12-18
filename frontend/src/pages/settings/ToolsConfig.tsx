@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { SegmentedTabs } from "@/components/ui";
 import { WebSearchSection } from "@/components/settings/WebSearchSection";
-import { McpServerSection } from "@/components/settings/McpServerSection";
+import { ExternalMcpBridgeSection } from "@/components/settings/ExternalMcpBridgeSection";
 import { SourcesSection } from "@/components/settings/SourcesSection";
 import { RetrievalManagementSection } from "@/components/settings/RetrievalManagementSection";
 import { MappingManagementSection } from "@/components/settings/MappingManagementSection";
@@ -90,7 +90,7 @@ export function ToolsConfig() {
       />
 
       {activeSection === "web-search" && <WebSearchSection />}
-      {activeSection === "mcp" && <McpServerSection />}
+      {activeSection === "mcp" && <ExternalMcpBridgeSection />}
       {activeSection === "sources" && <SourcesSection />}
       {activeSection === "retrieval" && <RetrievalManagementSection />}
       {activeSection === "mappings" && <MappingManagementSection />}

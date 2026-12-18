@@ -92,31 +92,29 @@ def test_mcp_token_lifecycle_scope_and_proposal_write(page, mcp_api_request) -> 
     assert status.ok, status.text()
     _reset_tokens(page)
 
-    # Settings surface renders the canonical endpoint + snippets.
-    page.goto(f"{BASE_URL}/settings/tools?section=connectors")
-    page.wait_for_selector('[data-testid="mcp-server-section"]')
-    endpoint = page.get_by_test_id("mcp-endpoint").inner_text()
+    # Connected clients page renders the canonical endpoint + local snippet.
+    page.goto(f"{BASE_URL}/settings/tools/connected-clients")
+    page.wait_for_selector('[data-testid="connected-clients-page"]')
+    endpoint = page.get_by_test_id("connected-endpoint").inner_text()
     assert endpoint.endswith("/api/v1/mcp-server")
-    snippet = page.get_by_test_id("mcp-snippet")
-    page.wait_for_function(
-        "() => document.querySelector('[data-testid=\"mcp-snippet\"]')?.textContent?.includes('mcp-remote')",
-        timeout=20_000,
-    )
-    snippet_text = snippet.text_content() or ""
+    snippet_text = page.get_by_test_id("connected-setup-snippet").text_content() or ""
     assert "mcp-remote" in snippet_text
     assert endpoint in snippet_text
 
-    # Mint a read token through the UI; the secret is shown once.
-    page.get_by_test_id("mcp-token-label").fill("E2E laptop")
-    page.get_by_test_id("mcp-mint-token").click()
-    page.get_by_test_id("mcp-minted-token").wait_for(state="visible", timeout=20_000)
+    # Create a read client through the UI; the token is shown once.
+    page.get_by_test_id("connected-connect-button").click()
+    page.get_by_test_id("connected-connect-dialog").wait_for(state="visible", timeout=20_000)
+    page.get_by_test_id("connected-client-label").fill("E2E laptop")
+    page.get_by_test_id("connected-create-token").click()
+    page.get_by_test_id("connected-minted-secret").wait_for(state="visible", timeout=20_000)
     read_secret = (
-        page.get_by_test_id("mcp-minted-token")
+        page.get_by_test_id("connected-minted-secret")
         .locator("code")
         .first.inner_text()
         .strip()
     )
     assert read_secret and "YOUR_MCP_TOKEN" not in read_secret
+    page.get_by_test_id("connected-connect-done").click()
 
     # Read-only token sees safe read tools; write/proposal/inference tools are absent.
     _session, tools = _connect(mcp_api_request, read_secret)
@@ -216,6 +214,7 @@ def test_mcp_token_lifecycle_scope_and_proposal_write(page, mcp_api_request) -> 
 
     # The card renders with its MCP origin and resolves through the service.
     page.reload()
+    page.wait_for_selector('[data-testid="connected-clients-page"]')
     page.wait_for_selector('[data-testid="mcp-server-section"]')
     card = page.get_by_test_id(f"mcp-proposal-{proposal_id}")
     card.wait_for(state="visible", timeout=20_000)

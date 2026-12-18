@@ -81,7 +81,8 @@ until the caller's personal provider or an instance provider is configured.
 
 ## Tools (`/settings/tools`)
 
-Admin-only, five URL-addressable sections. **Web search** ships
+Admin-only URL-addressable tools sections plus the user-accessible
+Connected clients page below. **Web search** ships
 SearXNG plus five keyed providers — Tavily, Brave, Exa, Serper and
 Google Programmable Search;
 the first enabled provider that answers wins. Each provider renders as a
@@ -91,12 +92,23 @@ provider** opens a choose-then-configure wizard. See
 [Add a job source](add-a-job-source.md) and
 [Import extensions from git](import-extensions-from-git.md).
 
-**MCP** hosts the MCP server surface as section cards: the endpoint
-URL with the write-access switch, the token lifecycle (mint shown
-once, rotate, revoke), copy-ready client setup snippets, the live tool
-catalog collapsed behind a searchable disclosure, the recent-call
-audit and the chat-tools GitHub credential. While the write switch is
-off, MCP clients see read tools only. See
+**MCP** (`/settings/tools?section=mcp`, `tools.connectors`) hosts the
+external MCP client bridge: registered external servers, explicit
+refresh, per-tool enablement and the chat-tools GitHub credential. It is
+distinct from the product-as-server surface and from legacy tokens.
+
+**Connected clients** ([`/settings/tools/connected-clients`](/settings/tools/connected-clients),
+`tools.mcp-server`) is the product-as-server page: pair a local harness
+with a one-time code or create a one-time token (shown exactly once),
+review each client's closed `career.read` / `career.propose` scopes,
+profile, last use, expiry and legacy warning, rotate/revoke with a
+confirm step, and inspect the redacted call audit (tool, outcome, time,
+label). Remote MCP stays hidden/disabled default-off (no hosted OAuth
+claim). Admins also see the server policy/status, tool allowlist, all
+client bindings, pending MCP approval cards, the redacted server audit
+and the deprecated **Legacy MCP tokens** panel with a migration notice:
+migrated tokens are local-only — rotate or revoke them, and connect new
+clients from Connected clients (no new legacy tokens). See
 [MCP access](assistant-chat.md#mcp-access).
 
 **Retrieval** is the vector-index operations surface at

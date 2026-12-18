@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { settingsNav } from "@/config/settingsNav";
+import { CONNECTED_CLIENTS_PATH, settingsNav } from "@/config/settingsNav";
 
 // Admin-surface conformance wall (ADR-0082 / plan 88). The vendored contract
 // is the family law; the generated route manifest is this product's real
@@ -261,13 +261,17 @@ describe("admin-surface contract conformance (plan 88)", () => {
     for (const route of mcpServerRoutes) {
       expect(route.resource, `${route.path}: resource`).toBe("tools.mcp-server");
       expect(route.common_resource, `${route.path}: common resource`).toBe("tools.mcp-server");
-      expect(route.ui_route, `${route.path}: ui route`).toBe(
-        "/settings/tools/connected-clients",
-      );
+      expect(route.ui_route, `${route.path}: ui route`).toBe(CONNECTED_CLIENTS_PATH);
       expect(route.variant, `${route.path}: variant`).toBe("admin");
       expect(route.scope, `${route.path}: scope`).toBe("system");
       expect(route.role, `${route.path}: admin`).toBe(product.admin_role);
     }
+    const mcpServerConfig = careerConfig(resources.get("tools.mcp-server") as Resource);
+    expect(mcpServerConfig?.ui_routes?.system).toBe(CONNECTED_CLIENTS_PATH);
+    expect(
+      settingsNav.some((item) => item.to === CONNECTED_CLIENTS_PATH),
+      `${CONNECTED_CLIENTS_PATH} is missing from the settings nav`,
+    ).toBe(true);
   });
 
   it("declares tools.personas and maps every instance persona admin route", () => {
