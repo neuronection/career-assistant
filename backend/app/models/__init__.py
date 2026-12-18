@@ -71,7 +71,17 @@ from app.models.job_model import Job, JobFamily, JobRelation, JobSkill, JobTag
 from app.models.localization_model import LabelOverride
 from app.models.market_model import MarketSnapshot  # noqa: F401
 from app.models.matching_model import MatchInsight
-from app.models.mcp_bridge_model import AIMCPServer, McpToken
+from app.models.mcp_binding_model import (
+    McpAuditEvent,
+    McpClientBinding,
+    McpClientGrant,
+    McpEpochState,
+    McpReplayClaim,
+    McpRevocation,
+    McpRevocationMeta,
+    McpRevokedEpoch,
+)
+from app.models.mcp_bridge_model import AIMCPServer
 from app.models.metric_model import (
     MetricCategoryAnchor,
     MetricDimension,
@@ -218,7 +228,14 @@ __all__ = [
     "LabelOverride",
     "LearningResource",
     "MatchInsight",
-    "McpToken",
+    "McpAuditEvent",
+    "McpClientBinding",
+    "McpClientGrant",
+    "McpEpochState",
+    "McpReplayClaim",
+    "McpRevocation",
+    "McpRevocationMeta",
+    "McpRevokedEpoch",
     "MetricCategoryAnchor",
     "MetricDimension",
     "MigrationArchive",

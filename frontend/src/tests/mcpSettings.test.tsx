@@ -32,7 +32,7 @@ vi.mock("@/api/ai", () => ai);
 vi.mock("@/api/profileProposals", () => proposalsApi);
 
 const STATUS: McpStatus = {
-  endpoint: "https://career.example/mcp",
+  endpoint: "https://career.example/api/v1/mcp-server",
   transport: "streamable-http",
   write_enabled: false,
   tools: [
@@ -131,7 +131,7 @@ describe("MCP server settings (plan 119.2/119.4)", () => {
     const user = userEvent.setup();
     render(<McpServerSection />);
     expect(await screen.findByTestId("mcp-endpoint")).toHaveTextContent(
-      "https://career.example/mcp"
+      "https://career.example/api/v1/mcp-server"
     );
     const toolsToggle = screen.getByTestId("settings-section-mcp-tools-toggle");
     await user.click(toolsToggle);
@@ -217,6 +217,9 @@ describe("MCP server settings (plan 119.2/119.4)", () => {
     await user.click(screen.getByText("Generic HTTP"));
     await waitFor(() =>
       expect(screen.getByTestId("mcp-snippet")).toHaveTextContent("streamable-http")
+    );
+    expect(screen.getByTestId("mcp-snippet")).toHaveTextContent(
+      "https://career.example/api/v1/mcp-server"
     );
     expect(screen.getByTestId("mcp-snippet")).toHaveTextContent("YOUR_MCP_TOKEN");
   });

@@ -1,17 +1,26 @@
-"""MCP v2 (plan 119): token lifecycle, client setup, read-only scope and
+"""MCP v2: token lifecycle, client setup, read-only scope and
 proposal-backed writes.
 
-The MCP protocol calls go through the app's own ASGI endpoint over the
-suite's loopback base URL (the same transport every REST call uses) —
-never an external MCP server process.
+The MCP protocol calls use a cookie-less Playwright API request context so
+machine routes authenticate only by bearer token (never the browser session
+cookie). Browser actions and admin REST calls stay cookie-authenticated.
 """
 
 import json
 import uuid
 
 import pytest
-
 from conftest import API, BASE_URL, allow_step_up, api_headers
+
+
+@pytest.fixture
+def mcp_api_request(playwright):
+    """Cookie-less API request context for machine-route MCP calls."""
+    request = playwright.request.new_context()
+    try:
+        yield request
+    finally:
+        request.dispose()
 
 
 def _json(response) -> dict:
@@ -21,7 +30,14 @@ def _json(response) -> dict:
     return response.json() if response.text().strip() else {}
 
 
-def _mcp(page, token: str, method: str, params: dict | None = None, *, session: str | None = None):
+def _mcp(
+    request_context,
+    token: str,
+    method: str,
+    params: dict | None = None,
+    *,
+    session: str | None = None,
+):
     headers = {
         "Authorization": f"Bearer {token}",
         "Accept": "application/json, text/event-stream",
@@ -29,8 +45,8 @@ def _mcp(page, token: str, method: str, params: dict | None = None, *, session: 
     }
     if session:
         headers["mcp-session-id"] = session
-    response = page.request.post(
-        f"{BASE_URL}/mcp",
+    response = request_context.post(
+        f"{BASE_URL}/api/v1/mcp-server",
         data=json.dumps(
             {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}
         ),
@@ -39,9 +55,9 @@ def _mcp(page, token: str, method: str, params: dict | None = None, *, session: 
     return response
 
 
-def _connect(page, token: str) -> tuple[str, list[str]]:
+def _connect(request_context, token: str) -> tuple[str, list[str]]:
     init = _mcp(
-        page,
+        request_context,
         token,
         "initialize",
         {
@@ -53,7 +69,7 @@ def _connect(page, token: str) -> tuple[str, list[str]]:
     assert init.status == 200, init.text()
     session = init.headers.get("mcp-session-id")
     assert session
-    listing = _mcp(page, token, "tools/list", session=session)
+    listing = _mcp(request_context, token, "tools/list", session=session)
     assert listing.status == 200, listing.text()
     tools = [entry["name"] for entry in _json(listing)["result"]["tools"]]
     return session, tools
@@ -63,10 +79,12 @@ def _reset_tokens(page) -> None:
     rows = page.request.get(f"{API}/ai/mcp/tokens", headers=api_headers()).json()
     for row in rows:
         if row["active"]:
-            page.request.delete(f"{API}/ai/mcp/tokens/{row['id']}", headers=api_headers())
+            page.request.delete(
+                f"{API}/ai/mcp/tokens/{row['id']}", headers=api_headers()
+            )
 
 
-def test_mcp_token_lifecycle_scope_and_proposal_write(page) -> None:
+def test_mcp_token_lifecycle_scope_and_proposal_write(page, mcp_api_request) -> None:
     allow_step_up(page, "tool_connector")
     status = page.request.get(f"{API}/ai/mcp/status", headers=api_headers())
     if status.status == 403:
@@ -74,32 +92,42 @@ def test_mcp_token_lifecycle_scope_and_proposal_write(page) -> None:
     assert status.ok, status.text()
     _reset_tokens(page)
 
-    # Settings surface renders the endpoint + snippets.
+    # Settings surface renders the canonical endpoint + snippets.
     page.goto(f"{BASE_URL}/settings/tools?section=connectors")
     page.wait_for_selector('[data-testid="mcp-server-section"]')
     endpoint = page.get_by_test_id("mcp-endpoint").inner_text()
-    assert endpoint.endswith("/mcp")
+    assert endpoint.endswith("/api/v1/mcp-server")
     snippet = page.get_by_test_id("mcp-snippet")
     page.wait_for_function(
         "() => document.querySelector('[data-testid=\"mcp-snippet\"]')?.textContent?.includes('mcp-remote')",
         timeout=20_000,
     )
-    assert "mcp-remote" in (snippet.text_content() or "")
+    snippet_text = snippet.text_content() or ""
+    assert "mcp-remote" in snippet_text
+    assert endpoint in snippet_text
 
     # Mint a read token through the UI; the secret is shown once.
     page.get_by_test_id("mcp-token-label").fill("E2E laptop")
     page.get_by_test_id("mcp-mint-token").click()
     page.get_by_test_id("mcp-minted-token").wait_for(state="visible", timeout=20_000)
     read_secret = (
-        page.get_by_test_id("mcp-minted-token").locator("code").first.inner_text().strip()
+        page.get_by_test_id("mcp-minted-token")
+        .locator("code")
+        .first.inner_text()
+        .strip()
     )
     assert read_secret and "YOUR_MCP_TOKEN" not in read_secret
 
-    # Read-only token: read tools are visible, write tools are absent.
-    _session, tools = _connect(page, read_secret)
+    # Read-only token sees safe read tools; write/proposal/inference tools are absent.
+    _session, tools = _connect(mcp_api_request, read_secret)
     assert "my_applications" in tools
-    assert "application_transition" not in tools
-    assert "profile_update" not in tools
+    for excluded in (
+        "application_transition",
+        "profile_update",
+        "run_autopilot",
+        "my_notifications",
+    ):
+        assert excluded not in tools
 
     # Rotation invalidates the predecessor immediately (no-BC).
     tokens = page.request.get(f"{API}/ai/mcp/tokens", headers=api_headers()).json()
@@ -109,8 +137,9 @@ def test_mcp_token_lifecycle_scope_and_proposal_write(page) -> None:
     )
     assert rotated.ok, rotated.text()
     new_secret = rotated.json()["token"]
+    assert new_secret and new_secret != read_secret
     stale = _mcp(
-        page,
+        mcp_api_request,
         read_secret,
         "initialize",
         {
@@ -121,14 +150,21 @@ def test_mcp_token_lifecycle_scope_and_proposal_write(page) -> None:
     )
     assert stale.status == 401, "the rotated-out token must die"
 
-    # Admin write switch + a write-scope token: the write tool appears.
+    # Admin write switch + a legacy write-scope token exposes proposal-only profile_update.
     enabled = page.request.put(
         f"{API}/ai/mcp/settings",
         data=json.dumps({"write_enabled": True}),
         headers=api_headers({"Content-Type": "application/json"}),
     )
     assert enabled.ok, enabled.text()
-    assert "application_transition" in enabled.json()["write_tools"]
+    assert "profile_update" in enabled.json()["write_tools"]
+    for excluded in (
+        "application_transition",
+        "cv_ops",
+        "run_autopilot",
+        "my_notifications",
+    ):
+        assert excluded not in enabled.json()["write_tools"]
 
     minted = page.request.post(
         f"{API}/ai/mcp/tokens",
@@ -137,58 +173,80 @@ def test_mcp_token_lifecycle_scope_and_proposal_write(page) -> None:
     )
     assert minted.status == 201, minted.text()
     write_secret = minted.json()["token"]
-    session, tools = _connect(page, write_secret)
-    assert "application_transition" in tools
+    session, tools = _connect(mcp_api_request, write_secret)
+    assert "profile_update" in tools
+    for excluded in (
+        "application_transition",
+        "cv_ops",
+        "run_autopilot",
+        "my_notifications",
+    ):
+        assert excluded not in tools
 
-    # Track a posting, then make the MCP write call: it must be a card.
-    posting = page.request.get(f"{API}/postings", headers=api_headers()).json()["items"]
-    posting_id = next(item["id"] for item in posting if item.get("ref") == "E2E00001")
-    application = page.request.post(
-        f"{API}/me/applications",
-        data=json.dumps({"posting_id": posting_id}),
-        headers=api_headers({"Content-Type": "application/json"}),
-    ).json()
-
+    # profile_update is proposal-only: it emits a Class-B card and writes nothing.
+    skills_before = page.request.get(f"{API}/me/skills", headers=api_headers()).json()
     call = _mcp(
-        page,
+        mcp_api_request,
         write_secret,
         "tools/call",
         {
-            "name": "application_transition",
-            "arguments": {"application_id": application["id"], "stage": "interview"},
+            "name": "profile_update",
+            "arguments": {
+                "kind": "user_skill",
+                "action": "create",
+                "payload": {"skill_key": "programming", "level": 4},
+            },
         },
         session=session,
     )
     assert call.status == 200, call.text()
     payload = json.loads(_json(call)["result"]["content"][0]["text"])
     assert payload["status"] == "awaiting_approval"
-    detail = page.request.get(
-        f"{API}/me/applications/{application['id']}", headers=api_headers()
+    proposal_id = payload["proposal_id"]
+    assert uuid.UUID(proposal_id)
+    assert "Nothing was written" in payload["detail"]
+    skills_after_pending = page.request.get(
+        f"{API}/me/skills", headers=api_headers()
     ).json()
-    assert detail["stage"] == "applied", "the write tool never mutates directly"
+    assert skills_after_pending == skills_before, "the proposal never mutates directly"
+    pending = page.request.get(
+        f"{API}/me/profile-proposals?status=pending", headers=api_headers()
+    ).json()
+    assert any(row["id"] == proposal_id for row in pending["proposals"])
 
     # The card renders with its MCP origin and resolves through the service.
     page.reload()
     page.wait_for_selector('[data-testid="mcp-server-section"]')
-    card = page.get_by_test_id(f"mcp-proposal-{payload['proposal_id']}")
+    card = page.get_by_test_id(f"mcp-proposal-{proposal_id}")
     card.wait_for(state="visible", timeout=20_000)
     assert "E2E writer" in card.inner_text()
-    page.get_by_test_id(f"mcp-approve-{payload['proposal_id']}").click()
-    page.wait_for_selector(f'[data-testid="mcp-proposal-{payload["proposal_id"]}"]', state="detached")
-    detail = page.request.get(
-        f"{API}/me/applications/{application['id']}", headers=api_headers()
+    page.get_by_test_id(f"mcp-approve-{proposal_id}").click()
+    page.wait_for_selector(
+        f'[data-testid="mcp-proposal-{proposal_id}"]', state="detached"
+    )
+    approved = page.request.get(
+        f"{API}/me/profile-proposals?status=approved", headers=api_headers()
     ).json()
-    assert detail["stage"] == "interview"
+    approved_by_id = {row["id"]: row for row in approved["proposals"]}
+    assert proposal_id in approved_by_id
+    assert approved_by_id[proposal_id]["status"] == "approved"
+    pending_after = page.request.get(
+        f"{API}/me/profile-proposals?status=pending", headers=api_headers()
+    ).json()
+    assert all(row["id"] != proposal_id for row in pending_after["proposals"])
 
     # Revoke both tokens: subsequent MCP calls are rejected.
     rows = page.request.get(f"{API}/ai/mcp/tokens", headers=api_headers()).json()
     for row in rows:
         if row["active"]:
-            assert page.request.delete(
-                f"{API}/ai/mcp/tokens/{row['id']}", headers=api_headers()
-            ).status == 204
+            assert (
+                page.request.delete(
+                    f"{API}/ai/mcp/tokens/{row['id']}", headers=api_headers()
+                ).status
+                == 204
+            )
     dead = _mcp(
-        page,
+        mcp_api_request,
         write_secret,
         "initialize",
         {
@@ -199,10 +257,9 @@ def test_mcp_token_lifecycle_scope_and_proposal_write(page) -> None:
     )
     assert dead.status == 401
 
-    # Audit rows exist for the write call.
+    # Audit rows exist for the proposal call.
     audit = page.request.get(f"{API}/ai/mcp/audit", headers=api_headers()).json()
     assert any(
-        row["tool"] == "application_transition" and row["label"] == "E2E writer"
+        row["tool"] == "profile_update" and row["label"] == "E2E writer"
         for row in audit
     )
-    assert uuid.UUID(payload["proposal_id"])

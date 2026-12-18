@@ -7,7 +7,8 @@ endpoints. The OpenAPI schema is committed as a contract and gated in CI.
 - **Interactive docs:** `/docs` (Swagger) and `/redoc` on a running backend.
 - **Committed contract:** [`contracts/openapi.json`](https://github.com/neuronection/career-assistant/blob/main/contracts/openapi.json).
 - **Non-versioned:** `GET /health`, `POST /shell/rendered` (desktop render
-  beacon), and the MCP server mounted at `/mcp`.
+  beacon), and the MCP server mounted at `/api/v1/mcp-server` (local-only
+  `/mcp` alias).
 
 ## Authentication
 
@@ -178,9 +179,29 @@ The route inventory is two files:
 
 ## MCP
 
-The read-scope tool registry is exposed over Streamable HTTP at `/mcp`
-(FastMCP). It is token-authenticated, rate-limited and **read-only by
-default** — see [ai-layer.md](ai-layer.md#mcp).
+The MCP server is mounted at the canonical `/api/v1/mcp-server` path
+(`machine` route class) with the local-only `/mcp` alias (deprecation
+headers + telemetry); the exact `/api/v1/mcp-server/descriptor` is a
+session route. It exposes the explicit read allowlist plus proposal-only
+`profile_update` (Class-B approval card, never a direct mutation) over
+Streamable HTTP at those local mounts; device/browser credentials are
+never interchangeable. **Connected clients** (`/settings/tools/connected-clients`,
+`/api/v1/me/mcp-clients`) manage per-user tokens, pairing/exchange,
+rotation and revocation; `/api/v1/admin/mcp-server` owns the proposal
+switch, status, allowlist and redacted audit. Legacy tokens migrated
+local-only and remain rejected on remote/OAuth paths or when
+`MCP_REMOTE_ENABLED=true`; OAuth/remote routes are default-off. Boot runs a
+fail-closed epoch/restore gate before serving: the persisted boot-state
+file detects epoch discontinuity, desktop restores write
+`mcp_restore_marker`, and an external database restore must provide
+`CAREER_MCP_RESTORE_MARKER` (or `CAREER_MCP_EXPECTED_EPOCH`); a mismatch
+bumps the epoch and revokes old bindings/grants/replay claims before the
+mount serves. Env markers/expected epochs are combined with the on-disk
+restore marker and persisted boot state fail-closed: conflicting values
+(including a persistent env marker shadowing a newer local restore marker,
+or an env expected epoch disagreeing with the boot-state epoch) fail boot
+closed; use a unique restore marker per restore and clear/update it
+afterwards. See [ai-layer.md](ai-layer.md#mcp).
 
 ## Related
 

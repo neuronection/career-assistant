@@ -137,6 +137,9 @@ api_router.include_router(
     deprecated=True,
     dependencies=[Depends(deprecation_headers)],
 )
+api_router.include_router(mcp_admin.descriptor_router)
+api_router.include_router(mcp_admin.me_router)
+api_router.include_router(mcp_admin.admin_router)
 api_router.include_router(mcp_admin.router, prefix="/admin/tools/connectors")
 api_router.include_router(
     mcp_admin.router,

@@ -101,13 +101,17 @@ def test_network_failure_is_honest_not_fatal(monkeypatch: pytest.MonkeyPatch) ->
     assert payload["error"]
 
 
-async def test_endpoint_is_public_and_cached(client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_endpoint_requires_session_and_caches(
+    client: Any, auth_headers: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(version_check, "_default_fetch_json", lambda url: make_doc("99.0.0"))
-    first = await client.get("/api/v1/instance/update-check")
+    anonymous = await client.get("/api/v1/instance/update-check")
+    assert anonymous.status_code == 401, "exact update-check is a session route"
+    first = await client.get("/api/v1/instance/update-check", headers=auth_headers)
     assert first.status_code == 200
     body = first.json()
     assert body["update_available"] is True
     assert body["current_version"] == STABLE_CURRENT
 
-    second = await client.get("/api/v1/instance/update-check")
+    second = await client.get("/api/v1/instance/update-check", headers=auth_headers)
     assert second.json() == body

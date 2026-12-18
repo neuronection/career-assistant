@@ -31,7 +31,17 @@ def _refresh_headers(cookie_value: str) -> dict:
     return {
         "Cookie": f"career_refresh={cookie_value}; career_csrf={csrf}",
         "X-CSRF-Token": csrf,
+        "Origin": "http://test",
     }
+
+
+@pytest.fixture(autouse=True)
+def _configured_public_origin():
+    kit = auth_kit()
+    original = kit.config
+    kit.config = replace(original, public_origin="http://test")
+    yield
+    kit.config = original
 
 
 # ---------------------------------------------------------------- register
@@ -307,7 +317,11 @@ async def test_csrf_does_not_apply_without_cookies(client):
 
 async def _session_cookie(client, email: str) -> dict:
     registered = await register_user(client, email, PASSWORD)
-    return {"Cookie": registered["Cookie"], "X-CSRF-Token": registered["X-CSRF-Token"]}
+    return {
+        "Cookie": registered["Cookie"],
+        "X-CSRF-Token": registered["X-CSRF-Token"],
+        "Origin": "http://test",
+    }
 
 
 def _access_token(headers: dict) -> str:
@@ -428,7 +442,9 @@ async def test_refresh_rotation_and_reuse_detection(client, db):
     first_refresh = _refresh_cookie(login)
     assert first_refresh
 
-    rotated = await client.post("/api/v1/auth/refresh", headers=session_headers(login))
+    rotated = await client.post(
+        "/api/v1/auth/refresh", headers={**session_headers(login), "Origin": "http://test"}
+    )
     assert rotated.status_code == 200
     second_refresh = _refresh_cookie(rotated)
     assert second_refresh and second_refresh != first_refresh

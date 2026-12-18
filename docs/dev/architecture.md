@@ -33,7 +33,7 @@ flowchart LR
         API["FastAPI REST · family auth sessions<br/>(cookie + CSRF; desktop DIM or login)"]
         BG[Background tasks<br/>PDF parsing · AI generation]
         REG[Registries<br/>extensions · scheduler triggers<br/>chat tools · skill packs]
-        MCP[MCP server<br/>/mcp · read-scope tools]
+        MCP[MCP server<br/>/api/v1/mcp-server · /mcp alias<br/>read allowlist + proposal-only]
         EMB[Vector retrieval<br/>vector_* store · pgvector/sqlite-vec]
     end
     subgraph Data
@@ -117,7 +117,7 @@ There is no side door around it.
   profile text and NO other variant jumps in — the star never lies
   silently (the UI marks it amber "not rendering"). AI variant
   drafts go through the `cv_synth` gateway task; the CV copilot tools
-  (`cv_synth_*`) are registry tools whose read scope surfaces in /mcp.
+  (`cv_synth_*`) are registry tools whose read members surface over MCP.
   One-shot generation is synth-aware: in `prefer` mode the
   draft graph's `collect` node applies the same overlay before drafting
   (matching via `match_for_user`, no `CvDocument` needed), and the plan
@@ -293,11 +293,15 @@ There is no side door around it.
   (`FlowTraceCard` + `FlowTelemetryStrip`, schema-owned, zero app data
   joins); mock-provider rows badge as simulated, never fake spend.
 - **MCP surfaces** live in the AI layer:
-  `app/ai/mcp_server.py` exposes the registry's **read-scope tools
-  only** over Streamable HTTP at `/mcp` (FastMCP; token persisted in
-  the data dir, live admin rotation `POST /admin/tools/connectors/tokens`
-  — the old `/ai/mcp/tokens` path stays a deprecated alias; per-host
-  rate limiting via `CAREER_RATELIMIT_MCP`). The client bridge
+  `app/ai/mcp_server.py` exposes the explicit read allowlist plus
+  proposal-only `profile_update` (Class-B card, never a direct write) over
+  Streamable HTTP at canonical `/api/v1/mcp-server` and the local-only
+  `/mcp` alias (FastMCP; product-owned `client_bindings`/grants in SQL,
+  epoch/store fail-closed boot gate, redacted audit, per-host rate
+  limiting via `CAREER_RATELIMIT_MCP`). Connected clients manage tokens in
+  Settings → Tools → Connected clients (`/api/v1/me/mcp-clients`); admin
+  policy/legacy migration lives at `/api/v1/admin/mcp-server`, while the
+  old `/ai/mcp*` admin paths stay deprecated aliases. The client bridge
   (`app/extensions/mcp_bridge.py` + `ai_mcp_servers`) keeps
   registration/discovery/allowlist; protocol plumbing stays in
   `app/ai/mcp_client.py` (alignment R2). Bridge invocations are audited

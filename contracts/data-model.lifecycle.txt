@@ -87,3 +87,14 @@ ai_persona_tool_rules :: record
 ai_persona_skill_defaults :: record
 ai_persona_defaults :: record
 ai_skill_pack_locales :: record
+# plan 258 T3.2: MCP client bindings/grants are retained records; replay
+# claims and epoch/revocation markers are operational; tool-call audit rows
+# are retained records (redacted).
+mcp_client_bindings :: record
+mcp_client_grants :: record
+mcp_epoch_state :: operational
+mcp_replay_claims :: transient
+mcp_revocations :: operational
+mcp_revocation_meta :: operational
+mcp_revoked_epochs :: operational
+mcp_audit_events :: record

@@ -346,6 +346,8 @@ class Settings(BaseSettings):
     ratelimit_ai: int = 30
     ratelimit_mcp: int = 120
     ratelimit_default: int = 240
+    # Plan 258: remote MCP OAuth is default-off in H0 (no hosted routes).
+    mcp_remote_enabled: bool = False
 
     # Directory of the built SPA (must contain index.html). Empty → auto-detect
     # (frozen bundle path, then ../frontend/dist relative to this file). The

@@ -407,11 +407,14 @@ structured profile. Start with the [CV Studio overview](cv-studio.md), then
   configured, and production refuses to serve mock results (503, audited)
   regardless.
 - **MCP server + client bridge** — your career data is drivable from external
-  MCP clients (Claude Desktop, IDE agents): the tool registry's read-scope
-  tools expose over Streamable HTTP at `/mcp` with a locally generated token
-  (admin rotation), per-host rate limiting and read-only defaults; admins can
-  also register external MCP servers — namespaced tools, disabled by default,
-  per-tool enablement, every invocation audited and budgeted.
+  MCP clients (Claude Desktop, IDE agents): the explicit read allowlist plus
+  proposal-only `profile_update` (Class-B approval cards, never direct
+  writes) exposes over Streamable HTTP at canonical `/api/v1/mcp-server`
+  with the local-only `/mcp` alias, product-owned token bindings, per-host
+  rate limiting, expiry/rotation/revocation and redacted audit. Connected
+  clients manage tokens in Settings → Tools → Connected clients; admins can
+  also register external MCP servers — namespaced tools, disabled by
+  default, per-tool enablement, every invocation audited and budgeted.
 
 ## Background & scheduler
 

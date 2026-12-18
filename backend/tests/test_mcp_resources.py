@@ -32,9 +32,11 @@ async def test_resources_and_prompts_are_scoped_to_a_bound_read_token(
 
 
 async def test_instance_token_sees_no_user_data_resources(client, db, monkeypatch):
-    from app.services.admin import mcp_tokens
+    from app.services.mcp import bindings as mcp_bindings
 
-    _row, plaintext = await mcp_tokens.mint(db, None, label="Unbound", scopes=["read"])
+    _binding, _grant, plaintext = await mcp_bindings.create_binding(
+        db, user_id=None, label="Unbound", scopes=["career.read"]
+    )
     await db.commit()
     async with mcp_probe(db, plaintext, monkeypatch) as probe:
         assert await probe.resources() == []

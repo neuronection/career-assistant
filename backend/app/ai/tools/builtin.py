@@ -274,7 +274,7 @@ async def _compare_jobs(db, ctx: ToolContext, args: CompareJobsInput):
     for ref in args.refs:
         job = await job_service.get_by_code_or_id(ref)
         if job is None or job.status != "published":
-            return {"error": f"job not found: {ref!r}"}
+            return {"error": "job not found"}
         job_ids.append(job.id)
     assert ctx.user_id is not None, "compare_jobs requires a user"
     profile = await MatchingService(db).profile_for(ctx.user_id)
@@ -473,7 +473,7 @@ async def _market_trend(db, ctx: ToolContext, args: MarketTrendInput):
     if ref:
         job = await JobService(db).get_by_code_or_id(ref)
         if job is None or job.status != "published":
-            return {"error": f"job not found: {ref!r}"}
+            return {"error": "job not found"}
         scope = {"kind": "job", "key": job.code}
     else:
         scope = {"kind": "family", "key": family}
@@ -543,7 +543,7 @@ async def _my_fit_breakdown(db, ctx: ToolContext, args: FitBreakdownInput):
     if job is None or job.status != "published":
         return {
             "error": (
-                f"No posting or catalog job matched {args.target!r}. Use a "
+                "No posting or catalog job matched that reference. Use a "
                 "posting reference from search_postings or a job code from "
                 "search_jobs."
             )

@@ -23,7 +23,7 @@ from sqlalchemy import select
 
 from app.models.ai_provider_model import AIProvider
 from app.models.identity_model import AuditEvent as AuditEventRow
-from app.models.mcp_bridge_model import McpToken
+from app.models.mcp_binding_model import McpClientBinding
 from app.models.persona_model import AIPersona
 from tests.conftest import auth_kit, register_user
 
@@ -200,29 +200,29 @@ async def test_tool_connector_settings_requires_its_own_proof(client):
 
     denied = await client.put(
         "/api/v1/admin/tools/connectors/settings",
-        json={"write_enabled": True},
+        json={"write_enabled": False},
         headers=admin,
     )
     _assert_step_up(denied, StepUpAction.TOOL_CONNECTOR.value)
     status = (await client.get("/api/v1/admin/tools/connectors/status", headers=admin)).json()
-    assert status["write_enabled"] is False
+    assert status["write_enabled"] is True
 
     assert (await _proof(client, admin, StepUpAction.EXPORT.value)).status_code == 200
     still_denied = await client.put(
         "/api/v1/admin/tools/connectors/settings",
-        json={"write_enabled": True},
+        json={"write_enabled": False},
         headers=admin,
     )
     _assert_step_up(still_denied, StepUpAction.TOOL_CONNECTOR.value)
 
     assert (await _proof(client, admin, StepUpAction.TOOL_CONNECTOR.value)).status_code == 200
-    enabled = await client.put(
+    disabled = await client.put(
         "/api/v1/admin/tools/connectors/settings",
-        json={"write_enabled": True},
+        json={"write_enabled": False},
         headers=admin,
     )
-    assert enabled.status_code == 200, enabled.text
-    assert enabled.json()["write_enabled"] is True
+    assert disabled.status_code == 200, disabled.text
+    assert disabled.json()["write_enabled"] is False
 
 
 async def test_tool_connector_token_lifecycle_requires_proof(client, db):
@@ -235,7 +235,7 @@ async def test_tool_connector_token_lifecycle_requires_proof(client, db):
         await client.delete(f"/api/v1/admin/tools/connectors/tokens/{missing}", headers=admin),
     ):
         _assert_step_up(response, StepUpAction.TOOL_CONNECTOR.value)
-    assert (await db.execute(select(McpToken))).scalars().all() == []
+    assert (await db.execute(select(McpClientBinding))).scalars().all() == []
 
     assert (await _proof(client, admin, StepUpAction.TOOL_CONNECTOR.value)).status_code == 200
     minted = await client.post("/api/v1/admin/tools/connectors/tokens", json={}, headers=admin)

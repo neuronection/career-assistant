@@ -108,7 +108,6 @@ from app.models.enums.identity import BackgroundJobStatus as BackgroundJobStatus
 from app.models.enums.identity import BackgroundJobType as BackgroundJobType
 from app.models.enums.identity import DeliveryStatus as DeliveryStatus
 from app.models.enums.identity import FeedTokenKind as FeedTokenKind
-from app.models.enums.identity import McpTokenScope as McpTokenScope
 from app.models.enums.identity import MisfirePolicy as MisfirePolicy
 from app.models.enums.identity import NotificationChannel as NotificationChannel
 from app.models.enums.identity import NotificationRuleKind as NotificationRuleKind
@@ -221,7 +220,6 @@ __all__ = [
     "LabelStatus",
     "MappingMethod",
     "MatchStatus",
-    "McpTokenScope",
     "MetricGroup",
     "MisfirePolicy",
     "NotificationChannel",

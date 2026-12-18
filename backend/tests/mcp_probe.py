@@ -13,6 +13,7 @@ from uuid import UUID
 import httpx
 
 from app.services.admin import mcp_tokens
+from app.services.mcp import bindings as mcp_bindings
 from tests.conftest import _uid
 
 INITIALIZE = {
@@ -134,17 +135,23 @@ async def mcp_probe(db, plaintext: str | None, monkeypatch):
 
 
 async def read_token(db, auth_headers, *, label: str = "Laptop") -> str:
-    _row, plaintext = await mcp_tokens.mint(
-        db, UUID(_uid(auth_headers)), label=label, scopes=["read"]
+    _binding, _grant, plaintext = await mcp_bindings.create_binding(
+        db,
+        user_id=UUID(_uid(auth_headers)),
+        label=label,
+        scopes=["career.read"],
     )
     await db.commit()
     return plaintext
 
 
 async def write_token(db, auth_headers, *, label: str = "CLI") -> str:
-    await mcp_tokens.set_write_enabled(db, True)
-    _row, plaintext = await mcp_tokens.mint(
-        db, UUID(_uid(auth_headers)), label=label, scopes=["read", "write"]
+    await mcp_tokens.set_propose_enabled(db, True)
+    _binding, _grant, plaintext = await mcp_bindings.create_binding(
+        db,
+        user_id=UUID(_uid(auth_headers)),
+        label=label,
+        scopes=["career.read", "career.propose"],
     )
     await db.commit()
     return plaintext

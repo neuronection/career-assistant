@@ -19,6 +19,7 @@ const map = JSON.parse(
 ) as {
   domains?: {
     id: string;
+    title?: string;
     definition: string;
     home?: { tab: string; section: string | null };
     adopters?: Record<string, string>;
@@ -141,14 +142,27 @@ describe("settings-map contract", () => {
   // job-source ingestion; plan 186 split the latter again into
   // tools.job-sources + tools.extensions (one transitional "sources"
   // section keeps INV-7 true until the UI split).
+  // Synced T1.1 taxonomy: tools.connectors covers external MCP client
+  // instances/connector info; product-as-server MCP is tools.mcp-server.
   // plan 51 Q2 adds tools.retrieval as its own section.
-  it("tools connectors, sources and retrieval domains have their declared homes", () => {
+  it("tools connectors, mcp-server, sources and retrieval domains have their declared homes", () => {
     const domains = map.domains ?? [];
     const connectors = domains.find((entry) => entry.id === "tools.connectors");
     expect(connectors).toBeDefined();
-    expect(connectors!.definition).toMatch(/MCP server/i);
-    expect(connectors!.home?.tab).toBe("tools");
-    expect(connectors!.home?.section).toBe("mcp");
+    expect(connectors!.title).toMatch(/external MCP clients/i);
+    expect(connectors!.definition).toMatch(/external MCP client instances/i);
+    expect(connectors!.definition).toMatch(/product-as-server MCP.*tools\.mcp-server/i);
+    expect(connectors!.home).toEqual({ tab: "tools", section: "mcp" });
+    expect(connectors!.adopters?.["career-assistant"]).toMatch(/external MCP client bridge/i);
+
+    const mcpServer = domains.find((entry) => entry.id === "tools.mcp-server");
+    expect(mcpServer).toBeDefined();
+    expect(mcpServer!.title).toMatch(/connected clients/i);
+    expect(mcpServer!.definition).toMatch(/product-as-server MCP/i);
+    expect(mcpServer!.definition).toMatch(/pairing\/exchange/i);
+    expect(mcpServer!.definition).toMatch(/redacted audit/i);
+    expect(mcpServer!.home).toEqual({ tab: "tools", section: "mcp-server" });
+    expect(mcpServer!.adopters?.["career-assistant"]).toMatch(/connected clients/i);
 
     const jobSources = domains.find((entry) => entry.id === "tools.job-sources");
     expect(jobSources).toBeDefined();
