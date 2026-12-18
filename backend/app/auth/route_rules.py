@@ -115,7 +115,7 @@ def spa_build_available(settings_obj: Any | None = None) -> bool:
     bundled = getattr(sys, "_MEIPASS", None)
     if bundled:
         candidates.append(Path(bundled) / "frontend" / "dist")
-    candidates.append(Path(__file__).resolve().parents[2] / "frontend" / "dist")
+    candidates.append(Path(__file__).resolve().parents[3] / "frontend" / "dist")
     return any((candidate / "index.html").is_file() for candidate in candidates)
 
 

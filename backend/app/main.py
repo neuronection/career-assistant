@@ -127,6 +127,45 @@ class _McpAliasHeadersMiddleware:
         await self.app(scope, receive, send_with_headers)
 
 
+class _McpNoStoreMiddleware:
+    """No-store headers on token/code-bearing MCP management responses.
+
+    Covers successful responses and error rejections (validation, auth,
+    rate-limit) for the connected-clients, admin MCP and compatibility token APIs.
+    """
+
+    _PREFIXES = (
+        "/api/v1/me/mcp-clients",
+        "/api/v1/admin/mcp-server",
+        "/api/v1/admin/tools/connectors",
+        "/api/v1/ai/mcp",
+    )
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    @classmethod
+    def _matches(cls, path: str) -> bool:
+        return any(path == prefix or path.startswith(prefix + "/") for prefix in cls._PREFIXES)
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http" or not self._matches(str(scope.get("path") or "")):
+            await self.app(scope, receive, send)
+            return
+
+        async def send_no_store(message):
+            if message["type"] == "http.response.start":
+                from starlette.datastructures import MutableHeaders
+
+                headers = MutableHeaders(scope=message)
+                headers["Cache-Control"] = "no-store"
+                headers["Pragma"] = "no-cache"
+                headers["Expires"] = "0"
+            await send(message)
+
+        await self.app(scope, receive, send_no_store)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Configure logging, then serve (boot guards run in create_app)."""
@@ -414,6 +453,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.mount("/api/v1/mcp-server", mcp_asgi, name="mcp_server")
     application.mount("/mcp", mcp_asgi, name="mcp_alias")
     application.add_middleware(_McpAliasHeadersMiddleware, logger=logger)
+    application.add_middleware(_McpNoStoreMiddleware)
 
     _base_lifespan = application.router.lifespan_context
 

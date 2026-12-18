@@ -265,4 +265,9 @@ def restore_backup(data_dir: Path, archive: Path) -> dict:
         from app.local import run_migrations  # gate-allow: run_migrations (F12 restore)
 
         run_migrations()  # gate-allow: run_migrations (F12 restore)
+        # Durable restore signal outside the swapped-in database so the MCP
+        # epoch gate bumps/revokes old bindings before serving on next boot.
+        from app.services.mcp.bindings import write_restore_marker
+
+        write_restore_marker(data_dir, archive.name[:80])
     return restored

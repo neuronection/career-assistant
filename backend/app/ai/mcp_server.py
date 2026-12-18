@@ -24,6 +24,7 @@ import json
 import time
 import uuid
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from typing import Any
 
 from app.core.config import settings
@@ -40,12 +41,21 @@ PROPOSE_SCOPE = mcp_bindings.CAREER_PROPOSE_SCOPE
 WRITE_SCOPE = PROPOSE_SCOPE
 
 _SESSION_FACTORY: Any | None = None
+_REQUEST_PATH: ContextVar[str | None] = ContextVar("mcp_request_path", default=None)
 
 
 def set_session_factory(factory: Any | None) -> None:
     """Test/DI seam for the per-request MCP session factory."""
     global _SESSION_FACTORY
     _SESSION_FACTORY = factory
+
+
+def _scope_path(scope: Any) -> str:
+    root = str(scope.get("root_path") or "").rstrip("/")
+    path = str(scope.get("path") or "")
+    if root and not (path == root or path.startswith(root + "/")):
+        path = f"{root}/{path.lstrip('/')}" if path != "/" else f"{root}/"
+    return path.split("?", 1)[0] or "/"
 
 
 def _session():
@@ -117,17 +127,25 @@ async def _propose_scope(context) -> bool:
 
 
 def token_verifier():
-    """FastMCP token verifier over product-owned client bindings."""
+    """FastMCP token verifier over product-owned client bindings.
+
+    The verifier is path-aware: only the two local MCP mount roots are
+    accepted (never the exact session descriptor or OAuth/remote paths),
+    and legacy migrated grants are accepted only at those local roots while
+    ``MCP_REMOTE_ENABLED=false``.
+    """
     from fastmcp.server.auth import TokenVerifier
 
     class InstanceTokenVerifier(TokenVerifier):
-        async def verify_token(self, token: str):
+        async def verify_for_path(self, token: str, path: str):
             from fastmcp.server.auth.providers.jwt import AccessToken
             from sqlalchemy.exc import SQLAlchemyError
 
+            if not path or not mcp_bindings._is_local_mcp_path(path):
+                return None
             try:
                 async with _session() as db:
-                    resolved = await mcp_bindings.resolve_token(db, token)
+                    resolved = await mcp_bindings.resolve_token(db, token, path=path)
                     if resolved is None:
                         return None
                     await db.commit()
@@ -151,6 +169,21 @@ def token_verifier():
                 scopes=scopes,
                 claims=claims,
             )
+
+        @staticmethod
+        def _current_path() -> str:
+            value = _REQUEST_PATH.get()
+            if value is not None:
+                return value
+            try:
+                from fastmcp.server.dependencies import get_http_request
+
+                return _scope_path(get_http_request().scope)
+            except Exception:
+                return ""
+
+        async def verify_token(self, token: str):
+            return await self.verify_for_path(token, self._current_path())
 
     return InstanceTokenVerifier()
 
@@ -477,24 +510,30 @@ def _mcp_rate_limit_middleware(asgi_app):
         if scope.get("type") != "http":
             await asgi_app(scope, receive, send)
             return
-        client = scope.get("client") or ("unknown", 0)
-        retry_after = await RATE_LIMIT_POLICY.hit(f"mcp:{client[0]}", limit=settings.ratelimit_mcp)
-        if retry_after is not None:
-            body = json.dumps({"detail": f"rate limited; retry in {retry_after}s"}).encode()
-            await send(
-                {
-                    "type": "http.response.start",
-                    "status": 429,
-                    "headers": [
-                        (b"content-type", b"application/json"),
-                        (b"retry-after", str(retry_after).encode()),
-                        (b"content-length", str(len(body)).encode()),
-                    ],
-                }
+        path_token = _REQUEST_PATH.set(_scope_path(scope))
+        try:
+            client = scope.get("client") or ("unknown", 0)
+            retry_after = await RATE_LIMIT_POLICY.hit(
+                f"mcp:{client[0]}", limit=settings.ratelimit_mcp
             )
-            await send({"type": "http.response.body", "body": body})
-            return
-        await asgi_app(scope, receive, send)
+            if retry_after is not None:
+                body = json.dumps({"detail": f"rate limited; retry in {retry_after}s"}).encode()
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": 429,
+                        "headers": [
+                            (b"content-type", b"application/json"),
+                            (b"retry-after", str(retry_after).encode()),
+                            (b"content-length", str(len(body)).encode()),
+                        ],
+                    }
+                )
+                await send({"type": "http.response.body", "body": body})
+                return
+            await asgi_app(scope, receive, send)
+        finally:
+            _REQUEST_PATH.reset(path_token)
 
     return middleware
 
@@ -513,7 +552,7 @@ def build_mcp_asgi_app():
 
     @asynccontextmanager
     async def _lifespan(app):
-        await mcp_bindings.ensure_epoch_ready(initialize_if_missing=True)
+        await mcp_bindings.boot_epoch_gate()
         async with inner.lifespan(app):
             yield
 

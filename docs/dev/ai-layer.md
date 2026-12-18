@@ -884,11 +884,16 @@ flowchart LR
 
 ## MCP
 
-- **Server:** `app/ai/mcp_server.py` exposes the registry's **read-scope tools
-  only** over Streamable HTTP at `/mcp` (FastMCP). The token is persisted in
-  the data dir, with live admin rotation (`POST /admin/tools/connectors/tokens`;
-  the old `/ai/mcp/tokens` path stays a deprecated alias) and per-host rate
-  limiting (`CAREER_RATELIMIT_MCP`).
+- **Server:** `app/ai/mcp_server.py` exposes the explicit read allowlist plus
+  proposal-only `profile_update` over Streamable HTTP at canonical
+  `/api/v1/mcp-server` and the local-only `/mcp` alias (FastMCP). Bindings
+  are product-owned SQL rows with SHA-256 digests, closed
+  `career.read`/`career.propose` scopes, server-derived profile, expiry,
+  epoch/restore fail-closed revocation before serving, redacted audit and
+  per-host rate limiting (`CAREER_RATELIMIT_MCP`). Connected clients manage
+  tokens at `/api/v1/me/mcp-clients`; admin policy and legacy-token migration
+  live at `/api/v1/admin/mcp-server` (old `/ai/mcp*` admin paths stay
+  deprecated aliases). Remote OAuth remains default-off.
 - **Client bridge:** `app/extensions/mcp_bridge.py` + `ai_mcp_servers`
   handle registration/discovery/allowlist; protocol plumbing stays in
   `app/ai/mcp_client.py`. Bridge invocations are audited and budgeted as

@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Float,
     ForeignKey,
     Index,
@@ -37,7 +38,13 @@ class McpClientBinding(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """One connected MCP client binding (identity, owner and lifecycle)."""
 
     __tablename__ = "mcp_client_bindings"
-    __table_args__ = (Index("ix_mcp_client_bindings_user", "user_id"),)
+    __table_args__ = (
+        Index("ix_mcp_client_bindings_user", "user_id"),
+        CheckConstraint("binding_kind IN ('local', 'legacy_local')", name="binding_kind_allowed"),
+        CheckConstraint("owner_kind IN ('user', 'instance')", name="owner_kind_allowed"),
+        CheckConstraint("epoch >= 1", name="epoch_positive"),
+        CheckConstraint("length(label) <= 120", name="label_length"),
+    )
 
     binding_kind: Mapped[str] = mapped_column(String(20), nullable=False, default="local")
     owner_kind: Mapped[str] = mapped_column(String(20), nullable=False, default="user")
@@ -67,6 +74,8 @@ class McpClientGrant(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __table_args__ = (
         Index("ix_mcp_client_grants_binding", "binding_id"),
         UniqueConstraint("token_hash", name="uq_mcp_client_grants_token_hash"),
+        CheckConstraint("epoch >= 1", name="epoch_positive"),
+        CheckConstraint("length(token_hash) = 64", name="token_hash_length"),
     )
 
     binding_id: Mapped[uuid.UUID] = mapped_column(
@@ -95,6 +104,10 @@ class McpEpochState(TimestampMixin, Base):
     """Singleton durable epoch + restore marker (id is always 1)."""
 
     __tablename__ = "mcp_epoch_state"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="singleton_id"),
+        CheckConstraint("epoch >= 0", name="epoch_nonnegative"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
     epoch: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -106,6 +119,10 @@ class McpReplayClaim(TimestampMixin, Base):
     """Atomic (binding_id, jti) replay receipt."""
 
     __tablename__ = "mcp_replay_claims"
+    __table_args__ = (
+        CheckConstraint("length(binding_id) BETWEEN 1 AND 128", name="binding_id_length"),
+        CheckConstraint("length(jti) BETWEEN 1 AND 128", name="jti_length"),
+    )
 
     binding_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     jti: Mapped[str] = mapped_column(String(128), primary_key=True)
@@ -118,6 +135,8 @@ class McpRevocation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "mcp_revocations"
     __table_args__ = (
         UniqueConstraint("kind", "identifier", name="uq_mcp_revocations_kind_identifier"),
+        CheckConstraint("length(kind) BETWEEN 1 AND 40", name="kind_length"),
+        CheckConstraint("length(identifier) BETWEEN 1 AND 200", name="identifier_length"),
     )
 
     kind: Mapped[str] = mapped_column(String(40), nullable=False)
@@ -133,6 +152,13 @@ class McpRevocationMeta(TimestampMixin, Base):
     """Singleton global revocation cutoff (id is always 1)."""
 
     __tablename__ = "mcp_revocation_meta"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="singleton_id"),
+        CheckConstraint(
+            "revoked_before_epoch IS NULL OR revoked_before_epoch >= 1",
+            name="revoked_before_epoch_positive",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
     all_revoked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -143,6 +169,7 @@ class McpRevokedEpoch(TimestampMixin, Base):
     """Epoch numbers revoked by a restore/bump."""
 
     __tablename__ = "mcp_revoked_epochs"
+    __table_args__ = (CheckConstraint("epoch >= 1", name="epoch_positive"),)
 
     epoch: Mapped[int] = mapped_column(Integer, primary_key=True)
     revoked_at: Mapped[datetime] = mapped_column(
@@ -157,6 +184,8 @@ class McpAuditEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __table_args__ = (
         Index("ix_mcp_audit_events_binding", "binding_id"),
         Index("ix_mcp_audit_events_tool", "tool_key"),
+        CheckConstraint("outcome IN ('ok', 'error')", name="outcome_allowed"),
+        CheckConstraint("length(tool_key) BETWEEN 1 AND 120", name="tool_key_length"),
     )
 
     binding_id: Mapped[uuid.UUID | None] = mapped_column(

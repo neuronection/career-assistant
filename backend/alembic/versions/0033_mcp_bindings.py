@@ -198,6 +198,18 @@ def _create_schema() -> None:
             name=op.f("fk_mcp_client_bindings_user_id_users"),
             ondelete="CASCADE",
         ),
+        sa.CheckConstraint(
+            "binding_kind IN ('local', 'legacy_local')",
+            name=op.f("ck_mcp_client_bindings_binding_kind_allowed"),
+        ),
+        sa.CheckConstraint(
+            "owner_kind IN ('user', 'instance')",
+            name=op.f("ck_mcp_client_bindings_owner_kind_allowed"),
+        ),
+        sa.CheckConstraint("epoch >= 1", name=op.f("ck_mcp_client_bindings_epoch_positive")),
+        sa.CheckConstraint(
+            "length(label) <= 120", name=op.f("ck_mcp_client_bindings_label_length")
+        ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_mcp_client_bindings")),
     )
     op.create_index("ix_mcp_client_bindings_user", "mcp_client_bindings", ["user_id"])
@@ -238,6 +250,11 @@ def _create_schema() -> None:
             name=op.f("fk_mcp_client_grants_profile_id_profiles"),
             ondelete="SET NULL",
         ),
+        sa.CheckConstraint("epoch >= 1", name=op.f("ck_mcp_client_grants_epoch_positive")),
+        sa.CheckConstraint(
+            "length(token_hash) = 64",
+            name=op.f("ck_mcp_client_grants_token_hash_length"),
+        ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_mcp_client_grants")),
         sa.UniqueConstraint("token_hash", name="uq_mcp_client_grants_token_hash"),
     )
@@ -260,6 +277,8 @@ def _create_schema() -> None:
             server_default=sa.func.now(),
             nullable=False,
         ),
+        sa.CheckConstraint("id = 1", name=op.f("ck_mcp_epoch_state_singleton_id")),
+        sa.CheckConstraint("epoch >= 0", name=op.f("ck_mcp_epoch_state_epoch_nonnegative")),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_mcp_epoch_state")),
     )
     op.create_table(
@@ -278,6 +297,14 @@ def _create_schema() -> None:
             sa.DateTime(timezone=True),
             server_default=sa.func.now(),
             nullable=False,
+        ),
+        sa.CheckConstraint(
+            "length(binding_id) BETWEEN 1 AND 128",
+            name=op.f("ck_mcp_replay_claims_binding_id_length"),
+        ),
+        sa.CheckConstraint(
+            "length(jti) BETWEEN 1 AND 128",
+            name=op.f("ck_mcp_replay_claims_jti_length"),
         ),
         sa.PrimaryKeyConstraint("binding_id", "jti", name=op.f("pk_mcp_replay_claims")),
     )
@@ -301,6 +328,14 @@ def _create_schema() -> None:
             server_default=sa.func.now(),
             nullable=False,
         ),
+        sa.CheckConstraint(
+            "length(kind) BETWEEN 1 AND 40",
+            name=op.f("ck_mcp_revocations_kind_length"),
+        ),
+        sa.CheckConstraint(
+            "length(identifier) BETWEEN 1 AND 200",
+            name=op.f("ck_mcp_revocations_identifier_length"),
+        ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_mcp_revocations")),
         sa.UniqueConstraint("kind", "identifier", name="uq_mcp_revocations_kind_identifier"),
     )
@@ -321,6 +356,11 @@ def _create_schema() -> None:
             server_default=sa.func.now(),
             nullable=False,
         ),
+        sa.CheckConstraint("id = 1", name=op.f("ck_mcp_revocation_meta_singleton_id")),
+        sa.CheckConstraint(
+            "revoked_before_epoch IS NULL OR revoked_before_epoch >= 1",
+            name=op.f("ck_mcp_revocation_meta_revoked_before_epoch_positive"),
+        ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_mcp_revocation_meta")),
     )
     op.create_table(
@@ -339,6 +379,7 @@ def _create_schema() -> None:
             server_default=sa.func.now(),
             nullable=False,
         ),
+        sa.CheckConstraint("epoch >= 1", name=op.f("ck_mcp_revoked_epochs_epoch_positive")),
         sa.PrimaryKeyConstraint("epoch", name=op.f("pk_mcp_revoked_epochs")),
     )
     op.create_table(
@@ -382,6 +423,14 @@ def _create_schema() -> None:
             ["users.id"],
             name=op.f("fk_mcp_audit_events_user_id_users"),
             ondelete="SET NULL",
+        ),
+        sa.CheckConstraint(
+            "outcome IN ('ok', 'error')",
+            name=op.f("ck_mcp_audit_events_outcome_allowed"),
+        ),
+        sa.CheckConstraint(
+            "length(tool_key) BETWEEN 1 AND 120",
+            name=op.f("ck_mcp_audit_events_tool_key_length"),
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_mcp_audit_events")),
     )

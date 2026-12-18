@@ -96,6 +96,22 @@ def _expiry(expires_in_days: int | None) -> datetime | None:
     return datetime.now(UTC) + timedelta(days=expires_in_days)
 
 
+async def _enforce_mcp_rate_limit(request: Request, key: str) -> None:
+    from app.core.config import settings
+    from app.middleware import RATE_LIMIT_POLICY, client_identity
+
+    identity = client_identity(dict(request.scope))
+    retry_after = await RATE_LIMIT_POLICY.check(
+        "MCP", f"{key}:{identity}", fallback=settings.ratelimit_mcp
+    )
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many requests",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
 async def _default_profile_id(db: AsyncSession, user_id: UUID) -> UUID | None:
     profile = await get_or_create_default(db, user_id)
     return profile.id if profile is not None else None
@@ -163,13 +179,19 @@ async def create_my_client(
 @me_router.post("/pair")
 async def pair_my_client(
     data: McpPairIn,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     profile_id = await _default_profile_id(db, user.id)
     normalized = mcp_bindings.normalize_scopes(data.scopes)
+    await _enforce_mcp_rate_limit(request, f"mcp-pair:{profile_id or user.id}")
     code, ttl = mcp_bindings.issue_pairing_code(
-        user_id=user.id, profile_id=profile_id, scopes=normalized, label=data.label
+        user_id=user.id,
+        profile_id=profile_id,
+        scopes=normalized,
+        label=data.label,
+        binding_expires_at=_expiry(data.expires_in_days),
     )
     return {
         "code": code,
@@ -183,9 +205,11 @@ async def pair_my_client(
 @me_router.post("/exchange")
 async def exchange_pairing_code(
     data: McpExchangeIn,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Exact bootstrap exchange: loopback/JSON/Origin enforced by auth-kit."""
+    await _enforce_mcp_rate_limit(request, "mcp-exchange")
     try:
         binding, grant, plaintext = await mcp_bindings.exchange_pairing_code(
             db, data.code, label=data.label

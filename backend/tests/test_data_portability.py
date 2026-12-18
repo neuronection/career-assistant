@@ -182,6 +182,7 @@ def test_desktop_backup_roundtrip(tmp_path, monkeypatch):
 
     summary = backups.restore_backup(data_dir, archive)
     assert summary["db"] is True and summary["secret"] is True
+    assert (data_dir / "mcp_restore_marker").is_file()
     # The key family rides every backup — without it a restore can
     # decrypt nothing and every session invalidates (identity-auth §8).
     assert summary["keys"] is True

@@ -87,6 +87,8 @@ async def test_bridge_admin_api_round_trip(
         headers=client_admin_headers,
     )
     assert minted.status_code == 201, minted.text
+    assert minted.headers["cache-control"] == "no-store"
+    assert minted.headers["pragma"] == "no-cache"
     assert minted.json()["token"]
     assert minted.json()["scopes"] == ["career.read"]
     assert "token_hash" not in minted.json()
@@ -123,6 +125,8 @@ async def test_bridge_admin_api_round_trip(
         f"/api/v1/ai/mcp/tokens/{token_id}/rotate", headers=client_admin_headers
     )
     assert rotated.status_code == 200, rotated.text
+    assert rotated.headers["cache-control"] == "no-store"
+    assert rotated.headers["pragma"] == "no-cache"
     assert rotated.json()["token"] != minted.json()["token"]
     assert rotated.json()["rotated_from_id"] == token_id
 

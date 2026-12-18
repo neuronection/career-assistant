@@ -22,7 +22,7 @@ from app.core.config import settings
 from app.core.errors import NotFoundError, ValidationError
 from app.models.mcp_binding_model import McpClientGrant, McpEpochState
 from app.services.mcp import bindings as mcp_bindings
-from tests.conftest import _uid
+from tests.conftest import _uid, default_profile_id, mint_session_headers
 
 LOOPBACK_HOST = "127.0.0.1:8090"
 LOOPBACK_ORIGIN = "http://127.0.0.1:8090"
@@ -35,6 +35,11 @@ def _alembic_config(monkeypatch: pytest.MonkeyPatch, db_url: str) -> Config:
     return Config("alembic.ini")
 
 
+def _assert_no_store(response) -> None:
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["pragma"] == "no-cache"
+
+
 async def test_connected_clients_api_lifecycle_never_exposes_hashes(client, auth_headers, db):
     created = await client.post(
         "/api/v1/me/mcp-clients",
@@ -42,6 +47,7 @@ async def test_connected_clients_api_lifecycle_never_exposes_hashes(client, auth
         headers=auth_headers,
     )
     assert created.status_code == 201, created.text
+    _assert_no_store(created)
     body = created.json()
     assert body["token"]
     assert body["scopes"] == ["career.read"]
@@ -59,6 +65,7 @@ async def test_connected_clients_api_lifecycle_never_exposes_hashes(client, auth
 
     rotated = await client.post(f"/api/v1/me/mcp-clients/{binding_id}/rotate", headers=auth_headers)
     assert rotated.status_code == 200, rotated.text
+    _assert_no_store(rotated)
     assert rotated.json()["token"] != body["token"]
     assert rotated.json()["rotated_from_id"] == binding_id
 
@@ -66,6 +73,8 @@ async def test_connected_clients_api_lifecycle_never_exposes_hashes(client, auth
         f"/api/v1/me/mcp-clients/{rotated.json()['id']}", headers=auth_headers
     )
     assert revoked.status_code == 204
+    _assert_no_store(revoked)
+    assert await mcp_bindings.resolve_token(db, rotated.json()["token"]) is None
 
     grants = (await db.execute(select(McpClientGrant))).scalars().all()
     assert len(grants) == 2
@@ -81,6 +90,7 @@ async def test_pairing_code_exchange_is_one_time_loopback_bootstrap(client, auth
         headers=auth_headers,
     )
     assert pair.status_code == 200, pair.text
+    _assert_no_store(pair)
     code = pair.json()["code"]
     assert pair.json()["expires_in"] <= 300
 
@@ -95,6 +105,7 @@ async def test_pairing_code_exchange_is_one_time_loopback_bootstrap(client, auth
         headers=bootstrap_headers,
     )
     assert exchanged.status_code == 200, exchanged.text
+    _assert_no_store(exchanged)
     token = exchanged.json()["token"]
     assert token
     assert exchanged.json()["scopes"] == ["career.read", "career.propose"]
@@ -102,11 +113,13 @@ async def test_pairing_code_exchange_is_one_time_loopback_bootstrap(client, auth
 
     replay = await client.post(EXCHANGE_URL, json={"code": code}, headers=bootstrap_headers)
     assert replay.status_code in (400, 401, 403)
+    _assert_no_store(replay)
 
     wrong = await client.post(
         EXCHANGE_URL, json={"code": "not-a-real-code-value"}, headers=bootstrap_headers
     )
     assert wrong.status_code in (400, 401, 403)
+    _assert_no_store(wrong)
 
 
 async def test_pairing_exchange_rejects_cross_origin_and_non_json(client, auth_headers):
@@ -130,6 +143,51 @@ async def test_pairing_exchange_rejects_cross_origin_and_non_json(client, auth_h
         headers={"Host": LOOPBACK_HOST, "Origin": LOOPBACK_ORIGIN, "Content-Type": "text/plain"},
     )
     assert non_json.status_code == 415
+
+
+async def test_mcp_schema_check_constraints_on_postgres(db):
+    from sqlalchemy.exc import IntegrityError
+
+    from app.models.mcp_binding_model import McpAuditEvent, McpClientBinding
+
+    if settings.database_url.startswith("sqlite"):
+        pytest.skip("PostgreSQL CHECK constraint probe (SQLite covered in migration test)")
+
+    cases = [
+        McpClientBinding(
+            id=uuid.uuid4(),
+            binding_kind="bogus",
+            owner_kind="user",
+            label="x",
+            legacy_local_only=False,
+            epoch=1,
+            created_at=datetime.now(UTC),
+            updated_at=datetime.now(UTC),
+        ),
+        McpClientBinding(
+            id=uuid.uuid4(),
+            binding_kind="local",
+            owner_kind="bogus",
+            label="x",
+            legacy_local_only=False,
+            epoch=1,
+            created_at=datetime.now(UTC),
+            updated_at=datetime.now(UTC),
+        ),
+        McpAuditEvent(
+            id=uuid.uuid4(),
+            tool_key="test",
+            outcome="bogus",
+            args_redacted={},
+            created_at=datetime.now(UTC),
+            updated_at=datetime.now(UTC),
+        ),
+    ]
+    for row in cases:
+        with pytest.raises(IntegrityError):
+            async with db.begin_nested():
+                db.add(row)
+                await db.flush()
 
 
 async def test_binding_expiry_and_owner_isolation(auth_headers, db):
@@ -263,6 +321,37 @@ def test_legacy_tokens_migrate_and_downgrade_restores_the_same_hash(tmp_path, mo
         assert "mcp_tokens" not in tables
         assert "mcp_client_bindings" in tables
         assert "mcp_client_grants" in tables
+
+        # Closed-enum/status CHECK constraints are enforced on SQLite too.
+        invalid_statements = (
+            (
+                "INSERT INTO mcp_client_bindings "
+                "(id, binding_kind, owner_kind, label, legacy_local_only, epoch) "
+                "VALUES (?, 'bogus', 'user', 'x', 0, 1)",
+                (uuid.uuid4().hex,),
+            ),
+            (
+                "INSERT INTO mcp_client_bindings "
+                "(id, binding_kind, owner_kind, label, legacy_local_only, epoch) "
+                "VALUES (?, 'local', 'bogus', 'x', 0, 1)",
+                (uuid.uuid4().hex,),
+            ),
+            (
+                "INSERT INTO mcp_client_grants "
+                "(id, binding_id, token_hash, scopes, allowlist, legacy_local_only, epoch) "
+                "VALUES (?, ?, ?, '[]', '{}', 0, 1)",
+                (uuid.uuid4().hex, fixture["next_id"], "a" * 63),
+            ),
+            (
+                "INSERT INTO mcp_audit_events "
+                "(id, tool_key, outcome, args_redacted) VALUES (?, 'test', 'bogus', '{}')",
+                (uuid.uuid4().hex,),
+            ),
+        )
+        for statement, params in invalid_statements:
+            with pytest.raises(sqlite3.IntegrityError):
+                con.execute(statement, params)
+            con.rollback()
     finally:
         con.close()
 
@@ -298,8 +387,231 @@ def test_legacy_scope_mapping_and_closed_scope_vocabulary():
         "read",
         "write",
     ]
+    sentinel = "SENTINEL_SCOPE_SECRET_0123456789"
+    with pytest.raises(ValidationError) as error:
+        mcp_bindings.normalize_scopes([sentinel])
+    assert sentinel not in str(error.value)
+
+
+async def test_unknown_scope_http_error_does_not_echo_input_and_sets_no_store(client, auth_headers):
+    sentinel = "SENTINEL_SCOPE_SECRET_0123456789"
+    response = await client.post(
+        "/api/v1/me/mcp-clients",
+        json={"label": "Bad scope", "scopes": [sentinel]},
+        headers=auth_headers,
+    )
+    assert response.status_code == 400
+    assert sentinel not in response.text
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["pragma"] == "no-cache"
+
+
+async def test_pairing_expiry_days_propagates_to_exchanged_binding_token(client, auth_headers, db):
+    from datetime import UTC, datetime, timedelta
+
+    from app.ai.mcp_server import token_verifier
+
+    user_id = UUID(_uid(auth_headers))
+    before = datetime.now(UTC)
+    pair = await client.post(
+        "/api/v1/me/mcp-clients/pair",
+        json={"label": "Expiring", "scopes": ["career.read"], "expires_in_days": 2},
+        headers=auth_headers,
+    )
+    assert pair.status_code == 200, pair.text
+    assert pair.headers["cache-control"] == "no-store"
+    assert pair.headers["pragma"] == "no-cache"
+    assert pair.json()["expires_in_days"] == 2
+    code = pair.json()["code"]
+    bootstrap = {
+        "Host": LOOPBACK_HOST,
+        "Origin": LOOPBACK_ORIGIN,
+        "Content-Type": "application/json",
+    }
+    exchanged = await client.post(EXCHANGE_URL, json={"code": code}, headers=bootstrap)
+    assert exchanged.status_code == 200, exchanged.text
+    assert exchanged.headers["cache-control"] == "no-store"
+    assert exchanged.headers["pragma"] == "no-cache"
+    body = exchanged.json()
+    expires_at = datetime.fromisoformat(body["expires_at"])
+    assert (
+        before + timedelta(days=2, seconds=-5)
+        <= expires_at
+        <= before + timedelta(days=2, seconds=30)
+    )
+    token = body["token"]
+    verifier = token_verifier()
+    assert await verifier.verify_for_path(token, "/mcp") is not None
+
+    # Expire the persisted grant and prove the token is rejected at expiry.
+    grant = (await db.execute(select(McpClientGrant))).scalars().one()
+    grant.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    await db.commit()
+    assert await mcp_bindings.resolve_token(db, token) is None
+    assert await verifier.verify_for_path(token, "/mcp") is None
+
+    # Pairing also accepts explicit expiry in the service; past expiry is dead.
+    from app.services.profile.profiles_service import get_or_create_default
+
+    profile = await get_or_create_default(db, user_id)
+    past_code, _ttl = mcp_bindings.issue_pairing_code(
+        user_id=user_id,
+        profile_id=profile.id if profile else None,
+        scopes=["career.read"],
+        label="Past",
+        binding_expires_at=datetime.now(UTC) - timedelta(days=1),
+    )
+    _binding, past_grant, past_token = await mcp_bindings.exchange_pairing_code(db, past_code)
+    await db.commit()
+    assert past_grant.expires_at is not None
+    assert await mcp_bindings.resolve_token(db, past_token) is None
+
+
+async def test_create_binding_rejects_foreign_or_missing_profile(auth_headers, db):
+    from app.services.profile.profiles_service import get_or_create_default
+
+    user_id = UUID(_uid(auth_headers))
+    own_profile = await get_or_create_default(db, user_id)
+    assert own_profile is not None
+
+    foreign_headers = mint_session_headers(
+        email="foreign-profile-owner@example.com", family_bound=False
+    )
+    foreign_profile_raw = default_profile_id(_uid(foreign_headers))
+    if foreign_profile_raw is None:
+        from app.services.profile.profiles_service import get_or_create_default as create_default
+
+        foreign_profile = await create_default(db, UUID(_uid(foreign_headers)))
+        foreign_profile_id = foreign_profile.id
+    else:
+        foreign_profile_id = UUID(foreign_profile_raw)
+
     with pytest.raises(ValidationError):
-        mcp_bindings.normalize_scopes(["career.admin"])
+        await mcp_bindings.create_binding(
+            db,
+            user_id=user_id,
+            profile_id=foreign_profile_id,
+            label="Foreign",
+            scopes=["career.read"],
+        )
+    with pytest.raises(ValidationError):
+        await mcp_bindings.create_binding(
+            db,
+            user_id=user_id,
+            profile_id=UUID(int=0),
+            label="Missing",
+            scopes=["career.read"],
+        )
+    with pytest.raises(ValidationError):
+        await mcp_bindings.create_binding(
+            db,
+            user_id=None,
+            profile_id=foreign_profile_id,
+            label="Instance",
+            scopes=["career.read"],
+        )
+
+    binding, grant, _token = await mcp_bindings.create_binding(
+        db,
+        user_id=user_id,
+        profile_id=own_profile.id,
+        label="Own",
+        scopes=["career.read"],
+    )
+    assert binding.profile_id == own_profile.id
+    assert grant.profile_id == own_profile.id
+
+
+async def test_instance_token_verifier_is_path_aware_and_rejects_descriptor_remote(
+    client, auth_headers, db, monkeypatch
+):
+    from app.ai.mcp_server import token_verifier
+
+    _binding, _grant, plaintext = await mcp_bindings.create_binding(
+        db,
+        user_id=UUID(_uid(auth_headers)),
+        label="Legacy verifier",
+        scopes=["career.read", "career.propose"],
+        legacy_local_only=True,
+    )
+    await db.commit()
+    verifier = token_verifier()
+    assert await verifier.verify_for_path(plaintext, "/api/v1/mcp-server") is not None
+    assert await verifier.verify_for_path(plaintext, "/mcp") is not None
+    for path in (
+        "/api/v1/mcp-server/descriptor",
+        "/api/v1/mcp-server/anything",
+        "/mcp/extra",
+        "/api/v1/oauth/token",
+        "/.well-known/oauth-protected-resource/api/v1/mcp-server",
+    ):
+        assert await verifier.verify_for_path(plaintext, path) is None, path
+    monkeypatch.setenv("MCP_REMOTE_ENABLED", "true")
+    assert await verifier.verify_for_path(plaintext, "/api/v1/mcp-server") is None
+    assert await verifier.verify_for_path(plaintext, "/mcp") is None
+
+
+def test_verify_machine_token_unknown_and_descriptor_fail_closed():
+    assert (
+        mcp_bindings.verify_machine_token(
+            {"path": "/api/v1/mcp-server"}, "unknown-opaque-bearer-token"
+        )
+        is False
+    )
+    assert (
+        mcp_bindings.verify_machine_token(
+            {"path": "/api/v1/mcp-server/descriptor"}, "unknown-opaque-bearer-token"
+        )
+        is False
+    )
+    assert (
+        mcp_bindings.verify_machine_token(
+            {"path": "/api/v1/mcp-server"}, "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.no"
+        )
+        is False
+    )
+
+
+async def test_pairing_endpoints_are_rate_limited_per_profile_and_ip(
+    client, auth_headers, monkeypatch
+):
+    from app.core.config import settings
+    from app.middleware import RATE_LIMIT_POLICY
+
+    monkeypatch.setattr(settings, "ratelimit_enabled", True)
+    monkeypatch.setattr(settings, "ratelimit_mcp", 2)
+    RATE_LIMIT_POLICY.counter.clear()
+
+    for _ in range(2):
+        pair = await client.post(
+            "/api/v1/me/mcp-clients/pair", json={"label": "Rate"}, headers=auth_headers
+        )
+        assert pair.status_code == 200, pair.text
+    limited = await client.post(
+        "/api/v1/me/mcp-clients/pair", json={"label": "Rate"}, headers=auth_headers
+    )
+    assert limited.status_code == 429
+    assert "retry-after" in limited.headers
+    _assert_no_store(limited)
+
+    code = pair.json()["code"]
+    bootstrap = {
+        "Host": LOOPBACK_HOST,
+        "Origin": LOOPBACK_ORIGIN,
+        "Content-Type": "application/json",
+    }
+    exchanged = await client.post(EXCHANGE_URL, json={"code": code}, headers=bootstrap)
+    assert exchanged.status_code == 200, exchanged.text
+    invalid = await client.post(
+        EXCHANGE_URL, json={"code": "not-a-real-code-value"}, headers=bootstrap
+    )
+    assert invalid.status_code in (400, 401, 403)
+    blocked_exchange = await client.post(
+        EXCHANGE_URL, json={"code": "not-a-real-code-value"}, headers=bootstrap
+    )
+    assert blocked_exchange.status_code == 429
+    assert "retry-after" in blocked_exchange.headers
+    _assert_no_store(blocked_exchange)
 
 
 async def test_legacy_local_only_verifier_paths_remote_switch_and_oauth_rejection(
@@ -348,16 +660,9 @@ async def test_legacy_local_only_verifier_paths_remote_switch_and_oauth_rejectio
 
 
 async def test_remote_switch_rejects_legacy_machine_request_end_to_end(
-    client, auth_headers, db, monkeypatch
+    client, commit_mcp_token, monkeypatch
 ):
-    _binding, _grant, plaintext = await mcp_bindings.create_binding(
-        db,
-        user_id=UUID(_uid(auth_headers)),
-        label="Legacy CLI",
-        scopes=["career.read"],
-        legacy_local_only=True,
-    )
-    await db.commit()
+    plaintext = commit_mcp_token(legacy_local_only=True)[2]
     monkeypatch.setenv("MCP_REMOTE_ENABLED", "true")
     response = await client.post(
         "/api/v1/mcp-server",

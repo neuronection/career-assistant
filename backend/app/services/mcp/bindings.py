@@ -8,7 +8,9 @@ are server-derived from the binding/user, never request-selected.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import json
 import os
 import secrets
 import threading
@@ -16,11 +18,12 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from nx_auth.route_classes import normalize_path
 from sqlalchemy import delete, select, update
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
@@ -45,10 +48,25 @@ TOKEN_BYTES = 32
 PAIR_CODE_BYTES = 32
 PAIR_CODE_TTL_SECONDS = 300
 LOCAL_MCP_PATHS = ("/api/v1/mcp-server", "/mcp")
+BOOT_STATE_FILENAME = "mcp_epoch_boot.json"
+RESTORE_MARKER_FILENAME = "mcp_restore_marker"
 _TRUTHY = frozenset({"1", "true", "yes", "on"})
 
-_ACTIVE_HASHES: set[str] = set()
-_ACTIVE_LOCK = threading.Lock()
+_SESSION_FACTORY: Any | None = None
+
+
+def set_session_factory(factory: Any | None) -> None:
+    """Test/DI seam for the async session used by boot/store operations."""
+    global _SESSION_FACTORY
+    _SESSION_FACTORY = factory
+
+
+def _session_factory() -> Any:
+    if _SESSION_FACTORY is not None:
+        return _SESSION_FACTORY
+    from app.core.database import AsyncSessionLocal
+
+    return AsyncSessionLocal
 
 
 class McpEpochNotReady(RuntimeError):
@@ -64,6 +82,7 @@ class EpochReady:
     epoch: int
     bumped: bool = False
     initialized: bool = False
+    restore_marker: str | None = None
 
 
 @dataclass(frozen=True)
@@ -83,6 +102,7 @@ class _PairCode:
     scopes: tuple[str, ...]
     label: str
     expires_at: float
+    binding_expires_at: datetime | None = None
 
 
 _PAIR_CODES: dict[str, _PairCode] = {}
@@ -114,9 +134,8 @@ def new_secret() -> str:
 def normalize_scopes(scopes: list[str] | tuple[str, ...] | None) -> list[str]:
     """Closed career scope set; read is always present."""
     values = {str(scope) for scope in (scopes or [])}
-    unknown = values - set(CAREER_SCOPES)
-    if unknown:
-        raise ValidationError(f"Unknown MCP scope: {sorted(unknown)[0]}")
+    if values - set(CAREER_SCOPES):
+        raise ValidationError("Unknown MCP scope")
     normalized = [CAREER_READ_SCOPE]
     if CAREER_PROPOSE_SCOPE in values:
         normalized.append(CAREER_PROPOSE_SCOPE)
@@ -145,27 +164,140 @@ def scopes_to_legacy(scopes: list[str] | tuple[str, ...] | None) -> list[str]:
     return mapped
 
 
-def _cache_token(token_hash: str | None) -> None:
-    if not token_hash:
-        return
-    with _ACTIVE_LOCK:
-        _ACTIVE_HASHES.add(token_hash)
-
-
-def _uncache_token(token_hash: str | None) -> None:
-    if not token_hash:
-        return
-    with _ACTIVE_LOCK:
-        _ACTIVE_HASHES.discard(token_hash)
-
-
-def clear_epoch_cache() -> None:
-    """Test helper: drop process-local token hints."""
-    with _ACTIVE_LOCK:
-        _ACTIVE_HASHES.clear()
-
-
 # --------------------------------------------------------------------- epoch
+
+# ------------------------------------------------------------------ boot state
+
+
+def _data_dir() -> Path:
+    return Path(str(settings.data_dir))
+
+
+def _boot_state_path() -> Path:
+    return _data_dir() / BOOT_STATE_FILENAME
+
+
+def _restore_marker_path() -> Path:
+    return _data_dir() / RESTORE_MARKER_FILENAME
+
+
+def write_restore_marker(data_dir: Path | None = None, label: str | None = None) -> str:
+    """Persist a restore marker outside the backed-up database.
+
+    ``backups.restore_backup`` calls this after a successful database swap so
+    the next boot cannot mistake the restored (older) epoch/revocation state
+    for a normal restart. The marker file is never included in archives.
+    """
+    directory = Path(data_dir) if data_dir is not None else _data_dir()
+    token = (
+        f"restore:{label}:{secrets.token_hex(12)}" if label else f"restore:{secrets.token_hex(16)}"
+    )
+    marker = token[:128]
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / RESTORE_MARKER_FILENAME
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(marker, encoding="utf-8")
+    with contextlib.suppress(OSError):
+        os.chmod(temporary, 0o600)
+    os.replace(temporary, path)
+    return marker
+
+
+def _resolve_restore_marker() -> str | None:
+    for name in ("CAREER_MCP_RESTORE_MARKER", "MCP_RESTORE_MARKER"):
+        raw = os.environ.get(name)
+        if raw and raw.strip():
+            return raw.strip()[:128]
+    path = _restore_marker_path()
+    try:
+        text = path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        raise McpStoreUnavailable("restore marker unreadable") from error
+    return text[:128] if text else None
+
+
+def _resolve_expected_epoch_override() -> int | None:
+    for name in ("CAREER_MCP_EXPECTED_EPOCH", "MCP_EXPECTED_EPOCH"):
+        raw = os.environ.get(name)
+        if raw is None or not raw.strip():
+            continue
+        try:
+            value = int(raw.strip())
+        except ValueError as error:
+            raise McpStoreUnavailable("invalid expected MCP epoch") from error
+        if value < 1:
+            raise McpStoreUnavailable("invalid expected MCP epoch")
+        return value
+    return None
+
+
+def _read_boot_state() -> tuple[int | None, str | None]:
+    path = _boot_state_path()
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None, None
+    except OSError as error:
+        raise McpStoreUnavailable("mcp boot state unreadable") from error
+    try:
+        data = json.loads(raw)
+    except ValueError as error:
+        raise McpStoreUnavailable("mcp boot state malformed") from error
+    if not isinstance(data, dict):
+        raise McpStoreUnavailable("mcp boot state malformed")
+    epoch = data.get("epoch")
+    marker = data.get("restore_marker")
+    if not isinstance(epoch, int) or isinstance(epoch, bool) or epoch < 1:
+        raise McpStoreUnavailable("mcp boot state malformed")
+    if not isinstance(marker, str) or not marker:
+        raise McpStoreUnavailable("mcp boot state malformed")
+    return epoch, marker
+
+
+def _write_boot_state(epoch: int, restore_marker: str) -> None:
+    path = _boot_state_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(path.name + ".tmp")
+        temporary.write_text(
+            json.dumps(
+                {"epoch": int(epoch), "restore_marker": restore_marker},
+                sort_keys=True,
+            ),
+            encoding="utf-8",
+        )
+        with contextlib.suppress(OSError):
+            os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+    except OSError as error:
+        raise McpStoreUnavailable("mcp boot state unwritable") from error
+
+
+async def boot_epoch_gate(*, now: datetime | None = None) -> EpochReady:
+    """Production boot gate: fail closed unless the epoch store is ready.
+
+    Reads the persisted boot epoch/marker continuity file and any explicit
+    deployment restore marker (env or the local backup-restore marker file).
+    A restored backup or mismatched epoch marks old bindings/grants/replay
+    claims revoked and bumps the epoch before any MCP route serves.
+    """
+    stored_epoch, stored_marker = _read_boot_state()
+    explicit_marker = _resolve_restore_marker()
+    expected_epoch = _resolve_expected_epoch_override()
+    if expected_epoch is None:
+        expected_epoch = stored_epoch
+    restore_marker = explicit_marker or stored_marker
+    ready = await ensure_epoch_ready(
+        restore_marker=restore_marker,
+        expected_epoch=expected_epoch,
+        initialize_if_missing=False,
+        now=now,
+    )
+    marker = ready.restore_marker or restore_marker or "boot:1"
+    _write_boot_state(ready.epoch, marker)
+    return ready
 
 
 async def _epoch_row(db: AsyncSession) -> McpEpochState | None:
@@ -240,7 +372,6 @@ async def _bump_epoch_and_revoke(db: AsyncSession, reason: str, now: datetime) -
     )
     await db.execute(delete(McpReplayClaim))
     await db.flush()
-    clear_epoch_cache()
     return new_epoch
 
 
@@ -268,10 +399,8 @@ async def ensure_epoch_ready(
             expected_epoch=expected_epoch,
             initialize_if_missing=initialize_if_missing,
         )
-    from app.core.database import AsyncSessionLocal
-
     try:
-        async with AsyncSessionLocal() as db:
+        async with _session_factory()() as db:
             ready = await _ensure_epoch_with(
                 db_session=db,
                 moment=moment,
@@ -301,14 +430,19 @@ async def _ensure_epoch_with(
                 raise McpEpochNotReady("epoch store uninitialized")
             epoch = await _initialize_epoch(db_session, moment, restore_marker)
             await db_session.commit()
-            return EpochReady(epoch=epoch, initialized=True)
-        epoch = int(row.epoch)
+            return EpochReady(
+                epoch=epoch,
+                initialized=True,
+                restore_marker=restore_marker or "boot:1",
+            )
         bumped = False
-        if expected_epoch is not None and epoch != expected_epoch:
-            epoch = await _bump_epoch_and_revoke(db_session, "epoch_mismatch", moment)
+        if expected_epoch is not None and int(row.epoch) != expected_epoch:
+            await _bump_epoch_and_revoke(db_session, "epoch_mismatch", moment)
+            row = await _epoch_row(db_session)
+            assert row is not None
             bumped = True
         if restore_marker is not None and row.restore_marker != restore_marker:
-            epoch = await _bump_epoch_and_revoke(db_session, "restore_mismatch", moment)
+            await _bump_epoch_and_revoke(db_session, "restore_mismatch", moment)
             row = await _epoch_row(db_session)
             assert row is not None
             row.restore_marker = restore_marker
@@ -317,8 +451,10 @@ async def _ensure_epoch_with(
         meta = await _ensure_meta(db_session, moment)
         await db_session.flush()
         _ = meta
+        epoch = int(row.epoch)
+        marker = row.restore_marker
         await db_session.commit()
-        return EpochReady(epoch=epoch, bumped=bumped)
+        return EpochReady(epoch=epoch, bumped=bumped, restore_marker=marker)
     except (McpEpochNotReady, McpStoreUnavailable):
         raise
     except SQLAlchemyError as error:
@@ -406,17 +542,25 @@ async def create_binding(
         "course_ids": list((allowlist or {}).get("course_ids") or []),
         "node_ids": list((allowlist or {}).get("node_ids") or []),
     }
+    resolved_profile_id = _profile_id(profile_id)
+    if profile_id is not None and resolved_profile_id is None:
+        raise ValidationError("Invalid profile reference")
+    if resolved_profile_id is not None:
+        from app.models.user_model import Profile
+
+        profile = await db.get(Profile, resolved_profile_id)
+        if profile is None or user_id is None or profile.user_id != user_id:
+            raise ValidationError("Profile is not owned by this binding user")
     epoch_row = await _epoch_row(db)
     if epoch_row is None or not epoch_row.initialized:
-        epoch = await _initialize_epoch(db, moment, None)
-    else:
-        epoch = int(epoch_row.epoch) if epoch is None else int(epoch)
+        raise McpEpochNotReady("epoch store uninitialized")
+    epoch = int(epoch_row.epoch) if epoch is None else int(epoch)
     binding = McpClientBinding(
         id=uuid.uuid4(),
         binding_kind=binding_kind,
         owner_kind="user" if user_id is not None else "instance",
         user_id=user_id,
-        profile_id=_profile_id(profile_id),
+        profile_id=resolved_profile_id,
         label=(label or "").strip()[:120],
         legacy_local_only=legacy_local_only,
         epoch=epoch,
@@ -441,7 +585,6 @@ async def create_binding(
     )
     db.add(grant)
     await db.flush()
-    _cache_token(token_hash)
     return binding, grant, plaintext
 
 
@@ -520,7 +663,6 @@ async def rotate_binding(
     binding.updated_at = moment
     grant.revoked_at = moment
     grant.updated_at = moment
-    _uncache_token(grant.token_hash)
     new_binding, new_grant, plaintext = await create_binding(
         db,
         user_id=binding.user_id,
@@ -556,7 +698,6 @@ async def revoke_binding(
     if grant.revoked_at is None:
         grant.revoked_at = moment
         grant.updated_at = moment
-    _uncache_token(grant.token_hash)
 
 
 async def resolve_token(
@@ -632,22 +773,20 @@ def _is_local_mcp_path(path: str) -> bool:
         normalized = normalize_path((path or "").split("?", 1)[0])
     except Exception:
         return False
-    return any(normalized == base or normalized.startswith(base + "/") for base in LOCAL_MCP_PATHS)
+    return normalized in LOCAL_MCP_PATHS
 
 
-def _resolve_token_sync(plaintext: str, path: str | None = None) -> bool | None:
-    """Sync lookup for auth-kit's machine route middleware.
+def _resolve_token_sync(plaintext: str, path: str | None = None) -> bool:
+    """Sync live-binding lookup for auth-kit's machine route middleware.
 
-    Returns True when the token resolves to an active binding/grant, False
-    when a definitive denial is known, and None when the row is not visible
-    on this connection (transaction-scoped test session) so the FastMCP
-    async verifier can make the final decision.
+    Fails closed on any unknown/missing/revoked/expired/malformed credential
+    or store outage. Only a positive live binding/grant resolution returns
+    ``True``; the FastMCP async verifier repeats the same checks inside the
+    mount.
     """
     from app.core.database import AuthSessionLocal
 
     token_hash = hash_token(plaintext)
-    with _ACTIVE_LOCK:
-        cached = token_hash in _ACTIVE_HASHES
     try:
         with AuthSessionLocal() as session:
             row = (
@@ -658,7 +797,7 @@ def _resolve_token_sync(plaintext: str, path: str | None = None) -> bool | None:
                 )
             ).first()
             if row is None:
-                return True if cached else None
+                return False
             grant, binding = row[0], row[1]
             if grant.revoked_at is not None or binding.revoked_at is not None:
                 return False
@@ -668,7 +807,7 @@ def _resolve_token_sync(plaintext: str, path: str | None = None) -> bool | None:
             legacy = bool(binding.legacy_local_only or grant.legacy_local_only)
             if legacy and remote_enabled():
                 return False
-            if legacy and path and not _is_local_mcp_path(path):
+            if legacy and (path is None or not _is_local_mcp_path(path)):
                 return False
             epoch_row = session.get(McpEpochState, 1)
             if epoch_row is None or not epoch_row.initialized:
@@ -693,10 +832,10 @@ def verify_machine_token(scope: Any, token: str | None = None) -> bool:
     """auth-kit ``machine_verifier`` seam for ``machine`` routes.
 
     Auth-kit calls ``verifier(scope, token)``. Cookie/session-JWT rejection
-    already happened in RouteClassMiddleware. Legacy/local opaque tokens are
-    denied when remote MCP is enabled and accepted only on the local MCP
-    mounts; the FastMCP async verifier remains the authoritative token check
-    before any tool/resource handler can run.
+    already happened in RouteClassMiddleware. Only a positive live binding
+    resolution at one of the two local MCP mount roots is accepted: legacy
+    local-only tokens are denied when remote MCP is enabled or on any other
+    path. Unknown/revoked/expired/malformed tokens fail closed.
     """
     if token is None:
         token = ""
@@ -710,18 +849,13 @@ def verify_machine_token(scope: Any, token: str | None = None) -> bool:
             path = ""
     if not isinstance(token, str) or not token.strip():
         return False
-    if path and not _is_local_mcp_path(path):
+    if not path or not _is_local_mcp_path(path):
         return False
     if token.count(".") == 2:
         return False
     if remote_enabled():
         return False
-    result = _resolve_token_sync(token, path=path or None)
-    if result is False:
-        return False
-    if result is True:
-        return True
-    return True
+    return _resolve_token_sync(token, path=path) is True
 
 
 # ------------------------------------------------------------------- pairing
@@ -733,6 +867,7 @@ def issue_pairing_code(
     profile_id: uuid.UUID | None,
     scopes: list[str] | tuple[str, ...] | None = None,
     label: str = "",
+    binding_expires_at: datetime | None = None,
 ) -> tuple[str, int]:
     code = secrets.token_urlsafe(PAIR_CODE_BYTES)
     normalized = normalize_scopes(scopes)
@@ -742,6 +877,7 @@ def issue_pairing_code(
         scopes=tuple(normalized),
         label=(label or "").strip()[:120],
         expires_at=time.monotonic() + PAIR_CODE_TTL_SECONDS,
+        binding_expires_at=binding_expires_at,
     )
     with _PAIR_LOCK:
         now = time.monotonic()
@@ -778,7 +914,7 @@ async def exchange_pairing_code(
         label=label or record.label,
         scopes=list(record.scopes),
         allowlist=None,
-        expires_at=None,
+        expires_at=record.binding_expires_at,
         binding_kind="local",
     )
 
@@ -822,6 +958,16 @@ class SqlMcpEpochStore:
                         updated_at=moment,
                     )
                     db.add(row)
+                    meta = db.get(McpRevocationMeta, 1)
+                    if meta is None:
+                        meta = McpRevocationMeta(
+                            id=1,
+                            all_revoked=False,
+                            revoked_before_epoch=None,
+                            created_at=moment,
+                            updated_at=moment,
+                        )
+                        db.add(meta)
                 elif not row.initialized:
                     row.epoch = max(int(row.epoch or 0), 1)
                     row.initialized = True
@@ -845,19 +991,58 @@ class SqlMcpEpochStore:
             raise McpStoreUnavailable(str(error)) from error
 
     def bump_epoch(self, reason: str, *, now: datetime | None = None) -> int:
-        del reason
         moment = _utcnow(now)
         try:
             with self._session() as db:
-                row = db.get(McpEpochState, 1)
-                if row is None or not row.initialized:
+                new_epoch = db.execute(
+                    update(McpEpochState)
+                    .where(McpEpochState.id == 1, McpEpochState.initialized.is_(True))
+                    .values(epoch=McpEpochState.epoch + 1, updated_at=moment)
+                    .returning(McpEpochState.epoch)
+                ).scalar()
+                if new_epoch is None:
                     raise McpEpochNotReady("epoch store uninitialized")
-                row.epoch = int(row.epoch) + 1
-                row.updated_at = moment
+                new_epoch = int(new_epoch)
+                old_epoch = new_epoch - 1
+                revoked_epoch = db.get(McpRevokedEpoch, old_epoch)
+                if revoked_epoch is None:
+                    db.add(
+                        McpRevokedEpoch(
+                            epoch=old_epoch, revoked_at=moment, created_at=moment, updated_at=moment
+                        )
+                    )
+                else:
+                    revoked_epoch.revoked_at = moment
+                    revoked_epoch.updated_at = moment
+                meta = db.get(McpRevocationMeta, 1)
+                if meta is None:
+                    meta = McpRevocationMeta(
+                        id=1,
+                        all_revoked=False,
+                        revoked_before_epoch=None,
+                        created_at=moment,
+                        updated_at=moment,
+                    )
+                    db.add(meta)
+                meta.revoked_before_epoch = max(int(meta.revoked_before_epoch or 0), new_epoch)
+                meta.updated_at = moment
+                db.execute(
+                    update(McpClientBinding)
+                    .where(McpClientBinding.revoked_at.is_(None))
+                    .values(
+                        revoked_at=moment,
+                        revocation_reason=reason or "epoch_bump",
+                        updated_at=moment,
+                    )
+                )
+                db.execute(
+                    update(McpClientGrant)
+                    .where(McpClientGrant.revoked_at.is_(None))
+                    .values(revoked_at=moment, updated_at=moment)
+                )
                 db.execute(delete(McpReplayClaim))
                 db.commit()
-                clear_epoch_cache()
-                return int(row.epoch)
+                return new_epoch
         except McpEpochNotReady:
             raise
         except SQLAlchemyError as error:
@@ -900,13 +1085,9 @@ class SqlMcpReplayStore:
         expires_at: datetime,
         now: datetime,
     ) -> bool:
-        try:
-            with self.session_factory() as db:
+        with self.session_factory() as db:
+            try:
                 db.execute(delete(McpReplayClaim).where(McpReplayClaim.expires_at <= now))
-                existing = db.get(McpReplayClaim, (binding_id, jti))
-                if existing is not None:
-                    db.commit()
-                    return False
                 db.add(
                     McpReplayClaim(
                         binding_id=binding_id,
@@ -918,8 +1099,15 @@ class SqlMcpReplayStore:
                 )
                 db.commit()
                 return True
-        except SQLAlchemyError as error:
-            raise McpStoreUnavailable(str(error)) from error
+            except IntegrityError as error:
+                db.rollback()
+                existing = db.get(McpReplayClaim, (binding_id, jti))
+                if existing is not None:
+                    return False
+                raise McpStoreUnavailable(str(error)) from error
+            except SQLAlchemyError as error:
+                db.rollback()
+                raise McpStoreUnavailable(str(error)) from error
 
     def is_claimed(self, binding_id: str, jti: str) -> bool:
         try:
@@ -949,34 +1137,35 @@ class SqlMcpRevocationStore:
         self.session_factory = session_factory
 
     def revoke(self, kind: str, identifier: str, *, epoch: int | None = None) -> None:
-        try:
-            with self.session_factory() as db:
-                existing = (
-                    db.execute(
-                        select(McpRevocation).where(
-                            McpRevocation.kind == kind,
-                            McpRevocation.identifier == identifier,
-                        )
+        with self.session_factory() as db:
+            try:
+                db.add(
+                    McpRevocation(
+                        kind=kind,
+                        identifier=identifier,
+                        epoch=epoch,
+                        reason="revoked",
+                        revoked_at=datetime.now(UTC),
                     )
-                    .scalars()
-                    .first()
                 )
-                if existing is None:
-                    db.add(
-                        McpRevocation(
-                            kind=kind,
-                            identifier=identifier,
-                            epoch=epoch,
-                            reason="revoked",
-                            revoked_at=datetime.now(UTC),
-                        )
-                    )
                 db.commit()
-        except SQLAlchemyError as error:
-            raise McpStoreUnavailable(str(error)) from error
+            except IntegrityError:
+                db.rollback()
+                existing = db.execute(
+                    select(McpRevocation.id)
+                    .where(
+                        McpRevocation.kind == kind,
+                        McpRevocation.identifier == identifier,
+                    )
+                    .limit(1)
+                ).scalar()
+                if existing is None:
+                    raise McpStoreUnavailable("revocation write conflicted") from None
+            except SQLAlchemyError as error:
+                db.rollback()
+                raise McpStoreUnavailable(str(error)) from error
 
     def is_revoked(self, kind: str, identifier: str, *, epoch: int | None = None) -> bool:
-        del epoch
         try:
             with self.session_factory() as db:
                 found = db.execute(
@@ -990,7 +1179,17 @@ class SqlMcpRevocationStore:
                 if found is not None:
                     return True
                 meta = db.get(McpRevocationMeta, 1)
-                return bool(meta is not None and meta.all_revoked)
+                if meta is not None and meta.all_revoked:
+                    return True
+                if epoch is None:
+                    return False
+                if db.get(McpRevokedEpoch, epoch) is not None:
+                    return True
+                return bool(
+                    meta is not None
+                    and meta.revoked_before_epoch is not None
+                    and epoch < meta.revoked_before_epoch
+                )
         except SQLAlchemyError as error:
             raise McpStoreUnavailable(str(error)) from error
 

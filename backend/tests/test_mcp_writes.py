@@ -185,6 +185,83 @@ def test_redact_args_keeps_safe_ids_and_digests_free_text():
     assert redacted["note"]["sha256"]
 
 
+def test_redact_args_rejects_identifier_shaped_free_text_outside_strict_vocab():
+    sentinel = "SENTINEL_TARGET_SECRET_9f8e7d6c"
+    redacted = redact_args(
+        {
+            "target": sentinel,
+            "some_ref": sentinel,
+            "ref": "ABCDEFGH",
+            "entity_id": sentinel[:32],
+            "entity_ids": [sentinel],
+            "some_ids": [sentinel],
+            "application_id": "11111111-1111-1111-1111-111111111111",
+            "status": sentinel,
+            "stage": "interview",
+            "source_keys": ["experience", "projects"],
+            "payload": {"x": sentinel},
+        }
+    )
+    assert sentinel not in str(redacted)
+    assert redacted["ref"] == "ABCDEFGH"
+    assert redacted["application_id"] == "11111111-1111-1111-1111-111111111111"
+    assert redacted["stage"] == "interview"
+    assert redacted["source_keys"] == ["experience", "projects"]
+    assert redacted["target"]["sha256"]
+    assert redacted["some_ref"]["sha256"]
+    assert redacted["entity_id"]["sha256"]
+    assert redacted["entity_ids"]["sha256"]
+    assert redacted["some_ids"]["sha256"]
+    assert redacted["status"]["sha256"]
+    assert redacted["payload"]["sha256"]
+
+
+async def test_audit_sentinel_target_and_error_paths_never_persist_or_log(
+    client, auth_headers, db, caplog, monkeypatch
+):
+    sentinel = "SENTINEL_TARGET_SECRET_9f8e7d6c"
+    token = await read_token(db, auth_headers, label="Audit Error CLI")
+    with caplog.at_level(logging.INFO):
+        async with mcp_probe(db, token, monkeypatch) as probe:
+            target_response = await probe.call("my_fit_breakdown", {"target": sentinel})
+            invalid_id = f"bad-{sentinel}"
+            error_response = await probe.call(
+                "my_application_timeline", {"application_id": invalid_id}
+            )
+    assert sentinel not in str(target_response)
+    assert sentinel not in str(error_response)
+    generations = (
+        (
+            await db.execute(
+                select(AIGeneration).where(
+                    AIGeneration.provider == "mcp",
+                    AIGeneration.prompt.like("mcp-server:Audit Error CLI:%"),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert {row.output["tool"] for row in generations} == {
+        "my_fit_breakdown",
+        "my_application_timeline",
+    }
+    for row in generations:
+        rendered = str(row.output)
+        assert sentinel not in rendered
+        assert "sha256" in rendered
+    events = (await db.execute(select(McpAuditEvent))).scalars().all()
+    assert {event.tool_key for event in events} == {
+        "my_fit_breakdown",
+        "my_application_timeline",
+    }
+    for event in events:
+        assert sentinel not in str(event.args_redacted)
+        assert sentinel not in (event.error or "")
+        assert "sha256" in str(event.args_redacted)
+    assert sentinel not in caplog.text
+
+
 @pytest.mark.parametrize(
     "tool_key,args",
     [

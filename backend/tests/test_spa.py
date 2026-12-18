@@ -50,6 +50,30 @@ def test_find_spa_dist_ignores_dir_without_index(tmp_path: Path, monkeypatch):
     assert found is None or found != empty
 
 
+def test_spa_build_available_explicit_and_repo_root_discovery(tmp_path: Path, monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    from app.auth import route_rules
+
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<html></html>")
+    assert route_rules.spa_build_available(SimpleNamespace(spa_dist=str(dist))) is True
+    assert (
+        route_rules.spa_build_available(SimpleNamespace(spa_dist=str(tmp_path / "missing")))
+        is False
+    )
+
+    fake_root = tmp_path / "fake-repo"
+    (fake_root / "backend" / "app" / "auth").mkdir(parents=True)
+    (fake_root / "frontend" / "dist").mkdir(parents=True)
+    (fake_root / "frontend" / "dist" / "index.html").write_text("<html></html>")
+    monkeypatch.setattr(route_rules, "__file__", str(fake_root / "backend/app/auth/route_rules.py"))
+    monkeypatch.delattr(sys, "_MEIPASS", raising=False)
+    assert route_rules.spa_build_available(SimpleNamespace(spa_dist="")) is True
+
+
 async def test_spa_dist_serves_index(spa_dist, monkeypatch):
     app = _make_app(monkeypatch, spa_dist)
     async with await _client(app) as client:

@@ -84,20 +84,26 @@ Explore" deep-links straight from chat replies.
 Your career data is drivable from external MCP clients (Claude Desktop, IDE
 agents):
 
-- The MCP server speaks **Streamable HTTP at `/mcp`**, authenticated by a
-  bearer **token**. Manage tokens in **Settings → Tools → Connectors →
-  MCP server**: mint one (the secret is shown exactly once), label it,
-  **rotate** it (the predecessor dies immediately) or revoke it. Copy-ready
-  snippets for Claude Desktop and generic HTTP clients live next to the
-  endpoint URL.
-- The tool list is the **registry projection** — it always matches the
-  assistant's own tools, with their `read`/`write` scopes shown. Read tools
-  are always exposed; write tools need the admin write switch.
+- The MCP server speaks **Streamable HTTP at `/api/v1/mcp-server`** (the
+  local-only `/mcp` alias stays available), authenticated by a bearer
+  **token** bound to you. Manage tokens in **Settings → Tools → Connected
+  clients**: pair a client, mint/list a token (the secret is shown exactly
+  once), label it, **rotate** it (the predecessor dies immediately) or
+  revoke it. Copy-ready snippets for Claude Desktop and generic HTTP clients
+  live next to the endpoint URL; pairing tokens and exchange are bounded,
+  rate-limited and single-use.
+- The tool surface is an explicit closed allowlist of safe read tools plus
+  **proposal-only** `profile_update` (Class-B approval card — never a direct
+  write) when the admin proposal switch is on; mutation, inference, budget,
+  destructive/approval and CV-generation tools are never exposed. Every call
+  is recorded with redacted audited arguments (ids/counts/enums/digests only).
 - **Resources** give a client read-first entry points:
   `career://profile` (privacy-minimized digest), `career://applications`
   (pipeline rows), `career://saved-searches` and `career://cv/{id}` (that
   CV's items and bullets). They are scoped to the token's owner; a token
-  not bound to a user sees no user-data resources.
+  not bound to a user sees no user-data resources. Legacy migrated tokens
+  remain local-only and are rejected on remote/OAuth paths or when remote
+  MCP is enabled.
 - **Prompts** package the common flows — `tailor_cv_to_posting`,
   `prepare_interview_plan`, `summarize_my_fit`. They carry references
   (ids) and instructions, never your data.

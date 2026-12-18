@@ -501,6 +501,70 @@ async def _provision_quality_denylist() -> None:
             )
 
 
+async def _provision_mcp_epoch() -> None:
+    """SQLite deletion isolation wipes migration 0033's epoch singleton.
+
+    Restore the migrated baseline row so service/boot code sees the same
+    initialized epoch the PostgreSQL lane retains outside per-test rollback.
+    Migration tests may legitimately be mid-chain; missing tables are ignored.
+    """
+    from sqlalchemy import text
+    from sqlalchemy.exc import SQLAlchemyError
+
+    try:
+        async with _autocommit_engine.connect() as conn:
+            await conn.execute(
+                text(
+                    "INSERT INTO mcp_epoch_state "
+                    "(id, epoch, initialized, restore_marker) "
+                    "SELECT 1, 1, 1, 'boot:1' WHERE NOT EXISTS "
+                    "(SELECT 1 FROM mcp_epoch_state WHERE id = 1)"
+                )
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO mcp_revocation_meta (id, all_revoked) "
+                    "SELECT 1, 0 WHERE NOT EXISTS "
+                    "(SELECT 1 FROM mcp_revocation_meta WHERE id = 1)"
+                )
+            )
+    except SQLAlchemyError:
+        pass
+
+
+_COMMITTED_MCP_TOKENS: list[tuple[object, object]] = []
+
+
+def _cleanup_committed_mcp_tokens() -> None:
+    """Remove committed route-test bindings after the test transaction ends."""
+    if not _COMMITTED_MCP_TOKENS:
+        return
+    from sqlalchemy import delete as sql_delete
+
+    from app.core.database import AuthSessionLocal
+    from app.models.mcp_binding_model import McpClientBinding, McpClientGrant
+
+    try:
+        with AuthSessionLocal() as session:
+            for binding_id, grant_id in list(_COMMITTED_MCP_TOKENS):
+                session.execute(sql_delete(McpClientGrant).where(McpClientGrant.id == grant_id))
+                session.execute(
+                    sql_delete(McpClientBinding).where(McpClientBinding.id == binding_id)
+                )
+            session.commit()
+    finally:
+        _COMMITTED_MCP_TOKENS.clear()
+
+
+def _clear_mcp_boot_state() -> None:
+    from pathlib import Path
+
+    data_dir = Path(str(settings.data_dir))
+    for name in ("mcp_epoch_boot.json", "mcp_restore_marker"):
+        with contextlib.suppress(OSError):
+            (data_dir / name).unlink(missing_ok=True)
+
+
 async def _truncate_all(conn) -> None:
     """Delete every table's rows, children first (``TABLES`` is FK-ordered).
 
@@ -562,21 +626,29 @@ async def clean_db(clean_identity) -> AsyncGenerator:
 
     # Plan 21: the kit counter is the app-wide limiter state.
     RATE_LIMIT_POLICY.counter.clear()
+    _clear_mcp_boot_state()
     if IS_SQLITE:
         async with _engine.connect() as conn:
             await _truncate_all(conn)
+        await _provision_mcp_epoch()
         await _provision_quality_denylist()
         await _provision_vapid_keys()
         # A short-transaction connection for the tests that bind their own
         # sessions to the fixture (desktop tray, browser-push channel).
         async with _autocommit_engine.connect() as ac:
-            yield ac
+            try:
+                yield ac
+            finally:
+                _cleanup_committed_mcp_tokens()
         return
     async with _engine.connect() as conn:
         transaction = await conn.begin()
-        yield conn
-        if transaction.is_active:
-            await transaction.rollback()
+        try:
+            yield conn
+        finally:
+            if transaction.is_active:
+                await transaction.rollback()
+            _cleanup_committed_mcp_tokens()
 
 
 def _test_session(conn) -> AsyncSession:
@@ -667,18 +739,108 @@ async def client(clean_db) -> AsyncGenerator[AsyncClient, None]:
         app.state.profile_sessions = lambda: _test_session(clean_db)
 
     import app.ai.mcp_server as mcp_server_module
+    from app.services.mcp import bindings as mcp_bindings_module
 
     if IS_SQLITE:
         mcp_server_module.set_session_factory(None)
+        mcp_bindings_module.set_session_factory(None)
     else:
         mcp_server_module.set_session_factory(lambda: _test_session(clean_db))
+        mcp_bindings_module.set_session_factory(lambda: _test_session(clean_db))
     transport = ASGITransport(app=app)
     async with CleanJarClient(transport=transport, base_url="http://test") as ac:
         yield ac
     mcp_server_module.set_session_factory(None)
+    mcp_bindings_module.set_session_factory(None)
     app.dependency_overrides.clear()
     if hasattr(app.state, "profile_sessions"):
         delattr(app.state, "profile_sessions")
+
+
+@pytest.fixture
+async def commit_mcp_token(clean_db) -> AsyncGenerator:
+    """Create a real committed instance-bound MCP token for route-middleware tests.
+
+    auth-kit's synchronous ``machine_verifier`` reads the live DB on its own
+    connection; every other app row lives inside the PG test transaction, so
+    middleware-level route tests commit just this binding/grant pair and
+    remove it on teardown.
+    """
+    import uuid as _uuid
+    from datetime import UTC, datetime
+
+    from app.core.database import AuthSessionLocal
+    from app.models.mcp_binding_model import (
+        McpClientBinding,
+        McpClientGrant,
+        McpEpochState,
+        McpRevocationMeta,
+    )
+    from app.services.mcp import bindings as mcp_bindings_module
+
+    def make(
+        *,
+        label: str = "route-test",
+        scopes: tuple[str, ...] = ("career.read",),
+        legacy_local_only: bool = False,
+        expires_at: datetime | None = None,
+    ) -> tuple[_uuid.UUID, _uuid.UUID, str]:
+        token = f"route-{_uuid.uuid4().hex}{_uuid.uuid4().hex}"
+        token_hash = mcp_bindings_module.hash_token(token)
+        now = datetime.now(UTC)
+        binding_id = _uuid.uuid4()
+        grant_id = _uuid.uuid4()
+        with AuthSessionLocal() as session:
+            epoch_row = session.get(McpEpochState, 1)
+            if epoch_row is None or not epoch_row.initialized:
+                epoch_row = McpEpochState(
+                    id=1,
+                    epoch=1,
+                    initialized=True,
+                    restore_marker="boot:1",
+                    created_at=now,
+                    updated_at=now,
+                )
+                session.add(epoch_row)
+                session.flush()
+            if session.get(McpRevocationMeta, 1) is None:
+                session.add(
+                    McpRevocationMeta(id=1, all_revoked=False, created_at=now, updated_at=now)
+                )
+            session.add(
+                McpClientBinding(
+                    id=binding_id,
+                    binding_kind="legacy_local" if legacy_local_only else "local",
+                    owner_kind="instance",
+                    user_id=None,
+                    profile_id=None,
+                    label=label,
+                    legacy_local_only=legacy_local_only,
+                    epoch=int(epoch_row.epoch),
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            session.add(
+                McpClientGrant(
+                    id=grant_id,
+                    binding_id=binding_id,
+                    token_hash=token_hash,
+                    scopes=list(scopes),
+                    allowlist={"course_ids": [], "node_ids": []},
+                    profile_id=None,
+                    legacy_local_only=legacy_local_only,
+                    expires_at=expires_at,
+                    epoch=int(epoch_row.epoch),
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            session.commit()
+        _COMMITTED_MCP_TOKENS.append((binding_id, grant_id))
+        return binding_id, grant_id, token
+
+    yield make
 
 
 # ---------------------------------------------------------------------------
