@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { AxiosError, type AxiosResponse } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -271,6 +273,16 @@ describe("Connected clients page (plan 258 T3.3c)", () => {
     expect(error).toHaveTextContent(/does not support Connected clients/i);
   });
 
+  it("treats 405 and 501 as unsupported states", async () => {
+    for (const status of [405, 501]) {
+      mcp.fetchMcpClients.mockRejectedValueOnce(axiosFailure(status, "Not supported"));
+      const { unmount } = render(<ConnectedClientsSection />);
+      const error = await screen.findByTestId("connected-error");
+      expect(error.getAttribute("data-state")).toBe("unsupported");
+      unmount();
+    }
+  });
+
   it("shows wrong-profile and admin-disabled errors with request ids", async () => {
     mcp.fetchMcpClients.mockRejectedValueOnce(
       axiosFailure(403, { code: "wrong_profile", message: "profile not allowed" }, "req-wrong"),
@@ -328,9 +340,17 @@ describe("Connected clients page (plan 258 T3.3c)", () => {
     const secret = await screen.findByTestId("connected-pairing-secret");
     expect(secret).toHaveTextContent("SENTINEL_PAIR_CODE");
     expect(secret).toHaveTextContent(/shown once and expires in 5 minutes/i);
-    const snippet = screen.getByTestId("connected-snippet");
-    expect(snippet).toHaveTextContent("mcp-remote");
-    expect(snippet).not.toHaveTextContent("SENTINEL_PAIR_CODE");
+    expect(within(dialog).queryByTestId("connected-snippet")).toBeNull();
+    const exchange = within(dialog).getByTestId("connected-exchange-snippet");
+    expect(exchange).toHaveTextContent("POST /api/v1/me/mcp-clients/exchange");
+    expect(exchange).toHaveTextContent('"code"');
+    expect(exchange).not.toHaveTextContent("SENTINEL_PAIR_CODE");
+    const guidance = within(dialog).getByTestId("connected-pairing-guidance");
+    expect(guidance).toHaveTextContent(/one-time pairing code, not a bearer token/i);
+    expect(guidance).toHaveTextContent(/browser never exchanges it/i);
+    expect(within(dialog).queryByText(/Replace the token placeholder/i)).toBeNull();
+    expect(dialog).not.toHaveTextContent("Authorization: Bearer");
+    expect(dialog).not.toHaveTextContent("YOUR_MCP_TOKEN");
     expect(mcp.fetchMcpClients).toHaveBeenCalledTimes(2);
     await expectNoA11yViolations(container);
 
@@ -360,8 +380,47 @@ describe("Connected clients page (plan 258 T3.3c)", () => {
     const secret = await screen.findByTestId("connected-minted-secret");
     expect(secret).toHaveTextContent("SENTINEL_NEW_TOKEN");
     expect(secret).toHaveTextContent(/shown exactly once/i);
+    const snippet = within(dialog).getByTestId("connected-snippet");
+    expect(snippet).toHaveTextContent("Authorization: Bearer YOUR_MCP_TOKEN");
+    expect(within(dialog).getByText(/Replace the token placeholder with the shown token/i)).toBeInTheDocument();
+    expect(within(dialog).queryByTestId("connected-exchange-snippet")).toBeNull();
     await user.click(within(secret).getByRole("button", { name: "Copy token" }));
     expect(writeText).toHaveBeenCalledWith("SENTINEL_NEW_TOKEN");
+  });
+
+  it("rejects invalid expiry inputs instead of silently creating non-expiring clients", async () => {
+    const user = userEvent.setup();
+    render(<ConnectedClientsSection />);
+    await screen.findByTestId("connected-client-bind-1");
+    await user.click(screen.getByTestId("connected-connect-button"));
+    const dialog = await screen.findByTestId("connected-connect-dialog");
+    const input = within(dialog).getByTestId("connected-expires");
+    expect(within(dialog).getByTestId("connected-expiry-hint")).toHaveTextContent(
+      /Leave blank only if this client should never expire/i,
+    );
+
+    for (const bad of ["0", "999", "abc", "1.5", "-3"]) {
+      await user.clear(input);
+      await user.type(input, bad);
+      expect(within(dialog).getByTestId("connected-expiry-error")).toBeInTheDocument();
+      expect(input).toHaveAttribute("aria-invalid", "true");
+      expect(within(dialog).getByTestId("connected-pair-button")).toBeDisabled();
+      expect(within(dialog).getByTestId("connected-create-token")).toBeDisabled();
+    }
+    expect(mcp.pairMcpClient).not.toHaveBeenCalled();
+    expect(mcp.createMcpClient).not.toHaveBeenCalled();
+
+    await user.clear(input);
+    expect(within(dialog).queryByTestId("connected-expiry-error")).toBeNull();
+    expect(within(dialog).getByTestId("connected-pair-button")).not.toBeDisabled();
+    expect(within(dialog).getByTestId("connected-create-token")).not.toBeDisabled();
+  });
+
+  it("gives the shared one-time secret copy control a 44px touch target", () => {
+    const css = readFileSync(join(__dirname, "..", "index.css"), "utf8");
+    const block = css.match(/\[data-as="secret-once-copy"\]\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(block).toMatch(/min-height:\s*2\.75rem/);
+    expect(block).toMatch(/min-width:\s*2\.75rem/);
   });
 
   it("rotates and revokes only after explicit confirmation and never leaks secret hashes", async () => {

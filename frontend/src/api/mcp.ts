@@ -152,6 +152,10 @@ export type McpErrorCode =
   | "server"
   | "unknown";
 
+// `admin_disabled` and `wrong_profile` are forward-compatible API-contract
+// states: the shipped T3.2 backend infers profile denial from 403 messages
+// and does not yet emit a structured `admin_disabled` error. A backend
+// follow-up should emit both codes; the frontend keeps the states ready.
 const SERVER_CODE_MAP: Record<string, McpErrorCode> = {
   offline: "offline",
   network: "offline",

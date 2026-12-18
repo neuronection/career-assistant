@@ -108,7 +108,8 @@ claim). Admins also see the server policy/status, tool allowlist, all
 client bindings, pending MCP approval cards, the redacted server audit
 and the deprecated **Legacy MCP tokens** panel with a migration notice:
 migrated tokens are local-only — rotate or revoke them, and connect new
-clients from Connected clients (no new legacy tokens). See
+clients from Connected clients (the panel no longer offers minting; the
+legacy compatibility API remains present for its deprecation window). See
 [MCP access](assistant-chat.md#mcp-access).
 
 **Retrieval** is the vector-index operations surface at

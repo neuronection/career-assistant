@@ -43,6 +43,10 @@ interface LoadError {
   error: ReturnType<typeof asMcpApiError>;
 }
 
+// Forward-compatible contract states: `admin_disabled` and `wrong_profile`
+// are mapped from structured 403 details / status messages. The shipped T3.2
+// backend does not yet emit a structured admin_disabled error (profile denial
+// is inferred from a 403 message); a backend follow-up should emit both codes.
 function loadErrorKind(error: ReturnType<typeof asMcpApiError>): ErrorStateKind {
   if (error.code === "offline") return "offline";
   if (
@@ -98,6 +102,27 @@ function clientSnippet(endpoint: string): string {
     null,
     2,
   );
+}
+
+const EXCHANGE_SNIPPET = [
+  "POST /api/v1/me/mcp-clients/exchange",
+  "Content-Type: application/json",
+  "",
+  '{"code": "<one-time pairing code>"}',
+].join("\n");
+
+function parseExpiryDays(raw: string): { days: number | null; valid: boolean } {
+  const trimmed = raw.trim();
+  // Only an explicitly blank field means "no expiry" (documented in the
+  // field hint). Any non-empty value must be a whole number in 1..365, so a
+  // typo like 0/500/abc can never silently create a non-expiring credential.
+  if (!trimmed) return { days: null, valid: true };
+  if (!/^\d+$/.test(trimmed)) return { days: null, valid: false };
+  const value = Number.parseInt(trimmed, 10);
+  if (!Number.isFinite(value) || value < 1 || value > 365) {
+    return { days: null, valid: false };
+  }
+  return { days: value, valid: true };
 }
 
 function isExpired(expiresAt: string | null): boolean {
@@ -238,6 +263,7 @@ function ConnectDialog({
   const [copied, setCopied] = useState("");
   const endpoint = useMemo(() => endpointText(), []);
   const snippetText = useMemo(() => clientSnippet(endpoint), [endpoint]);
+  const expiry = useMemo(() => parseExpiryDays(expiresDays), [expiresDays]);
 
   const close = () => {
     setResult(null);
@@ -253,21 +279,14 @@ function ConnectDialog({
     setCopied("");
   };
 
-  const parseExpiry = (): number | null => {
-    const trimmed = expiresDays.trim();
-    if (!trimmed) return null;
-    const value = Number.parseInt(trimmed, 10);
-    if (!Number.isFinite(value) || value < 1 || value > 365) return null;
-    return value;
-  };
-
   const payload = () => ({
     label: label.trim(),
     scopes: propose ? ["career.read", "career.propose"] : ["career.read"],
-    expires_in_days: parseExpiry(),
+    expires_in_days: expiry.days,
   });
 
   const submit = async (kind: "pair" | "create") => {
+    if (!expiry.valid) return;
     setBusy(kind);
     setError(null);
     setResult(null);
@@ -329,37 +348,71 @@ function ConnectDialog({
                   />
                 </div>
               )}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-[var(--as-fg)]">
-                    {t("toolsSettings.connectedClients.connect.snippetTitle")}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="min-h-11"
-                    data-testid="connected-copy-snippet"
-                    onClick={() => void copy("snippet", snippetText)}
+              {result.kind === "pair" ? (
+                <div className="space-y-1" data-testid="connected-pairing-guidance">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[var(--as-fg)]">
+                      {t("toolsSettings.connectedClients.connect.pairExchangeTitle")}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="min-h-11"
+                      data-testid="connected-copy-exchange-snippet"
+                      onClick={() => void copy("exchange", EXCHANGE_SNIPPET)}
+                    >
+                      {copied === "exchange" ? (
+                        <Check className="h-4 w-4" aria-hidden />
+                      ) : (
+                        <Copy className="h-4 w-4" aria-hidden />
+                      )}
+                      {t("toolsSettings.connectedClients.connect.copySnippet")}
+                    </Button>
+                  </div>
+                  <pre
+                    className="overflow-x-auto rounded-lg bg-[var(--as-muted)] p-3 text-[11px] text-[var(--as-fg)]"
+                    data-testid="connected-exchange-snippet"
+                    dir="ltr"
                   >
-                    {copied === "snippet" ? (
-                      <Check className="h-4 w-4" aria-hidden />
-                    ) : (
-                      <Copy className="h-4 w-4" aria-hidden />
-                    )}
-                    {t("toolsSettings.connectedClients.connect.copySnippet")}
-                  </Button>
+                    {EXCHANGE_SNIPPET}
+                  </pre>
+                  <p className="text-[11px] text-[var(--as-muted-fg)]">
+                    {t("toolsSettings.connectedClients.connect.pairExchangeHint")}
+                  </p>
                 </div>
-                <pre
-                  className="overflow-x-auto rounded-lg bg-[var(--as-muted)] p-3 text-[11px] text-[var(--as-fg)]"
-                  data-testid="connected-snippet"
-                  dir="ltr"
-                >
-                  {snippetText}
-                </pre>
-                <p className="text-[11px] text-[var(--as-muted-fg)]">
-                  {t("toolsSettings.connectedClients.connect.snippetHint")}
-                </p>
-              </div>
+              ) : (
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[var(--as-fg)]">
+                      {t("toolsSettings.connectedClients.connect.snippetTitle")}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="min-h-11"
+                      data-testid="connected-copy-snippet"
+                      onClick={() => void copy("snippet", snippetText)}
+                    >
+                      {copied === "snippet" ? (
+                        <Check className="h-4 w-4" aria-hidden />
+                      ) : (
+                        <Copy className="h-4 w-4" aria-hidden />
+                      )}
+                      {t("toolsSettings.connectedClients.connect.copySnippet")}
+                    </Button>
+                  </div>
+                  <pre
+                    className="overflow-x-auto rounded-lg bg-[var(--as-muted)] p-3 text-[11px] text-[var(--as-fg)]"
+                    data-testid="connected-snippet"
+                    dir="ltr"
+                  >
+                    {snippetText}
+                  </pre>
+                  <p className="text-[11px] text-[var(--as-muted-fg)]">
+                    {t("toolsSettings.connectedClients.connect.snippetHint")}
+                  </p>
+                </div>
+              )}
               <p className="text-xs text-[var(--as-muted-fg)]">
                 {t("toolsSettings.connectedClients.connect.disclosure")}
               </p>
@@ -449,16 +502,38 @@ function ConnectDialog({
               <label className="block text-xs font-medium text-[var(--as-fg)]">
                 <span>{t("toolsSettings.connectedClients.connect.expiryLabel")}</span>
                 <input
-                  type="number"
-                  min={1}
-                  max={365}
+                  type="text"
+                  inputMode="numeric"
                   value={expiresDays}
                   onChange={(event) => setExpiresDays(event.target.value)}
                   placeholder={t("toolsSettings.connectedClients.connect.expiryPlaceholder")}
                   className="mt-1 min-h-11 w-full rounded-lg border border-[var(--as-border)] bg-[var(--as-surface-raised)] px-3 py-2 text-sm text-[var(--as-fg)]"
                   data-testid="connected-expires"
+                  aria-invalid={!expiry.valid}
+                  aria-describedby={
+                    expiry.valid
+                      ? "connected-expiry-hint"
+                      : "connected-expiry-hint connected-expiry-error"
+                  }
                 />
               </label>
+              <p
+                id="connected-expiry-hint"
+                className="text-[11px] text-[var(--as-muted-fg)]"
+                data-testid="connected-expiry-hint"
+              >
+                {t("toolsSettings.connectedClients.connect.expiryHint")}
+              </p>
+              {!expiry.valid ? (
+                <p
+                  id="connected-expiry-error"
+                  role="alert"
+                  className="text-xs text-[var(--as-danger)]"
+                  data-testid="connected-expiry-error"
+                >
+                  {t("toolsSettings.connectedClients.connect.expiryError")}
+                </p>
+              ) : null}
               <p className="text-[11px] text-[var(--as-muted-fg)]">
                 {t("toolsSettings.connectedClients.connect.pairingHint")}
               </p>
@@ -486,7 +561,7 @@ function ConnectDialog({
                   variant="outline"
                   className="min-h-11"
                   loading={busy === "create"}
-                  disabled={busy !== ""}
+                  disabled={busy !== "" || !expiry.valid}
                   onClick={() => void submit("create")}
                   data-testid="connected-create-token"
                 >
@@ -495,7 +570,7 @@ function ConnectDialog({
                 <Button
                   className="min-h-11"
                   loading={busy === "pair"}
-                  disabled={busy !== ""}
+                  disabled={busy !== "" || !expiry.valid}
                   onClick={() => void submit("pair")}
                   data-testid="connected-pair-button"
                 >

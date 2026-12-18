@@ -76,20 +76,28 @@ def _connect(request_context, token: str) -> tuple[str, list[str]]:
 
 
 def _reset_tokens(page) -> None:
-    rows = page.request.get(f"{API}/ai/mcp/tokens", headers=api_headers()).json()
+    rows = page.request.get(f"{API}/admin/mcp-server/clients", headers=api_headers()).json()
     for row in rows:
         if row["active"]:
-            page.request.delete(
-                f"{API}/ai/mcp/tokens/{row['id']}", headers=api_headers()
+            assert (
+                page.request.delete(
+                    f"{API}/admin/mcp-server/clients/{row['id']}", headers=api_headers()
+                ).status
+                == 204
             )
 
 
 def test_mcp_token_lifecycle_scope_and_proposal_write(page, mcp_api_request) -> None:
     allow_step_up(page, "tool_connector")
-    status = page.request.get(f"{API}/ai/mcp/status", headers=api_headers())
-    if status.status == 403:
-        pytest.skip("e2e user is not an admin")
+    me = page.request.get(f"{API}/auth/me", headers=api_headers())
+    assert me.ok, me.text()
+    assert me.json().get("is_admin") is True, (
+        "e2e user must be an instance admin for the MCP lifecycle spec"
+    )
+    status = page.request.get(f"{API}/admin/mcp-server/status", headers=api_headers())
+    assert status.status != 403, "e2e user must be an instance admin for the MCP lifecycle spec"
     assert status.ok, status.text()
+    assert status.json()["remote_enabled"] is False
     _reset_tokens(page)
 
     # Connected clients page renders the canonical endpoint + local snippet.
@@ -100,6 +108,13 @@ def test_mcp_token_lifecycle_scope_and_proposal_write(page, mcp_api_request) -> 
     snippet_text = page.get_by_test_id("connected-setup-snippet").text_content() or ""
     assert "mcp-remote" in snippet_text
     assert endpoint in snippet_text
+    page.wait_for_selector('[data-testid="mcp-server-section"]')
+    remote = page.get_by_test_id("mcp-remote-status")
+    remote.wait_for(state="visible", timeout=20_000)
+    assert remote.get_attribute("data-remote-enabled") == "false"
+    notice = page.get_by_test_id("mcp-legacy-migration-notice")
+    assert "compatibility API remains present" in notice.inner_text()
+    assert page.get_by_test_id("mcp-mint-token").count() == 0
 
     # Create a read client through the UI; the token is shown once.
     page.get_by_test_id("connected-connect-button").click()
@@ -128,10 +143,10 @@ def test_mcp_token_lifecycle_scope_and_proposal_write(page, mcp_api_request) -> 
         assert excluded not in tools
 
     # Rotation invalidates the predecessor immediately (no-BC).
-    tokens = page.request.get(f"{API}/ai/mcp/tokens", headers=api_headers()).json()
-    read_row = next(row for row in tokens if row["label"] == "E2E laptop")
+    clients = page.request.get(f"{API}/admin/mcp-server/clients", headers=api_headers()).json()
+    read_row = next(row for row in clients if row["label"] == "E2E laptop")
     rotated = page.request.post(
-        f"{API}/ai/mcp/tokens/{read_row['id']}/rotate", headers=api_headers()
+        f"{API}/admin/mcp-server/clients/{read_row['id']}/rotate", headers=api_headers()
     )
     assert rotated.ok, rotated.text()
     new_secret = rotated.json()["token"]
@@ -148,10 +163,11 @@ def test_mcp_token_lifecycle_scope_and_proposal_write(page, mcp_api_request) -> 
     )
     assert stale.status == 401, "the rotated-out token must die"
 
-    # Admin write switch + a legacy write-scope token exposes proposal-only profile_update.
+    # Admin policy switch (canonical) + a propose-scope client exposes
+    # proposal-only profile_update.
     enabled = page.request.put(
-        f"{API}/ai/mcp/settings",
-        data=json.dumps({"write_enabled": True}),
+        f"{API}/admin/mcp-server/settings",
+        data=json.dumps({"propose_enabled": True}),
         headers=api_headers({"Content-Type": "application/json"}),
     )
     assert enabled.ok, enabled.text()
@@ -164,13 +180,21 @@ def test_mcp_token_lifecycle_scope_and_proposal_write(page, mcp_api_request) -> 
     ):
         assert excluded not in enabled.json()["write_tools"]
 
-    minted = page.request.post(
-        f"{API}/ai/mcp/tokens",
-        data=json.dumps({"label": "E2E writer", "scopes": ["read", "write"]}),
-        headers=api_headers({"Content-Type": "application/json"}),
+    # Create a propose-scope client through the Connected clients UI.
+    page.get_by_test_id("connected-connect-button").click()
+    page.get_by_test_id("connected-connect-dialog").wait_for(state="visible", timeout=20_000)
+    page.get_by_test_id("connected-client-label").fill("E2E writer")
+    page.get_by_test_id("connected-scope-propose").check()
+    page.get_by_test_id("connected-create-token").click()
+    page.get_by_test_id("connected-minted-secret").wait_for(state="visible", timeout=20_000)
+    write_secret = (
+        page.get_by_test_id("connected-minted-secret")
+        .locator("code")
+        .first.inner_text()
+        .strip()
     )
-    assert minted.status == 201, minted.text()
-    write_secret = minted.json()["token"]
+    assert write_secret and "YOUR_MCP_TOKEN" not in write_secret
+    page.get_by_test_id("connected-connect-done").click()
     session, tools = _connect(mcp_api_request, write_secret)
     assert "profile_update" in tools
     for excluded in (
@@ -234,13 +258,14 @@ def test_mcp_token_lifecycle_scope_and_proposal_write(page, mcp_api_request) -> 
     ).json()
     assert all(row["id"] != proposal_id for row in pending_after["proposals"])
 
-    # Revoke both tokens: subsequent MCP calls are rejected.
-    rows = page.request.get(f"{API}/ai/mcp/tokens", headers=api_headers()).json()
+    # Revoke all clients via the canonical admin surface: subsequent MCP calls
+    # are rejected.
+    rows = page.request.get(f"{API}/admin/mcp-server/clients", headers=api_headers()).json()
     for row in rows:
         if row["active"]:
             assert (
                 page.request.delete(
-                    f"{API}/ai/mcp/tokens/{row['id']}", headers=api_headers()
+                    f"{API}/admin/mcp-server/clients/{row['id']}", headers=api_headers()
                 ).status
                 == 204
             )
@@ -256,9 +281,18 @@ def test_mcp_token_lifecycle_scope_and_proposal_write(page, mcp_api_request) -> 
     )
     assert dead.status == 401
 
-    # Audit rows exist for the proposal call.
-    audit = page.request.get(f"{API}/ai/mcp/audit", headers=api_headers()).json()
+    # Audit rows exist for the proposal call (canonical admin audit).
+    audit = page.request.get(f"{API}/admin/mcp-server/audit", headers=api_headers()).json()
     assert any(
         row["tool"] == "profile_update" and row["label"] == "E2E writer"
         for row in audit
     )
+
+    # Separate compatibility-window check: the deprecated alias still answers
+    # with deprecation headers while the canonical admin status does not.
+    legacy_status = page.request.get(f"{API}/ai/mcp/status", headers=api_headers())
+    assert legacy_status.ok, legacy_status.text()
+    legacy_headers = {k.lower(): v for k, v in legacy_status.headers.items()}
+    canonical_headers = {k.lower(): v for k, v in status.headers.items()}
+    assert legacy_headers.get("deprecation"), "deprecated alias must carry Deprecation"
+    assert "deprecation" not in canonical_headers

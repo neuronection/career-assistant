@@ -38,6 +38,8 @@ function errorKey(code: string): string {
  * split out of the old combined MCP server section: it keeps rotate/revoke
  * for migrated legacy tokens with an explicit migration notice and never
  * offers minting a new legacy token (use Connected clients instead). The
+ * legacy `/api/v1/ai/mcp/tokens` backend compatibility alias still exists
+ * for the deprecation window; this UI does not expose its mint action. The
  * system policy/tools/audit surface lives in `McpServerAdminSection`; the
  * external `/api/v1/ai/mcp/servers*` client bridge stays its own panel.
  */

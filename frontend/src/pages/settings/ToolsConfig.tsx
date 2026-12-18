@@ -20,8 +20,10 @@ type ToolsSection =
 // Settings structure follows the family contract (contracts/settings-map.json,
 // ADR-0033): tools.* domains live in the tools tab, never under AI
 // configuration. Exported for the settings-map conformance test.
-// Plan 154: the former connectors section split into mcp (the MCP server
-// surface) and sources (job-source + extension ingestion); legacy
+// Plan 154 / plan 258 T3.3c: the former connectors section split into mcp
+// (the external MCP client bridge, tools.connectors) and sources (job-source
+// + extension ingestion); the product-as-server Connected clients page lives
+// at /settings/tools/connected-clients (tools.mcp-server). Legacy
 // ?section=connectors deep links resolve to mcp.
 // Plan 51 Q2: tools.retrieval is the vector-store operations surface;
 // Audit → Retrieval (Q2b) stays the read-only observation tab.

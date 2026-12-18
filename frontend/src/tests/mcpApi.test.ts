@@ -49,6 +49,12 @@ describe("MCP API error mapping (plan 258 T3.3c)", () => {
       "wrong_profile",
     );
     expect(asMcpApiError(axiosError(404, { detail: "Not Found" })).code).toBe("not_found");
+    expect(asMcpApiError(axiosError(405, { detail: "Method Not Allowed" })).code).toBe(
+      "unsupported",
+    );
+    expect(asMcpApiError(axiosError(501, { detail: "Not Implemented" })).code).toBe(
+      "unsupported",
+    );
     expect(asMcpApiError(axiosError(409, { detail: "conflict" })).code).toBe("conflict");
     expect(asMcpApiError(axiosError(422, { detail: "bad body" })).code).toBe("validation");
     expect(asMcpApiError(axiosError(429, { detail: "slow down" })).code).toBe("rate_limited");

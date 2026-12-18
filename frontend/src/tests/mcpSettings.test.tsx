@@ -77,9 +77,10 @@ describe("deprecated legacy MCP token panel (plan 258 T3.3c)", () => {
   it("renders the migration notice and legacy tokens without a legacy mint action", async () => {
     const { container } = render(<McpServerSection />);
     expect(await screen.findByTestId("mcp-legacy-token-legacy-1")).toHaveTextContent("Old CLI");
-    expect(screen.getByTestId("mcp-legacy-migration-notice")).toHaveTextContent(
-      /Legacy tokens are local-only and never eligible for remote OAuth/i,
-    );
+    const notice = screen.getByTestId("mcp-legacy-migration-notice");
+    expect(notice).toHaveTextContent(/Legacy tokens are local-only and never eligible for remote OAuth/i);
+    expect(notice).toHaveTextContent(/no longer offers minting/i);
+    expect(notice).toHaveTextContent(/legacy compatibility API remains present/i);
     expect(screen.getByTestId("mcp-legacy-status-active-legacy-1")).toBeInTheDocument();
     expect(screen.getByTestId("mcp-legacy-status-legacy-legacy-1")).toBeInTheDocument();
     expect(screen.queryByTestId("mcp-mint-token")).toBeNull();
