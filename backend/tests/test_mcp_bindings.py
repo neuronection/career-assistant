@@ -145,13 +145,10 @@ async def test_pairing_exchange_rejects_cross_origin_and_non_json(client, auth_h
     assert non_json.status_code == 415
 
 
-async def test_mcp_schema_check_constraints_on_postgres(db):
+async def test_mcp_schema_check_constraints_are_enforced(db):
     from sqlalchemy.exc import IntegrityError
 
     from app.models.mcp_binding_model import McpAuditEvent, McpClientBinding
-
-    if settings.database_url.startswith("sqlite"):
-        pytest.skip("PostgreSQL CHECK constraint probe (SQLite covered in migration test)")
 
     cases = [
         McpClientBinding(
@@ -183,11 +180,18 @@ async def test_mcp_schema_check_constraints_on_postgres(db):
             updated_at=datetime.now(UTC),
         ),
     ]
-    for row in cases:
-        with pytest.raises(IntegrityError):
-            async with db.begin_nested():
-                db.add(row)
+    if settings.database_url.startswith("sqlite"):
+        for row in cases:
+            db.add(row)
+            with pytest.raises(IntegrityError):
                 await db.flush()
+            await db.rollback()
+    else:
+        for row in cases:
+            with pytest.raises(IntegrityError):
+                async with db.begin_nested():
+                    db.add(row)
+                    await db.flush()
 
 
 async def test_binding_expiry_and_owner_isolation(auth_headers, db):

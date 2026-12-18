@@ -172,6 +172,37 @@ def test_sql_replay_store_claim_is_atomic_under_two_workers(tmp_path, monkeypatc
     engine.dispose()
 
 
+def test_sql_revocation_store_revoke_all_persists_missing_meta(tmp_path, monkeypatch):
+    factory, engine = _session_factory(tmp_path, monkeypatch)
+    with factory() as session:
+        meta = session.get(McpRevocationMeta, 1)
+        if meta is not None:
+            session.delete(meta)
+            session.commit()
+    store = mcp_bindings.SqlMcpRevocationStore(factory)
+    assert store.revoke_all("restore") == 1
+    with factory() as session:
+        meta = session.get(McpRevocationMeta, 1)
+        assert meta is not None and meta.all_revoked is True
+    assert store.is_revoked("binding", "any-binding") is True
+    assert store.is_epoch_revoked(99) is True
+
+    with factory() as session:
+        meta = session.get(McpRevocationMeta, 1)
+        if meta is not None:
+            session.delete(meta)
+            session.commit()
+    assert store.revoke_all("restore", before_epoch=5) == 5
+    with factory() as session:
+        meta = session.get(McpRevocationMeta, 1)
+        assert meta is not None
+        assert meta.all_revoked is False
+        assert meta.revoked_before_epoch == 5
+    assert store.is_revoked("binding", "another-binding", epoch=4) is True
+    assert store.is_revoked("binding", "another-binding", epoch=5) is False
+    engine.dispose()
+
+
 def test_sql_revocation_store_atomic_duplicate_and_epoch_cutoff(tmp_path, monkeypatch):
     factory, engine = _session_factory(tmp_path, monkeypatch)
     store = mcp_bindings.SqlMcpRevocationStore(factory)

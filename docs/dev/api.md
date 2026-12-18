@@ -196,7 +196,12 @@ file detects epoch discontinuity, desktop restores write
 `mcp_restore_marker`, and an external database restore must provide
 `CAREER_MCP_RESTORE_MARKER` (or `CAREER_MCP_EXPECTED_EPOCH`); a mismatch
 bumps the epoch and revokes old bindings/grants/replay claims before the
-mount serves. See [ai-layer.md](ai-layer.md#mcp).
+mount serves. Env markers/expected epochs are combined with the on-disk
+restore marker and persisted boot state fail-closed: conflicting values
+(including a persistent env marker shadowing a newer local restore marker,
+or an env expected epoch disagreeing with the boot-state epoch) fail boot
+closed; use a unique restore marker per restore and clear/update it
+afterwards. See [ai-layer.md](ai-layer.md#mcp).
 
 ## Related
 

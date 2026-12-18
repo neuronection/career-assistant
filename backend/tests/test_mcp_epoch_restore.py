@@ -115,6 +115,38 @@ async def test_restore_marker_change_revokes_old_artifacts_before_serving(db):
     assert epoch_row is not None and epoch_row.restore_marker == "restore:backup-2026"
 
 
+async def test_boot_epoch_gate_fails_closed_on_conflicting_restore_signals(
+    client, db, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    await _reset_epoch_tables(db)
+    first = await mcp_bindings.ensure_epoch_ready(
+        session=db, initialize_if_missing=True, restore_marker="boot:1"
+    )
+    (tmp_path / "mcp_epoch_boot.json").write_text(
+        json.dumps({"epoch": first.epoch, "restore_marker": "boot:1"})
+    )
+    # A persistent env marker must not shadow a different local restore marker.
+    mcp_bindings.write_restore_marker(tmp_path, "file-backup.zip")
+    monkeypatch.setenv("CAREER_MCP_RESTORE_MARKER", "restore:stale-env-marker")
+    with pytest.raises(mcp_bindings.McpStoreUnavailable):
+        await mcp_bindings.boot_epoch_gate()
+    db.expire_all()
+    row = await db.get(McpEpochState, 1)
+    assert row is not None
+    assert int(row.epoch) == first.epoch
+    assert row.restore_marker == "boot:1"
+
+    # An env expected epoch cannot silently replace the persisted boot epoch.
+    monkeypatch.delenv("CAREER_MCP_RESTORE_MARKER")
+    monkeypatch.setenv("CAREER_MCP_EXPECTED_EPOCH", str(first.epoch + 1))
+    with pytest.raises(mcp_bindings.McpStoreUnavailable):
+        await mcp_bindings.boot_epoch_gate()
+    db.expire_all()
+    row = await db.get(McpEpochState, 1)
+    assert row is not None and int(row.epoch) == first.epoch
+
+
 async def test_ensure_epoch_ready_fails_closed_when_store_unavailable(db, monkeypatch):
     await _reset_epoch_tables(db)
     await mcp_bindings.ensure_epoch_ready(session=db, initialize_if_missing=True)

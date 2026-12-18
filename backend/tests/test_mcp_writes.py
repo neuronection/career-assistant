@@ -18,7 +18,7 @@ from app.models.enums import AITaskType
 from app.models.mcp_binding_model import McpAuditEvent
 from app.models.profile_proposal_model import ProfileProposal
 from app.services.admin import mcp_tokens
-from app.services.mcp.audit import redact_args
+from app.services.mcp.audit import redact_args, redact_error
 from app.services.profile_proposal_service import ProfileProposalService
 from tests.conftest import _uid
 from tests.mcp_probe import mcp_probe, read_token, tool_payload, write_token
@@ -214,6 +214,23 @@ def test_redact_args_rejects_identifier_shaped_free_text_outside_strict_vocab():
     assert redacted["some_ids"]["sha256"]
     assert redacted["status"]["sha256"]
     assert redacted["payload"]["sha256"]
+
+
+def test_redact_error_never_returns_free_text_without_safe_type_prefix():
+    sentinel = "SENTINEL_ERROR_SECRET_9f8e7d6c"
+    for raw in (
+        sentinel,
+        "SENTINELSECRET9f8e7d6c",
+        f"ValueError: {sentinel}",
+        f"SENTINEL_SECRET_9f8e7d6c: {sentinel}",
+        f"SECRET value without colon {sentinel} with spaces",
+    ):
+        redacted = redact_error(raw)
+        assert sentinel not in redacted
+        assert "SENTINEL" not in redacted
+        assert "sha256:" in redacted
+    assert redact_error(f"ValueError: {sentinel}").startswith("ValueError sha256:")
+    assert redact_error("") == ""
 
 
 async def test_audit_sentinel_target_and_error_paths_never_persist_or_log(

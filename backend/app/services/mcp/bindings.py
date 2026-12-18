@@ -203,22 +203,35 @@ def write_restore_marker(data_dir: Path | None = None, label: str | None = None)
     return marker
 
 
-def _resolve_restore_marker() -> str | None:
+def _collect_restore_markers() -> list[tuple[str, str]]:
+    entries: list[tuple[str, str]] = []
     for name in ("CAREER_MCP_RESTORE_MARKER", "MCP_RESTORE_MARKER"):
         raw = os.environ.get(name)
         if raw and raw.strip():
-            return raw.strip()[:128]
+            entries.append((name, raw.strip()))
     path = _restore_marker_path()
     try:
         text = path.read_text(encoding="utf-8").strip()
     except FileNotFoundError:
-        return None
+        text = ""
     except OSError as error:
         raise McpStoreUnavailable("restore marker unreadable") from error
-    return text[:128] if text else None
+    if text:
+        entries.append((str(path), text))
+    return entries
+
+
+def _resolve_restore_marker() -> str | None:
+    entries = _collect_restore_markers()
+    if not entries:
+        return None
+    if len({value for _, value in entries}) > 1:
+        raise McpStoreUnavailable("conflicting MCP restore markers")
+    return entries[0][1][:128]
 
 
 def _resolve_expected_epoch_override() -> int | None:
+    values: list[tuple[str, int]] = []
     for name in ("CAREER_MCP_EXPECTED_EPOCH", "MCP_EXPECTED_EPOCH"):
         raw = os.environ.get(name)
         if raw is None or not raw.strip():
@@ -229,8 +242,12 @@ def _resolve_expected_epoch_override() -> int | None:
             raise McpStoreUnavailable("invalid expected MCP epoch") from error
         if value < 1:
             raise McpStoreUnavailable("invalid expected MCP epoch")
-        return value
-    return None
+        values.append((name, value))
+    if not values:
+        return None
+    if len({value for _, value in values}) > 1:
+        raise McpStoreUnavailable("conflicting MCP expected epochs")
+    return values[0][1]
 
 
 def _read_boot_state() -> tuple[int | None, str | None]:
@@ -285,9 +302,10 @@ async def boot_epoch_gate(*, now: datetime | None = None) -> EpochReady:
     """
     stored_epoch, stored_marker = _read_boot_state()
     explicit_marker = _resolve_restore_marker()
-    expected_epoch = _resolve_expected_epoch_override()
-    if expected_epoch is None:
-        expected_epoch = stored_epoch
+    env_expected = _resolve_expected_epoch_override()
+    if env_expected is not None and stored_epoch is not None and env_expected != stored_epoch:
+        raise McpStoreUnavailable("conflicting MCP expected epochs")
+    expected_epoch = env_expected if env_expected is not None else stored_epoch
     restore_marker = explicit_marker or stored_marker
     ready = await ensure_epoch_ready(
         restore_marker=restore_marker,

@@ -270,16 +270,46 @@ def redact_args(args: dict[str, Any] | None) -> dict[str, Any]:
     return redacted
 
 
+_ERROR_TYPE_SUFFIXES = (
+    "Error",
+    "Exception",
+    "Warning",
+    "Exit",
+    "Interrupt",
+    "Iteration",
+)
+_ERROR_KIND_RE = re.compile(r"^[A-Z][A-Za-z0-9]{0,63}$")
+
+
+def _safe_error_kind(kind: str) -> str | None:
+    text = kind.strip()
+    if not _ERROR_KIND_RE.fullmatch(text):
+        return None
+    if not text.endswith(_ERROR_TYPE_SUFFIXES):
+        return None
+    return text
+
+
 def redact_error(error: str) -> str:
-    """Redact an exception description (type name + digest, never content)."""
+    """Redact an exception description (type name + digest, never content).
+
+    Only a separator-delimited exception-like type name (CamelCase ending in
+    a Python exception suffix) is kept. Anything else — including a
+    colon-less string — is hashed in full so raw free text can never appear.
+    """
     if not error:
         return ""
     kind, sep, detail = error.partition(":")
-    if not sep:
-        kind, detail = error, ""
-    digest = hashlib.sha256(detail.encode("utf-8")).hexdigest()[:16] if detail else ""
+    safe_kind = _safe_error_kind(kind) if sep else None
+    if safe_kind is not None:
+        prefix = safe_kind
+        payload = detail
+    else:
+        prefix = "Error"
+        payload = error
+    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16] if payload else ""
     suffix = f" sha256:{digest}" if digest else ""
-    return f"{kind.strip()[:80]}{suffix} len:{len(error)}"
+    return f"{prefix}{suffix} len:{len(error)}"
 
 
 def _uuid_or_none(value: Any) -> uuid.UUID | None:
