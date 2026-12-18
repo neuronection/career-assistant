@@ -25,8 +25,24 @@ class DesktopApi:
     already running by then) and stores the user's choice server-side.
     """
 
-    def __init__(self, bridge: "DesktopBridge") -> None:
+    def __init__(self, bridge: "DesktopBridge", *, application: Any | None = None) -> None:
         self._bridge = bridge
+        self._application = application
+
+    def shell_code(self) -> str | None:
+        """Mint a fresh one-time desktop bootstrap code (process memory only).
+
+        Never placed in a URL, storage, query or log: the SPA receives it
+        over pywebview's in-process bridge and POSTs it as JSON to the
+        desktop exchange route.
+        """
+        application = self._application
+        if application is None:
+            from app.main import app as application
+        kit = getattr(getattr(application, "state", None), "auth", None)
+        if kit is None or not getattr(kit, "shell_attached", False):
+            return None
+        return str(kit.issue_shell_code())
 
     def ready(self) -> bool:
         """SPA announces the page (and the bridge handler) is live."""

@@ -234,41 +234,34 @@ async def test_security_headers_present(client):
 
 @pytest.mark.contract  # §18.21 — web CSP strict, no eval (H2)
 async def test_web_csp_stays_strict(client):
-    """No eval anywhere on the web deployment — even with a shell-shaped query."""
-    from app.desktop import shell_token
-
-    shell_token.issue()
-    try:
-        for query in ("", "?shell=not-the-token"):
-            response = await client.get(f"/health{query}")
-            csp = response.headers["content-security-policy"]
-            assert "script-src 'self';" in csp
-            assert "unsafe-eval" not in csp
-    finally:
-        shell_token.reset()
+    """No eval anywhere on the web deployment — even with a legacy query marker."""
+    response = await client.get("/health")
+    csp = response.headers["content-security-policy"]
+    assert "script-src 'self';" in csp
+    assert "unsafe-eval" not in csp
+    query_only = await client.get("/health", params={"shell": "not-a-marker"})
+    csp = query_only.headers["content-security-policy"]
+    assert "script-src 'self';" in csp
+    assert "unsafe-eval" not in csp
 
 
 @pytest.mark.contract  # §18.21 — eval only under the per-boot marker (H2)
-async def test_desktop_shell_query_gets_eval_csp(client):
+async def test_desktop_csp_marker_cookie_gets_eval(client):
     """The boot-bound HttpOnly desktop CSP marker cookie unlocks eval;
-    the legacy ``?shell=`` query is ignored and stale markers stay strict."""
-    from app.desktop import shell_token
-
+    a query marker is ignored and stale markers stay strict."""
     kit = auth_kit()
-    token = shell_token.issue()
-    try:
-        query_only = await client.get(f"/health?shell={token}")
-        assert "unsafe-eval" not in query_only.headers["content-security-policy"]
+    query_only = await client.get(
+        "/health", params={"shell": kit.shell_bootstrap.marker_token_value}
+    )
+    assert "unsafe-eval" not in query_only.headers["content-security-policy"]
 
-        marker = kit.shell_bootstrap.marker_token_value
-        response = await client.get("/health", headers={"Cookie": f"career_desktop_csp={marker}"})
-        assert "script-src 'self' 'unsafe-eval';" in response.headers["content-security-policy"]
+    marker = kit.shell_bootstrap.marker_token_value
+    response = await client.get("/health", headers={"Cookie": f"career_desktop_csp={marker}"})
+    assert "script-src 'self' 'unsafe-eval';" in response.headers["content-security-policy"]
 
-        kit.shell_bootstrap.rotate_session_marker()
-        stale = await client.get("/health", headers={"Cookie": f"career_desktop_csp={marker}"})
-        assert "unsafe-eval" not in stale.headers["content-security-policy"]
-    finally:
-        shell_token.reset()
+    kit.shell_bootstrap.rotate_session_marker()
+    stale = await client.get("/health", headers={"Cookie": f"career_desktop_csp={marker}"})
+    assert "unsafe-eval" not in stale.headers["content-security-policy"]
 
 
 async def test_password_minimum_length_enforced(client):

@@ -92,8 +92,12 @@ agents):
   review its closed `career.read` / `career.propose` scopes, **rotate** it
   (the predecessor dies immediately) or revoke it with a confirm step.
   Copy-ready local setup snippets live next to the endpoint URL; pairing
-  codes are bounded, rate-limited and single-use. Remote MCP and hosted
-  OAuth stay off by default and are not advertised.
+  codes are bounded, rate-limited and single-use. Machine bearer tokens are
+  accepted only on the MCP server routes (browser cookies/session tokens on
+  those routes are rejected), and desktop app sign-in uses its own one-time
+  shell bootstrap code — no token is ever placed in a URL or browser
+  storage. Remote MCP and hosted OAuth stay off by default and are not
+  advertised.
 - The tool surface is an explicit closed allowlist of safe read tools plus
   **proposal-only** `profile_update` (Class-B approval card — never a direct
   write) when the admin proposal switch is on; mutation, inference, budget,

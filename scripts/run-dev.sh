@@ -127,9 +127,9 @@ else
   # data dir through app.local keeps dev on the same platform-default
   # profile the installed desktop app uses.
   #
-  # The shell-less desktop API is UNGATED (no X-Shell-Token gate without
-  # a shell) and runs open-auth DIM — so it must bind loopback only, like
-  # the shipped desktop app's server does.
+  # The shell-less desktop API is UNGATED (no cookie shell gate without a
+  # native shell to deliver the bootstrap code) and runs open-auth DIM —
+  # so it must bind loopback only, like the shipped desktop app's server.
   CAREER_DATA_DIR="$(cd backend && uv run python -c 'from app.local import default_data_dir; print(default_data_dir())')"
   export CAREER_DATA_DIR
   export CAREER_IDENTITY_MODE=desktop

@@ -10,9 +10,10 @@ the ADR-0028 glue:
   kit config exactly like process-environment ones (OS env wins per key;
   plan 20 B2);
 - one KeyRing for signing AND secrets at rest (§8);
-- desktop entrypoint: the per-boot shell secret becomes the §11 request
-  gate (and keeps marking `?shell=` documents for the desktop CSP
-  variant); DIM exchange mounts in desktop mode only.
+- desktop entrypoint: the cookie-based shell gate and boot-bound desktop
+  CSP marker arm only when a shell attaches; the one-time bootstrap code
+  is handed to the SPA through the pywebview `js_api` bridge and exchanged
+  as JSON; DIM exchange mounts in desktop mode only.
 
 Knob routing (kit 0.3.2 migration note): every knob — `identity_mode`
 included — resolves through the one getter (`CAREER_*` env name →
@@ -86,9 +87,9 @@ def install_identity(
 
     # §11 gate arms only when a shell actually attaches: shell.py sets
     # CAREER_SHELL=1 before create_app. Shell-less desktop dev (run-dev.sh:
-    # uvicorn + vite, ADR-0023) has no shell to hold the per-boot token or
-    # carry it as `?shell=` — arming the gate there would 403 every auth
-    # request from the dev SPA ("invalid shell token").
+    # uvicorn + vite, ADR-0023) has no native shell to hold the boot-bound
+    # shell/marker cookies or deliver the one-time bootstrap code — arming
+    # the gate there would 403 every auth request from the dev SPA.
     shell_attached = (
         str(settings.identity_mode) == "desktop" and os.environ.get("CAREER_SHELL") == "1"
     )
@@ -98,8 +99,8 @@ def install_identity(
         # bind here exposes an owner-level API to the network.
         logger.warning(
             "desktop identity WITHOUT an attached shell (CAREER_SHELL unset) — "
-            "the X-Shell-Token gate is DISARMED (§11 / ADR-0023); bind the "
-            "server to loopback only"
+            "the desktop shell cookie gate is DISARMED (§11 / ADR-0023); bind "
+            "the server to loopback only"
         )
         if effective_auth_mode != "open":
             # Init-only trap: a profile stamped `authenticated` under older
@@ -112,13 +113,6 @@ def install_identity(
                 "profile and re-initializes it open (backups kept)",
                 effective_auth_mode,
             )
-    shell_secret: str | None = None
-    if shell_attached:
-        # One per-boot secret serves both desktop gates (§11): the
-        # X-Shell-Token request gate and the `?shell=` CSP marker.
-        from app.desktop.shell_token import issue
-
-        shell_secret = issue()
 
     def _knob(name: str) -> object | None:
         # One getter for every §16 knob (ADR-0028): `CAREER_IDENTITY_MODE`
@@ -184,7 +178,6 @@ def install_identity(
         instance=instance_store,
         profiles=CareerProfileStore(AuthSessionLocal),
         audit=CareerAuditSink(AuthSessionLocal),
-        shell_secret=shell_secret,
         shell_exempt_prefixes=(),
         owner_email="owner@local",
         route_rules=route_rules,

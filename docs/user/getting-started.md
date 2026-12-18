@@ -44,7 +44,7 @@ cd backend
 uv sync --extra desktop
 uv run python -m careerassistant              # window + tray (default)
 uv run python -m careerassistant app --tray   # tray-only boot (auto-start)
-uv run python -m careerassistant web          # loopback server + browser
+uv run python -m careerassistant web          # loopback server + browser (normal login)
 uv run python -m careerassistant seed         # migrations + system data (banks arrive as packs)
 ```
 
@@ -89,7 +89,10 @@ default on): with it off, `POST /auth/register` refuses, the login screen
 hides its register action, and an admin creates accounts instead
 ([Settings → Users](settings.md#users-settingsusers)). The desktop
 app (`python -m careerassistant`) runs `open` (Desktop Identity Mode):
-no login at all, it boots straight into your data.
+no login screen — the native window boots straight into your data using a
+one-time bootstrap code exchanged with the local server (no secret in the
+URL or browser storage). The system-browser `web` mode has no such native
+bridge and uses the normal login screen.
 
 See [Deployment](../dev/deployment.md) for the full configuration reference,
 TLS, upgrades, backups and bare-metal installs.

@@ -549,6 +549,36 @@ def test_bridge_navigates_the_spa_router():
     assert bridge.navigate("/settings/ai") is False
 
 
+def test_desktop_api_exposes_one_time_shell_code_only_when_shell_attached(caplog):
+    from types import SimpleNamespace
+
+    from app.desktop.bridge import DesktopApi, DesktopBridge
+
+    class _StubKit:
+        def __init__(self, *, attached: bool) -> None:
+            self.shell_attached = attached
+            self.issued = 0
+
+        def issue_shell_code(self) -> str:
+            self.issued += 1
+            return f"one-time-code-{self.issued}"
+
+    def _application(*, attached: bool):
+        return SimpleNamespace(state=SimpleNamespace(auth=_StubKit(attached=attached)))
+
+    attached = DesktopApi(DesktopBridge(), application=_application(attached=True))
+    server = DesktopApi(DesktopBridge(), application=_application(attached=False))
+    with caplog.at_level("DEBUG"):
+        first = attached.shell_code()
+        second = attached.shell_code()
+    assert first == "one-time-code-1"
+    assert second == "one-time-code-2"
+    assert first != second
+    assert server.shell_code() is None
+    assert first not in caplog.text
+    assert second not in caplog.text
+
+
 # ---------------------------------------------------------- tray actions (API)
 
 

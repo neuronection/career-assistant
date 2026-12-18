@@ -186,12 +186,11 @@ The CV surfaces are cookie-authenticated, so a non-GET request must echo
 `career_csrf` in `X-CSRF-Token`. `frontend/src/api/client.ts` handles a stale
 CSRF cookie once: on a `403` whose detail is exactly
 `"CSRF token missing or invalid"`, it deduplicates concurrent failures,
-exchanges the desktop shell secret (`POST /auth/desktop/exchange`) or rotates
-the refresh cookie, then replays the original request once. If recovery fails,
-`clearAppAuthStorage()` clears only this app's auth artifacts — readable
-`career_*`/`nx_*` cookies, `nx_shell`, and the `career_auth`/`nx_auth` local
-keys — **never** `localStorage.clear()`, preferences or the active
-`ca-profile-id`. See [security.md](security.md).
+rotates the refresh cookie (`POST /auth/refresh`), then replays the original
+request once. If recovery fails, `clearAppAuthStorage()` clears only this
+app's auth artifacts — readable `career_*`/`nx_*` cookies and the
+`career_auth`/`nx_auth` local keys — **never** `localStorage.clear()`,
+preferences or the active `ca-profile-id`. See [security.md](security.md).
 
 ## Test map
 

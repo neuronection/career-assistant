@@ -4,8 +4,9 @@ Rate limiting and security headers are the kit's (plan 21): one family
 limiter (`nx_auth.ratelimit` — in-memory counter, frozen buckets) and
 one `SecurityHeadersMiddleware` (`nx_auth.headers`) with career's
 policy; career owns only the bucket routing, the Settings-backed
-ceilings and the per-boot shell marker. The X-Profile-Id ownership
-binding (identity-auth §15) and the SPA static fallback stay local.
+ceilings and the desktop CSP marker cookie name. The X-Profile-Id
+ownership binding (identity-auth §15) and the SPA static fallback stay
+local.
 `create_app` registers them in order — profile binding before the auth
 kit so session enforcement stays outermost.
 """
@@ -148,14 +149,6 @@ class VersionPreviewHeadersMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
-
-
-def _shell_marker(value: str | None) -> bool:
-    """The per-boot `?shell=` token (desktop CSP variant gating only —
-    the X-Shell-Token request gate is the kit's §11 middleware)."""
-    from app.desktop.shell_token import matches
-
-    return matches(value)
 
 
 # Profile-independent surfaces (identity-auth §15) — they must work

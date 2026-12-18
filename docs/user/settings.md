@@ -285,7 +285,10 @@ shared out of band) and forced sign-out. Guard rails hold: you cannot
 change your own role or status, and the last admin cannot be demoted or
 disabled. The web deployment registers its first user as the instance
 admin; the desktop app runs single-owner (DIM) with no user management
-needed. Whether self-service registration is open is a deployment
+needed. The native desktop window bootstraps that owner session with a
+one-time code handed over by the app shell (never stored in the URL or
+browser storage); the system-browser `web` mode uses the normal login
+screen instead. Whether self-service registration is open is a deployment
 switch — see
 [Privacy and security](privacy-and-security.md#authentication).
 

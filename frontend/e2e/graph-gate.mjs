@@ -13,8 +13,9 @@
  *   npm run gate:graph                       # expects the dev stack on :3100
  *   GRAPH_URL=http://127.0.0.1:3101/catalog/graph npm run gate:graph
  *
- * Desktop-shell-less dev authenticates with the loopback owner exchange; a
- * web-mode stack needs an existing session cookie instead.
+ * The browser needs an existing session cookie (a web-mode stack with a
+ * logged-in context): desktop DIM boot uses a one-time code delivered only
+ * through the pywebview bridge, never a URL or query secret.
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -144,9 +145,6 @@ const browser = await chromium.launch();
 const page = await browser.newPage({ viewport });
 mkdirSync(outDir, { recursive: true });
 
-await page
-  .request.post(url.replace("/catalog/graph", "/api/v1/auth/desktop/exchange"))
-  .catch(() => undefined);
 await page.goto(url, { waitUntil: "domcontentloaded" });
 await page.waitForSelector('[data-testid^="graph-focus-"]', { timeout: 30000 });
 for (const label of ["Continue", "Dismiss"]) {

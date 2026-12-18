@@ -93,12 +93,19 @@ mode and no hidden unlock — see
 - **A stale CSRF cookie recovers once.** Non-safe requests echo
   `career_csrf` in `X-CSRF-Token`. On a `403` whose detail is exactly
   `"CSRF token missing or invalid"`, the response interceptor deduplicates
-  concurrent failures, exchanges the desktop shell secret
-  (`POST /auth/desktop/exchange`) or rotates the refresh cookie, and replays
+  concurrent failures, rotates the refresh cookie (`POST /auth/refresh`,
+  which re-arms desktop shell/marker cookies when attached), and replays
   the request once. If recovery fails, `clearAppAuthStorage()` clears only
-  this app's auth artifacts (`career_*`/`nx_*` readable cookies, `nx_shell`,
+  this app's auth artifacts (`career_*`/`nx_*` readable cookies,
   `career_auth`/`nx_auth` local keys) — never `localStorage.clear()`,
   preferences or the `ca-profile-id`. See [security.md](security.md).
+- **Desktop bootstrap is in-memory only.** The SPA asks the pywebview
+  `js_api` bridge (`shell_code()`) for a fresh one-time code during auth
+  boot and POSTs `{code}` as same-origin JSON to
+  `/api/v1/auth/desktop/exchange`; no shell secret is read from the URL,
+  `sessionStorage` or `localStorage`. Browser/web builds have no bridge
+  and use the normal login flow. The render beacon is public and relies on
+  the server-set HttpOnly desktop CSP marker cookie, never a query marker.
 
 ## The shared UI library
 

@@ -9,21 +9,10 @@ export const api = axios.create({ baseURL: "/api/v1" });
  * attempt — the auth gate listens and drops back to the login screen. */
 export const UNAUTHENTICATED_EVENT = "nx:unauthenticated";
 
-// --- Desktop Identity Mode (identity-auth §11): the per-boot shell secret
-// rides `?shell=` in the SPA URL (it also marks the desktop CSP variant)
-// and is echoed as `X-Shell-Token` on every API request.
-let shellToken: string | null = null;
-try {
-  const fromUrl = new URLSearchParams(window.location.search).get("shell");
-  if (fromUrl) sessionStorage.setItem("nx_shell", fromUrl);
-  shellToken = fromUrl ?? sessionStorage.getItem("nx_shell");
-} catch {
-  shellToken = null;
-}
-
-export function hasShellToken(): boolean {
-  return shellToken !== null;
-}
+// --- Desktop Identity Mode (identity-auth §11): the pywebview bridge
+// hands the SPA a one-time bootstrap code in memory; the desktop exchange
+// sets the boot-bound shell and desktop-CSP marker cookies server-side.
+// No shell secret is read from or stored in the URL or browser storage.
 
 // --- Profile binding (identity-auth §15): every domain call carries the
 // active profile as `X-Profile-Id`; the server refuses (403/400) any
@@ -91,11 +80,10 @@ function cookieValue(name: string): string | null {
   return match ? decodeURIComponent(match.slice(prefix.length)) : null;
 }
 
-/** Identity headers every API request must ride — the §11 shell gate,
- * §15 profile binding and (on non-safe methods) the §10 CSRF
- * double-submit echo. The single source of truth for both the axios
- * interceptor and the raw-fetch streaming paths, so the two transports
- * cannot drift apart. */
+/** Identity headers every API request must ride — the §15 profile
+ * binding and (on non-safe methods) the §10 CSRF double-submit echo.
+ * The single source of truth for both the axios interceptor and the
+ * raw-fetch streaming paths, so the two transports cannot drift apart. */
 export async function apiRequestHeaders(
   url: string,
   method: string,
@@ -111,9 +99,6 @@ export async function apiRequestHeaders(
     await ensureActiveProfile();
   }
   const headers: Record<string, string> = {};
-  if (shellToken !== null) {
-    headers["X-Shell-Token"] = shellToken;
-  }
   if (activeProfileId !== null) {
     headers["X-Profile-Id"] = activeProfileId;
   }
@@ -184,8 +169,8 @@ const CSRF_DETAIL = "CSRF token missing or invalid";
 const APP_AUTH_LOCAL_KEYS = ["career_auth", "nx_auth"] as const;
 
 /** Clear only this app's auth artifacts: readable `career_*`/`nx_*`
- * cookies, the desktop shell secret and the explicit auth keys above.
- * HttpOnly cookies must be expired by the server; `localStorage.clear()`
+ * cookies and the explicit auth keys above. HttpOnly session, shell and
+ * marker cookies must be expired by the server; `localStorage.clear()`
  * and `ca-profile-id` are deliberately never touched. */
 export function clearAppAuthStorage(): void {
   try {
@@ -200,11 +185,6 @@ export function clearAppAuthStorage(): void {
     }
   } catch {
     // storage may be unavailable in hardened shells; best-effort only
-  }
-  try {
-    sessionStorage.removeItem("nx_shell");
-  } catch {
-    // best-effort
   }
   try {
     for (const key of APP_AUTH_LOCAL_KEYS) localStorage.removeItem(key);
@@ -223,18 +203,12 @@ function errorDetail(error: unknown): string {
 let csrfRecovery: Promise<boolean> | null = null;
 
 /** Recover a CSRF-missing session once, deduplicated across concurrent
- * 403s. Desktop exchanges the per-boot shell secret for a fresh cookie
- * pair; web (404) rotates the refresh cookie instead. */
+ * 403s. Rotating the refresh cookie issues a fresh session + CSRF cookie
+ * (and re-arms the desktop shell/marker on desktop); server/web and
+ * authenticated desktop both use that same path. */
 function recoverCsrfSession(): Promise<boolean> {
   if (csrfRecovery === null) {
-    csrfRecovery = (async () => {
-      try {
-        await api.post("/auth/desktop/exchange");
-        return true;
-      } catch {
-        return tryRefreshSession();
-      }
-    })().finally(() => {
+    csrfRecovery = (async () => tryRefreshSession())().finally(() => {
       csrfRecovery = null;
     });
   }

@@ -6,9 +6,9 @@ endpoints. The OpenAPI schema is committed as a contract and gated in CI.
 - **Base path:** `/api/v1` (the `api_router` in `app/api/v1/__init__.py`).
 - **Interactive docs:** `/docs` (Swagger) and `/redoc` on a running backend.
 - **Committed contract:** [`contracts/openapi.json`](https://github.com/neuronection/career-assistant/blob/main/contracts/openapi.json).
-- **Non-versioned:** `GET /health`, `POST /shell/rendered` (desktop render
-  beacon), and the MCP server mounted at `/api/v1/mcp-server` (local-only
-  `/mcp` alias).
+- **Non-versioned:** `GET /health`, `POST /api/v1/shell/rendered` (desktop
+  render beacon), and the MCP server mounted at `/api/v1/mcp-server`
+  (local-only `/mcp` alias; `machine` route class, scoped bearer binding).
 
 ## Authentication
 
@@ -16,8 +16,18 @@ Family auth-kit sessions (identity-auth §12): cookie + CSRF for the SPA,
 `Authorization: Bearer <session token>` for CLI/MCP-style user clients.
 Server deployments run `authenticated` (login/register; the first
 registered user is the admin); desktop entrypoints run `open` (DIM — the
-shell exchanges a session at boot). Every unauthenticated API request
-answers `401`. See [security.md](security.md).
+pywebview `js_api` bridge supplies a one-time process-memory code that the
+SPA POSTs as `{"code": "..."}` JSON to `POST /api/v1/auth/desktop/exchange`
+with a loopback same-origin `Origin`; session + boot-bound `career_shell` /
+`career_desktop_csp` cookies are set by the response). `POST
+/api/v1/shell/exchange` re-arms only the shell/marker cookies (code proof,
+plus session + `X-CSRF-Token` echo when a session cookie is present) and
+never mints a session. `POST /api/v1/auth/refresh` uses only the scoped
+refresh cookie/Bearer refresh token and validates a present `Origin`
+against the configured `CAREER_PUBLIC_URL` origin (desktop: loopback
+listener); it accepts an empty/non-JSON body. No secret travels in a URL or
+browser storage. Every unauthenticated API request answers `401`. See
+[security.md](security.md).
 
 ## Routers by area
 

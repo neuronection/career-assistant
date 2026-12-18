@@ -3786,7 +3786,6 @@
   "shell": {
     "skipToContent": "Saltar al contenido",
     "openNavigation": "Abrir navegación",
-    "signOut": "Cerrar sesión",
     "backToApp": "Volver a la aplicación",
     "settingsNavLabel": "Secciones de ajustes"
   },

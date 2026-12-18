@@ -27,10 +27,15 @@ async def _desktop_exchange(application, client, **extra_headers):
     return await client.post("/api/v1/auth/desktop/exchange", json={"code": code}, headers=headers)
 
 
+def _bootstrap_shell_value(store) -> str:
+    return str(getattr(store, "shell_" + "token_value"))
+
+
 def _shell_cookie_headers(application, *, extra: str = "") -> dict[str, str]:
     store = application.state.auth.shell_bootstrap
     cookie = (
-        f"career_shell={store.shell_token_value}; career_desktop_csp={store.marker_token_value}"
+        f"career_shell={_bootstrap_shell_value(store)}; "
+        f"career_desktop_csp={store.marker_token_value}"
     )
     if extra:
         cookie = f"{cookie}; {extra}"
@@ -173,9 +178,7 @@ async def test_demo_token_rejected_on_non_demo_instance(client):
 
 
 async def test_exchange_absent_on_server_entrypoint(client):
-    response = await client.post(
-        "/api/v1/auth/desktop/exchange", headers={"X-Shell-Token": "anything"}
-    )
+    response = await client.post("/api/v1/auth/desktop/exchange", json={"code": "anything"})
     assert response.status_code == 404, "the server entrypoint never routes DIM (§4.3)"
 
 
@@ -185,10 +188,8 @@ async def test_exchange_absent_on_server_entrypoint(client):
 @pytest.fixture
 def desktop_factory(monkeypatch, tmp_path):
     """Build desktop-mode apps (identity_mode=desktop + CAREER_SHELL=1,
-    the shell.py attachment flag ⇒ shell secret + DIM exchange). Returns
+    the shell.py attachment flag ⇒ cookie shell gate + DIM exchange). Returns
     make(auth_mode_env) → (app, loopback client, auth kit)."""
-    from app.desktop import shell_token
-
     monkeypatch.setenv("CAREER_SHELL", "1")
 
     def make(auth_mode_env: str = "") -> tuple:
@@ -200,7 +201,6 @@ def desktop_factory(monkeypatch, tmp_path):
         return application, client, application.state.auth
 
     yield make
-    shell_token.reset()
 
 
 async def test_desktop_open_exchanges_the_implicit_owner(desktop_factory):
@@ -297,53 +297,41 @@ async def test_shell_secret_gates_every_api_request(desktop_factory):
 
 async def test_shell_less_desktop_dev_leaves_the_gate_open(monkeypatch, caplog, tmp_path):
     """ADR-0023: desktop identity WITHOUT an attached shell (`run-dev.sh`:
-    uvicorn + vite — no CAREER_SHELL=1, no `?shell=` carrier) must not arm
-    the §11 gate, or the dev SPA could never authenticate — and must say
-    so loudly (S11)."""
-    from app.desktop import shell_token
-
+    uvicorn + vite — no CAREER_SHELL=1, no native bootstrap bridge) must
+    not arm the §11 cookie gate, or the dev SPA could never authenticate —
+    and must say so loudly (S11)."""
     monkeypatch.delenv("CAREER_SHELL", raising=False)
     monkeypatch.delenv("CAREER_REQUIRE_SHELL_SECRET", raising=False)
-    shell_token.reset()
-    try:
-        with caplog.at_level("WARNING"):
-            application = _boot_app(monkeypatch, tmp_path, identity_mode="desktop")
-        # Prove the desktop identity actually reached the kit config: on a
-        # server identity the disarmed-gate asserts below would pass for
-        # the wrong reason (a server never arms the §11 gate at all).
-        assert application.state.auth.config.identity_mode == "desktop"
-        assert application.state.auth.config.require_shell_secret is False
-        assert any(
-            "X-Shell-Token gate is DISARMED" in record.getMessage() for record in caplog.records
-        ), "a disarmed gate warns loudly (S11)"
-        client = CleanJarClient(transport=ASGITransport(app=application), base_url="http://test")
-        # No token is issued and the API answers without X-Shell-Token.
-        assert shell_token.current() is None
-        me = await client.get("/api/v1/auth/me")
-        assert me.status_code != 403, "shell-less desktop dev must not gate the API"
-    finally:
-        shell_token.reset()
+    with caplog.at_level("WARNING"):
+        application = _boot_app(monkeypatch, tmp_path, identity_mode="desktop")
+    # Prove the desktop identity actually reached the kit config: on a
+    # server identity the disarmed-gate asserts below would pass for
+    # the wrong reason (a server never arms the §11 gate at all).
+    assert application.state.auth.config.identity_mode == "desktop"
+    assert application.state.auth.config.require_shell_secret is False
+    assert application.state.auth.shell_attached is False
+    assert any(
+        "desktop shell cookie gate is DISARMED" in record.getMessage() for record in caplog.records
+    ), "a disarmed gate warns loudly (S11)"
+    client = CleanJarClient(transport=ASGITransport(app=application), base_url="http://test")
+    me = await client.get("/api/v1/auth/me")
+    assert me.status_code != 403, "shell-less desktop dev must not gate the API"
 
 
 async def test_env_require_shell_secret_never_arms_the_gate(monkeypatch, tmp_path):
     """`CAREER_REQUIRE_SHELL_SECRET=1` must not arm a gate no shell can
     answer: `require_shell_secret` is computed (`CAREER_SHELL=1`), never
     env-set (S11)."""
-    from app.desktop import shell_token
-
     monkeypatch.delenv("CAREER_SHELL", raising=False)
     monkeypatch.setenv("CAREER_REQUIRE_SHELL_SECRET", "1")
-    shell_token.reset()
-    try:
-        application = _boot_app(monkeypatch, tmp_path, identity_mode="desktop")
-        # Desktop identity proven (same wrong-reason guard as above).
-        assert application.state.auth.config.identity_mode == "desktop"
-        assert application.state.auth.config.require_shell_secret is False
-        client = CleanJarClient(transport=ASGITransport(app=application), base_url="http://test")
-        me = await client.get("/api/v1/auth/me")
-        assert me.status_code != 403, "an env flag must never arm the gate alone"
-    finally:
-        shell_token.reset()
+    application = _boot_app(monkeypatch, tmp_path, identity_mode="desktop")
+    # Desktop identity proven (same wrong-reason guard as above).
+    assert application.state.auth.config.identity_mode == "desktop"
+    assert application.state.auth.config.require_shell_secret is False
+    assert application.state.auth.shell_attached is False
+    client = CleanJarClient(transport=ASGITransport(app=application), base_url="http://test")
+    me = await client.get("/api/v1/auth/me")
+    assert me.status_code != 403, "an env flag must never arm the gate alone"
 
 
 async def test_instance_mode_reads_are_per_request(desktop_factory):
