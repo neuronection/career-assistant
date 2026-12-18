@@ -1,6 +1,6 @@
 # Deployment Guide
 
-Self-hosting Career Assistant. Two supported paths:
+New server? [Choose an installation method](installation.md) or go straight to one of the two deployment paths.
 
 - **Server operators (recommended):** the **source-free release bundle** —
   `career-compose-vX.Y.Z.tar.gz` from the GitHub release, images pinned by
@@ -18,40 +18,118 @@ cookies, and off-host-capable backups with a run ledger.
 
 ## Server install from a release bundle
 
-Prerequisites: a Linux host (Ubuntu 22.04/24.04 reference) with **Docker +
-Docker Compose v2**, ≥ 4 GB RAM, ~5 GB free disk, a non-root user in the
-`docker` group. The installer never runs as root, never installs packages,
-never overwrites an existing `.env`.
+Check the [server requirements](installation.md#before-you-start) first. The installer uses your existing Docker setup and preserves generated credentials when updating `.env`.
 
-One-liner (the bootstrap resolves the latest release, verifies the bundle
-SHA-256, extracts and hands off to the audited in-bundle installer):
+Keep the host private until the first administrator has registered. Choose one release method. Each installs the same bundle with a pinned application image in `~/career-assistant` by default.
+
+### Download the GitHub release script
+
+Use the same terminal for each step. Stop if a command fails. The script stays in a shared installers folder, separate from the running app in `~/career-assistant`.
+
+**1. Create a folder for the installers**
 
 ```bash
-curl -fsSL https://neuronection.com/install/career.sh | bash
-# cautious form: download it, read it, then run it
-curl -fsSL https://neuronection.com/install/career.sh -o career-bootstrap.sh
-less career-bootstrap.sh
-bash career-bootstrap.sh --dir ~/career-assistant
+mkdir -p ~/.local/share/neuronection/installers
+cd ~/.local/share/neuronection/installers
 ```
 
-Bootstrap flags: `--dir DIR`, `--ref vX.Y.Z` (pin an exact release),
+**2. Download the [release script](https://github.com/neuronection/career-assistant/releases/latest/download/career-bootstrap.sh)**
+
+```bash
+curl -fLO https://github.com/neuronection/career-assistant/releases/latest/download/career-bootstrap.sh
+```
+
+**3. Review and verify**
+
+Open `career-bootstrap.sh` in your preferred editor. To verify the release and see the proposed installation directory without starting the app, run this optional check.
+
+```bash
+bash career-bootstrap.sh --dry-run -- --bind 127.0.0.1
+```
+
+**4. Choose one setup**
+
+**Use the defaults** to generate `.env` and start the app.
+
+```bash
+bash career-bootstrap.sh -- --bind 127.0.0.1
+```
+
+<details>
+<summary>Optional · Edit <code>.env</code> before the first start</summary>
+
+Instead of the default command, generate the configuration without starting the app.
+
+```bash
+bash career-bootstrap.sh -- --bind 127.0.0.1 --env-only
+```
+
+Open `~/career-assistant/.env` in your editor. Change `HTTP_PORT` if port 8092 is in use. If you set `CAREER_PUBLIC_URL`, match it to the address you will use in your browser. Keep the generated credentials private and unchanged. Save the file, then start the app.
+
+```bash
+cd ~/career-assistant
+bash scripts/install.sh
+```
+
+</details>
+
+If asked to mount a folder for extension bundles, press **Enter** for No unless you need local imports. Continue to [connect to the server](#connect-to-the-server).
+
+### Use a Git checkout
+
+Choose this option to inspect the repository alongside the script. The shallow clone downloads the latest source tree with one commit of history. Run the following in a directory where you want to keep the checkout.
+
+```bash
+git clone --depth 1 https://github.com/neuronection/career-assistant.git career-setup
+cd career-setup
+```
+
+Review `scripts/bootstrap.sh`, then make it executable and run it from the checkout.
+
+```bash
+chmod +x scripts/bootstrap.sh
+./scripts/bootstrap.sh -- --bind 127.0.0.1
+```
+
+The script stays in `career-setup/scripts/bootstrap.sh` under the directory where you ran the clone. It installs the latest stable release separately. Running `scripts/install.sh` directly from a fresh clone skips the release manifest and image selection. To build the checked-out source, follow [Quick start (Docker Compose)](#quick-start-docker-compose).
+
+### Connect to the server
+
+First [check readiness](installation.md#check-the-first-start) on the server. With the loopback binding, only that machine can reach the app directly.
+
+- **On the server**, open <http://127.0.0.1:8092>.
+- **From another computer**, run the following command on that computer. Replace `user@server` with your SSH login. Keep the session open and visit <http://127.0.0.1:8092> in your local browser.
+
+```bash
+ssh -N -L 8092:127.0.0.1:8092 user@server
+```
+
+The first port is local and the second is on the server. If you changed `HTTP_PORT`, use the new port in both places and in the URL. [Register the first administrator](#first-boot-walkthrough) before [setting up public access](#reverse-proxy-bring-your-own).
+
+### Bootstrap options
+
+`--dir DIR`, `--ref vX.Y.Z` (pin an exact release),
 `--dry-run` (resolve + verify + print, write nothing), `--offline
 career-compose-vX.Y.Z.tar.gz` (already-downloaded bundle, no network
 download), and `--` to forward installer flags — e.g.
-`-- --http-port 8092` or `-- --integrations-dir /srv/career/integrations`. The one-liner URL 302-redirects to the GitHub
-release asset (trust anchor = the release, not the website); until that
-route is published, use the asset from the release page.
+`-- --http-port 8092` or `-- --integrations-dir /srv/career/integrations`. Use the [GitHub releases page](https://github.com/neuronection/career-assistant/releases) for versioned assets.
 
-Manual, without the bootstrap:
+### Manual release bundle
+
+Download `career-compose-vX.Y.Z.tar.gz`, `manifest.json` and `SHA256SUMS` from the [same GitHub release](https://github.com/neuronection/career-assistant/releases) into an empty directory. Run the following there with GNU sha256sum. Substitute the actual version in the archive name.
 
 ```bash
-# from the release: career-compose-vX.Y.Z.tar.gz + manifest.json + SHA256SUMS
-sha256sum -c SHA256SUMS
-mkdir -p ~/career-assistant
+sha256sum --ignore-missing -c SHA256SUMS
+```
+
+Continue only if **both** the archive and `manifest.json` report `OK`. The checksums also cover installer scripts you may have skipped. Use a fresh destination and stop on any error.
+
+```bash
+mkdir ~/career-assistant
 tar -xzf career-compose-vX.Y.Z.tar.gz -C ~/career-assistant
-cp manifest.json ~/career-assistant/          # installer pins the image digest from it
+cp manifest.json ~/career-assistant/
 cd ~/career-assistant
-bash scripts/install.sh
+bash scripts/install.sh --bind 127.0.0.1
 ```
 
 What `scripts/install.sh` does (see [docker/README.md](../../docker/README.md)
@@ -75,7 +153,7 @@ Multiple Neuronection stacks on one host get distinct ports
 
 ### Updating a bundle install
 
-The same one-line URL updates — it is not install-only:
+Rerun the saved release script to check for updates. If you used the Git checkout instead, run `bash scripts/bootstrap.sh` from the checkout and pass the same flags.
 
 Each upgrade extracts into `<install>.new`, preserves `.env`, the compose
 override, certificates and backups, swaps only after verification, and keeps
@@ -84,7 +162,7 @@ dir/port/version are recorded under
 `${XDG_STATE_HOME:-~/.local/state}/neuronection/career/`.
 
 ```bash
-curl -fsSL https://neuronection.com/install/career.sh | bash
+bash ~/.local/share/neuronection/installers/career-bootstrap.sh
 ```
 
 The bootstrap reads the installed `manifest.json`, prints `vX → vY`, and asks
@@ -92,7 +170,7 @@ before upgrading (default **No**). Answer `y`, or pass `--upgrade` to consent
 up front (scripts, cron, Ansible):
 
 ```bash
-curl -fsSL https://neuronection.com/install/career.sh | bash -s -- --upgrade
+bash ~/.local/share/neuronection/installers/career-bootstrap.sh --upgrade
 ```
 
 Either path takes a backup first (`scripts/backup.sh`; skip with
@@ -128,34 +206,61 @@ update.
 
 ## Quick start (Docker Compose)
 
-Prerequisites: Docker + Docker Compose v2, a machine with ports 8100 (or your
-choice) reachable, or ports 80/443 for the optional proxy.
+Use this path to build from source instead of installing a released image. The standalone stack includes PostgreSQL, the app and nginx. Start with a fresh directory, a free port 8092, Git, Docker with Compose v2 and Python 3 for secret generation.
+
+### Prepare a source checkout
 
 ```bash
 git clone https://github.com/neuronection/career-assistant.git
 cd career-assistant
-
+umask 077
 cp docker/.env.production.example .env
-# Edit .env — set the three CAREER_*_KEY secrets and both DB passwords
-# (CAREER_DB_OWNER_PASSWORD, CAREER_DB_PASSWORD)
-# and the two split DB secrets (long random values; generate each key
-# separately)
-
-docker compose -f docker/docker-compose.prod.yml up -d --build
 ```
 
-An install made before the root `.env` move keeps its live env at
-`docker/.env`; the next `--upgrade` migrates it to `.env` and keeps the old
-tree's copy for `--rollback`.
+For reproducible builds, check out your chosen [release tag](https://github.com/neuronection/career-assistant/releases) before copying the example. Never overwrite an existing `.env`. Use the production example above for this stack. The root `.env.example` is for development.
 
-The app is on `http://<host>:8100`. Schema changes run in the **one-shot
-`migrate` service** (it provisions the database as the owner role and
-exits); the app service starts only after migrate completed successfully
-and never runs DDL itself. For a single-host stack with bundled nginx
-(TLS-ready) use `docker/docker-compose.standalone.yml` instead — see *TLS
-with the bundled nginx* below. First-time deploys can also use
-`./scripts/run-docker.sh`; existing installs refresh via
-`./scripts/update-docker.sh`.
+Edit the root `.env`. Replace **all five placeholders**. Run the first command separately for each of `CAREER_SESSION_KEY`, `CAREER_REFRESH_KEY`, `CAREER_DB_OWNER_PASSWORD` and `CAREER_DB_PASSWORD`. Run the second once for `CAREER_DATA_KEY` (Fernet). Store the values securely.
+
+```bash
+python3 -c 'import secrets; print(secrets.token_urlsafe(48))'
+python3 -c 'import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())'
+```
+
+For a local first boot, set these values in the same file. The default bind without an override exposes HTTP on all interfaces.
+
+```dotenv
+HTTP_BIND=127.0.0.1
+HTTP_PORT=8092
+CAREER_PUBLIC_URL=http://127.0.0.1:8092
+```
+
+Choose **one** startup method below. Both use the same credentials and persistent volumes. The one-shot `migrate` service must finish successfully before the app starts.
+
+### Option A — source helper
+
+```bash
+chmod +x scripts/run-docker.sh
+HTTP_PORT=8092 ./scripts/run-docker.sh
+```
+
+Pass the port explicitly so the helper checks the correct address. The separate `scripts/install.sh` expects a pinned image, normally supplied by the release bundle.
+
+### Option B — manual Compose
+
+```bash
+docker compose --env-file .env -f docker/docker-compose.standalone.yml config --quiet
+docker compose --env-file .env -f docker/docker-compose.standalone.yml up -d --build
+```
+
+### Verify startup
+
+Once the app starts, run `curl -fsS http://127.0.0.1:8092/ready`. On success, open <http://127.0.0.1:8092> and follow the [first boot walkthrough](#first-boot-walkthrough). If readiness fails, inspect the service logs.
+
+```bash
+docker compose --env-file .env -f docker/docker-compose.standalone.yml logs --tail=80 migrate app nginx
+```
+
+To stop without removing data, use `docker compose --env-file .env -f docker/docker-compose.standalone.yml stop`. Update the public URL and proxy settings before opening access. The separate `docker/docker-compose.prod.yml` stack omits nginx and publishes the app on `CAREER_API_PORT` (default 8100) for an existing proxy.
 
 ### Credential split
 
@@ -171,7 +276,7 @@ container cannot `CREATE` or `DROP` anything. `migrate` provisions the app
 role (`CAREER_DB_APP_USER`, default `neuronection_career_app`), its grants
 and default privileges, the `vector` extension, the LangGraph checkpoint
 schema, every known vector space, and the Alembic chain — then re-grants
-and verifies (the job fails loudly if the app role could DDL). Leaving both
+and verifies (the job fails loudly if the app role could DDL).
 Both split passwords are required by the compose path (`:?` guards); there is
 no fallback to a shared password. Legacy single-role installs omit the split
 marker and boot with a loud warning at serve time.
@@ -246,7 +351,7 @@ marker and boot with a loud warning at serve time.
 Point a DNS A/AAAA record at the host, then use the standalone stack:
 
 ```bash
-docker compose -f docker/docker-compose.standalone.yml up -d --build
+docker compose --env-file .env -f docker/docker-compose.standalone.yml up -d --build
 ```
 
 By default it serves HTTP on `HTTP_PORT` (8092) — fine for VPN/loopback only, and the
@@ -264,23 +369,14 @@ body cap (keep it ≥ `CAREER_MAX_UPLOAD_MB`).
 
 ## Upgrades
 
-```bash
-cd career-assistant
-./scripts/update-docker.sh     # git pull + rebuild + restart + health-wait
-```
+Take a [backup](#backups) before changing versions. For a release bundle, follow [Updating a bundle install](#updating-a-bundle-install).
 
-Bundle installs (no source checkout) update differently — extract the new
-release bundle over the install directory and run `bash scripts/update.sh`
-(see *Updating a bundle install* above); it never rebuilds and never
-touches data volumes, and it keeps the previous image pin for rollback.
-
-Or manually: `git pull`, back up first (see Backups), then
-`docker compose -f docker/docker-compose.prod.yml up -d --build`.
+For a source checkout tracking a branch, run `HTTP_PORT=8092 ./scripts/update-docker.sh` from the project root, adjusting the port to match the deployment. For a manual build, select the desired revision and repeat the Compose commands with the same environment file and stack. Keep the original credentials.
 
 > **Recreate nginx after an app image change.** `proxy_pass http://app:…` is
 > resolved when nginx starts, so a rebuilt app can leave nginx on the old
 > container IP (502). With the standalone stack, run
-> `docker compose -f docker/docker-compose.standalone.yml up -d --force-recreate nginx`
+> `docker compose --env-file .env -f docker/docker-compose.standalone.yml up -d --force-recreate nginx`
 > after the app is up — or use `scripts/update.sh` / `scripts/install.sh`,
 > which do it automatically. (The prod flavor ships no bundled nginx.)
 
@@ -371,8 +467,9 @@ lifecycle rule). The database dump stays the backup you schedule. Details:
 
 ## Reverse proxy (bring your own)
 
-Any proxy works as long as it does not buffer responses (future SSE
-endpoints) and allows request bodies ≥ `CAREER_MAX_UPLOAD_MB`.
+For a release or standalone Compose install, proxy to the local nginx port (`HTTP_PORT`, normally 8092). The API-only production stack uses `CAREER_API_PORT` (normally 8100) instead. Set `CAREER_PUBLIC_URL` to your public HTTPS address in `.env` and recreate the app with your installation method. Keep the upstream bound to loopback when the proxy runs on the same host.
+
+The example below shows the upstream settings for standalone installs. Configure a TLS certificate and HTTPS listener for your domain before making the site public. Match the body limit to `CAREER_MAX_UPLOAD_MB`.
 
 **nginx**
 
@@ -382,7 +479,7 @@ server {
     client_max_body_size 64m;
 
     location / {
-        proxy_pass http://127.0.0.1:8100;
+        proxy_pass http://127.0.0.1:8092;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -391,8 +488,7 @@ server {
 }
 ```
 
-Add TLS via certbot. Set `--reset`-free headers per your policy; HSTS belongs
-at the TLS layer.
+Terminate TLS at the proxy and verify the HTTPS address before inviting users.
 
 ## Bare metal (no Docker)
 
@@ -434,11 +530,13 @@ without a migrations URL refuses in every environment (broken tri-state).
 
 ## Troubleshooting
 
+- **Compose warns that `POSTGRES_PASSWORD` is unset** — the standalone stack references this legacy fallback. Check that `CAREER_DB_OWNER_PASSWORD` and `CAREER_DB_PASSWORD` are set to distinct, nonempty values in `.env`. If both are configured, leave the legacy variable unset.
+- **The server works locally but the browser cannot connect** — verify [readiness](installation.md#check-the-first-start) on the host and keep your [SSH tunnel](#connect-to-the-server) open. Check both port numbers.
 - **`503` on AI features** — no provider configured; see First boot
   walkthrough step 3.
 - **`413` on PDF upload** — raise `CAREER_MAX_UPLOAD_MB` and your proxy body cap.
 - **Container restart loop** — check logs for the boot guard message
-  (`docker compose -f docker/docker-compose.prod.yml logs migrate`, then
+  (`docker compose --env-file .env -f docker/docker-compose.prod.yml logs migrate`, then
   `… logs app`); usually a weak or missing `CAREER_*_KEY` secret, or the
   migrate job failed (the app waits for it and never serves an
   unmigrated schema).

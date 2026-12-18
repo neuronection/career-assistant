@@ -26,6 +26,7 @@ Read this page for the map, then jump into the page you need. The
 | Building UI | [frontend.md](frontend.md) and [ui-conventions.md](ui-conventions.md) |
 | Writing or fixing tests | [testing.md](testing.md) |
 | Thinking about secrets or the trust boundary | [security.md](security.md) |
+| Installing a server | [installation.md](installation.md) |
 | Deploying or packaging | [deployment.md](deployment.md), [desktop-packaging.md](desktop-packaging.md) |
 | Adding a feature end-to-end | [adding-features.md](adding-features.md) |
 
@@ -50,6 +51,7 @@ Read this page for the map, then jump into the page you need. The
 | [security.md](security.md) | Secrets, auth, the AI trust boundary, SSRF/uploads, rate limiting |
 | [migrations.md](migrations.md) | Alembic discipline, sequential ids, dialect-aware and data migrations |
 | [storage.md](storage.md) | Document bytes through the object-storage contract: keys, backends, CV page objects, exports, desktop backups |
+| [installation.md](installation.md) | Choose a server install method and verify the first start |
 | [deployment.md](deployment.md) | Compose stacks, TLS, upgrades, backups, bare metal |
 | [desktop-packaging.md](desktop-packaging.md) | PyInstaller, deb/AppImage/Windows, the PDF engine, enginecheck |
 | [adding-features.md](adding-features.md) | End-to-end recipes for the common change types |

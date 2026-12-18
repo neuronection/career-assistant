@@ -1,98 +1,43 @@
 # Getting started
 
-Career Assistant runs in two ways, both first-class:
+Choose the setup that fits your workspace. After setup, [explore your first role](#your-first-session) with or without an AI provider.
 
-- **Desktop app** — a local window (pywebview) with a system tray, a SQLite
-  database and everything under your OS data directory. No Docker, no
-  Postgres, no browser needed.
-- **Web / self-hosted** — one container (or one uvicorn process) serving the
-  API and the built web app, backed by PostgreSQL. Reach it from any browser.
-
-This page covers both. If you just want to try it, the desktop app is the
-fastest path. If you are deploying for others, see
-[Deployment](../dev/deployment.md) instead.
-
-## Prerequisites
-
-- **Desktop:** a prebuilt package needs nothing installed; running from
-  source needs **Python 3.12+**.
-- **Self-hosted:** **Docker** + Docker Compose, or **Python 3.12+** and
-  **Node 26+** for a bare-metal install.
-- **An OpenAI-compatible LLM provider** (API key + endpoint) for AI
-  features. Configure it in the app after first launch — there are no AI
-  environment variables. For offline development you can opt into the
-  built-in mock provider.
+- [Desktop app](#install-the-desktop-app) for a personal profile on Windows or Linux.
+- [Self-hosted web app](#install-the-self-hosted-stack) for browser access and separate user accounts.
 
 ## Install the desktop app
 
-Download the installer for your platform from the
-[Releases](https://github.com/neuronection/career-assistant/releases) page:
+Your profile, uploads and SQLite database stay in your computer's application data directory. No login, Docker or separate database server is required.
 
-| Platform | File |
-|---|---|
-| Windows | `CareerAssistant-windows-x64.exe` (portable) |
-| Linux (AppImage) | `CareerAssistant-x86_64.AppImage` |
-| Linux (deb) | `careerassistant_amd64.deb` |
+Choose one file from the [desktop downloads](https://github.com/neuronection/career-assistant/blob/main/README.md#desktop) or browse [all releases](https://github.com/neuronection/career-assistant/releases).
 
-Linux needs `libgtk-3`, `libwebkit2gtk-4.1` and an AppIndicator host (the
-tray degrades gracefully without one).
+| Platform | How to start |
+| --- | --- |
+| Windows x64 | Open the portable `CareerAssistant-windows-x64.exe`. |
+| Linux AppImage | From the download directory, run `chmod +x CareerAssistant-x86_64.AppImage`, then `./CareerAssistant-x86_64.AppImage`. |
+| Debian or Ubuntu amd64 | From the download directory, run `sudo apt install ./careerassistant_amd64.deb`, then open Career Assistant from the application menu. |
 
-### Run the desktop app from source
+If you downloaded a versioned file, use its actual name in the command. Linux needs GTK 3 and WebKitGTK 4.1. An AppIndicator host enables the tray icon. See [Desktop app](desktop-app.md) for tray behavior and startup options.
 
-```bash
-cd backend
-uv sync --extra desktop
-uv run python -m careerassistant              # window + tray (default)
-uv run python -m careerassistant app --tray   # tray-only boot (auto-start)
-uv run python -m careerassistant web          # loopback server + browser
-uv run python -m careerassistant seed         # migrations + system data (banks arrive as packs)
-```
+### First launch
 
-First launch creates a strong per-instance key file (`auth_keys.json`,
-0600) and applies migrations, seeding system data (notification kinds,
-official provider tiles, the econ-region gazetteer; opt out with
-`CAREER_SKIP_SEED=1`). **No catalog or reference-bank content ships with the
-app**: the catalog page starts empty, and an admin loads the official catalog
-with one click — which installs the reference-banks tile first — or uploads
-pack zips under Settings → Data providers. Closing
-the window keeps the app running in the tray after a first-run opt-in prompt
-— see [Desktop app](desktop-app.md).
+1. Open Career Assistant. The app creates its local database and encryption keys automatically.
+2. Connect an [AI provider](#connect-an-ai-provider) or select **Skip for now**.
+3. Open the empty catalog and choose **Load the official catalog**. The app installs the reference banks first and then the job catalog. For offline installation, [import pack ZIP files](data-providers.md).
+4. [Explore a role](#your-first-session). If you enable the tray option, closing the window leaves the app running.
+
+For developer builds, see [Desktop packaging](../dev/desktop-packaging.md).
 
 ## Install the self-hosted stack
 
-```bash
-git clone https://github.com/neuronection/career-assistant.git
-cd career-assistant
+Use a Linux host with Docker and Compose v2, at least 4 GB of RAM and about 5 GB of free disk space. Keep the host private during setup.
 
-cp docker/.env.production.example .env
-# Edit .env — set the three CAREER_*_KEY secrets and
-# POSTGRES_PASSWORD (long random values, each key generated separately)
+1. Follow the [release installer guide](../dev/deployment.md#server-install-from-a-release-bundle). The installer generates secrets, starts PostgreSQL and the app, and prints the address. For a source build, use [manual Compose](../dev/deployment.md#quick-start-docker-compose) instead.
+2. Open the printed address on the server (default port 8092). For a remote machine, follow the [connection instructions](../dev/deployment.md#connect-to-the-server).
+3. Register the first account. It becomes the administrator. Open the empty catalog and choose **Load the official catalog** or [import data packs](data-providers.md).
+4. Configure [TLS and backups](../dev/deployment.md) before sharing access. If self-service registration is disabled, create accounts in [Settings → Users](settings.md#users-settingsusers).
 
-docker compose -f docker/docker-compose.prod.yml up -d --build
-```
-
-An older install may still keep its live env at `docker/.env`; the next
-`--upgrade` migrates it to the root `.env` (the old tree keeps its own copy
-for `--rollback`).
-
-The app is on `http://<host>:8100`. Migrations run automatically on every
-start. For a single-host stack with bundled nginx (TLS-ready) use
-`docker/docker-compose.standalone.yml` instead. First-time deploys can also
-use `./scripts/run-docker.sh`; existing installs refresh via
-`./scripts/update-docker.sh`.
-
-The web deployment runs the family `authenticated` instance mode: the
-first boot shows the login screen — register the first user (it
-automatically becomes the admin) and sign in from then on. Self-service
-registration is a per-deployment switch (`CAREER_REGISTRATION_ENABLED`,
-default on): with it off, `POST /auth/register` refuses, the login screen
-hides its register action, and an admin creates accounts instead
-([Settings → Users](settings.md#users-settingsusers)). The desktop
-app (`python -m careerassistant`) runs `open` (Desktop Identity Mode):
-no login at all, it boots straight into your data.
-
-See [Deployment](../dev/deployment.md) for the full configuration reference,
-TLS, upgrades, backups and bare-metal installs.
+If someone else runs your server, sign in with the account they provide and go to [your first session](#your-first-session).
 
 ## Connect an AI provider
 
@@ -121,8 +66,7 @@ offline — the mock can never serve results in production.
    careers, target a known job, start from your CV, or just browse) and
    answer only what your path needs. See
    [Onboarding and your profile](onboarding-and-profile.md).
-2. **Explore the catalog.** Browse job families as a tree, then follow typed
-   relations in the graph. See
+2. **Explore the catalog.** Browse job families as a tree, open a role and follow its connections in the graph. See
    [Explore the job catalog](explore-the-catalog.md).
 3. **Get matched.** Score jobs with AI and with your own score, then filter
    the rankings. See
@@ -137,7 +81,7 @@ offline — the mock can never serve results in production.
 
 - **Desktop:** under your OS data directory — the SQLite database, uploads,
   the per-instance key file `auth_keys.json` and the checkpointer database.
-  Nothing is sent anywhere except the AI calls you configure.
+  AI requests, source synchronization and integrations can contact external services.
 - **Self-hosted:** the Postgres volume (`db_data`) and the uploads volume
   (`uploads_data`). Back them up — see
   [Deployment](../dev/deployment.md#backups).

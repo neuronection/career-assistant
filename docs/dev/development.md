@@ -6,19 +6,20 @@ this page is the working guide.
 
 ## Bootstrap
 
-Prerequisites: Docker, Python 3.12+, Node 26+.
+Use a fresh development checkout with Python 3.12+, uv, Node.js 26+ and npm. Docker with Compose v2 is needed for web development and database tests. Keep production credentials and data out of this checkout.
 
 ```bash
-cp .env.example .env                                       # localhost defaults
-docker compose -f docker/docker-compose.dev-db.yml up -d   # Postgres :5433 + Redis :6380
-./scripts/run-dev.sh                                       # backend :8100 + frontend :3100
-./scripts/seed.sh                                          # idempotent banks + fixture catalog pack
+git clone https://github.com/neuronection/career-assistant.git career-dev
+cd career-dev
+cp .env.example .env
+./scripts/run-dev.sh
 ```
 
-The first `run-dev.sh` run installs all backend dependencies into
-`backend/venv`; frontend dependencies install with `npm ci` inside
-`frontend/`. Open <http://localhost:3100>; interactive API docs are at
-<http://localhost:8100/docs>.
+The default starts the local SQLite profile without a login. It uses the desktop data directory, so use a separate OS account if you have a personal installation. The script prepares the workspace `.venv` with uv and installs frontend dependencies. Open <http://localhost:3100> or the API docs at <http://localhost:8100/docs>. Stop both processes with Ctrl+C.
+
+For authenticated web development, run `./scripts/run-dev.sh --web` instead. It starts the development database if needed, applies migrations and runs the seed step. Use a trusted network because web development binds beyond loopback. The database services alone do not start the application.
+
+For native packages, see [Desktop packaging](desktop-packaging.md). For a real server, use the [release installer](deployment.md#server-install-from-a-release-bundle).
 
 Useful flags:
 

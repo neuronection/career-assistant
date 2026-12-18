@@ -567,6 +567,12 @@
           "icon": "Wrench",
           "items": [
             {
+              "id": "installation",
+              "file": "dev/installation.md",
+              "title": "Server installation",
+              "description": "Choose a release or source build, configure the app and check the first start."
+            },
+            {
               "id": "deployment",
               "file": "dev/deployment.md",
               "title": "Deployment",
