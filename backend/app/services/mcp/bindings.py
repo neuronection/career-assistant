@@ -42,7 +42,7 @@ from app.models.mcp_binding_model import (
 CAREER_READ_SCOPE = "career.read"
 CAREER_PROPOSE_SCOPE = "career.propose"
 CAREER_SCOPES = (CAREER_READ_SCOPE, CAREER_PROPOSE_SCOPE)
-LEGACY_SCOPE_MAP = {"read": CAREER_READ_SCOPE, "write": CAREER_PROPOSE_SCOPE}
+PREV_SCOPE_MAP = {"read": CAREER_READ_SCOPE, "write": CAREER_PROPOSE_SCOPE}
 SCOPE_LEGACY_MAP = {CAREER_READ_SCOPE: "read", CAREER_PROPOSE_SCOPE: "write"}
 TOKEN_BYTES = 32
 PAIR_CODE_BYTES = 32
@@ -145,7 +145,7 @@ def normalize_scopes(scopes: list[str] | tuple[str, ...] | None) -> list[str]:
 def scopes_from_legacy(scopes: list[str] | tuple[str, ...] | None) -> list[str]:
     mapped: list[str] = []
     for scope in scopes or ["read"]:
-        target = LEGACY_SCOPE_MAP.get(str(scope), str(scope))
+        target = PREV_SCOPE_MAP.get(str(scope), str(scope))
         if target in CAREER_SCOPES and target not in mapped:
             mapped.append(target)
     if CAREER_READ_SCOPE not in mapped:

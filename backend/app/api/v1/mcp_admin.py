@@ -86,7 +86,7 @@ class McpSettingsIn(BaseModel):
 
 
 def _legacy_scopes(scopes: list[str] | None) -> list[str]:
-    mapped = [mcp_bindings.LEGACY_SCOPE_MAP.get(scope, scope) for scope in (scopes or ["read"])]
+    mapped = [mcp_bindings.PREV_SCOPE_MAP.get(scope, scope) for scope in (scopes or ["read"])]
     return mcp_bindings.normalize_scopes(mapped)
 
 
