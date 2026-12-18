@@ -334,6 +334,12 @@ export function apiDetail(error: unknown): string {
         .filter(Boolean)
         .join("; ");
     }
+    if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+      const record = detail as { message?: unknown; detail?: unknown };
+      if (typeof record.message === "string" && record.message.trim()) return record.message;
+      if (typeof record.detail === "string" && record.detail.trim()) return record.detail;
+      return JSON.stringify(detail);
+    }
     if (detail && typeof detail === "object") return JSON.stringify(detail);
     if (typeof detail === "string" && detail) return detail;
     return error.message;

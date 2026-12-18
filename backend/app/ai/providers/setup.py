@@ -25,8 +25,9 @@ from app.ai.decide.systemone.probe import (
 )
 from app.ai.providers.errors import ClassifiedProviderError, classify_provider_error
 from app.ai.providers.presets import ALL_PRESETS, decision_probe_model_id
-from app.ai.providers.service import infer_caps, normalize_scope
+from app.ai.providers.service import _provider_name_conflict, infer_caps, normalize_scope
 from app.core.encryption import encrypt_secret
+from app.core.errors import ConflictError
 from app.models.ai_provider_model import AIModel, AIProvider, AITaskAssignment
 from app.models.user_model import User
 
@@ -267,8 +268,11 @@ async def setup_provider_from_preset(
         existing.api_base = preset["base_url"]
         provider = existing
     else:
+        provider_name = (name or "").strip() or preset["name"]
+        if await _provider_name_conflict(db, scope=scope, user_id=user_id, name=provider_name):
+            raise ConflictError(f"A provider named '{provider_name}' already exists.")
         provider = AIProvider(
-            name=(name or "").strip() or preset["name"],
+            name=provider_name,
             scope=scope,
             user_id=user_id,
             provider_type=preset["type"],

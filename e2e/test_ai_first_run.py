@@ -50,24 +50,52 @@ def _bootstrap(page) -> dict:
 
 
 def _seed_mock_carrier(page, name: str) -> None:
-    """Re-configure a mock carrier so later specs run on a configured app."""
+    """Re-configure a mock carrier so later specs run on a configured app.
+
+    Each slot gets a model declaring its own capability: non-chat models
+    (stt/embeddings) are slot-exclusive, so one text-capped model cannot
+    serve every slot.
+    """
     allow_step_up(page, "ai_config")
+    providers = page.request.get(f"{API}/ai/providers", headers=api_headers())
+    assert providers.ok, providers.text()
+    for existing in providers.json():
+        if existing["name"] != name:
+            continue
+        deleted = page.request.delete(
+            f"{API}/ai/providers/{existing['id']}",
+            headers=api_headers(),
+        )
+        assert deleted.ok, deleted.text()
     provider = page.request.post(
         f"{API}/ai/providers",
         data={"name": name, "provider_type": "mock", "scope": "system"},
         headers=api_headers(),
     )
     assert provider.status == 201, provider.text()
-    model = page.request.post(
-        f"{API}/ai/providers/{provider.json()['id']}/models",
-        data={"name": "mock-large", "model_name": "mock-large", "caps": ["text"]},
-        headers=api_headers(),
-    )
-    assert model.status == 201, model.text()
-    for slot in ("text", "vision", "stt", "embeddings"):
+    provider_id = provider.json()["id"]
+    models: dict[str, str] = {}
+    for model_key, caps in (
+        ("mock-large", ["text", "vision"]),
+        ("mock-stt", ["stt"]),
+        ("mock-embeddings", ["embeddings"]),
+    ):
+        created = page.request.post(
+            f"{API}/ai/providers/{provider_id}/models",
+            data={"name": model_key, "model_name": model_key, "caps": caps},
+            headers=api_headers(),
+        )
+        assert created.status == 201, created.text()
+        models[model_key] = created.json()["id"]
+    for slot, model_key in (
+        ("text", "mock-large"),
+        ("vision", "mock-large"),
+        ("stt", "mock-stt"),
+        ("embeddings", "mock-embeddings"),
+    ):
         bound = page.request.put(
             f"{API}/ai/assignments/{slot}",
-            data={"scope": "system", "model_id": model.json()["id"]},
+            data={"scope": "system", "model_id": models[model_key]},
             headers=api_headers(),
         )
         assert bound.ok, bound.text()

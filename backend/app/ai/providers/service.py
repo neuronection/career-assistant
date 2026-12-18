@@ -3,7 +3,8 @@ import time
 from uuid import UUID
 
 import httpx
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.chat_models import discover_google_models, token_cap_kwargs
@@ -12,6 +13,7 @@ from app.ai.providers.errors import classify_provider_error
 from app.core.config import settings
 from app.core.encryption import MASK_MARKER, encrypt_secret
 from app.core.errors import (
+    ConflictError,
     PermissionDeniedError,
     ValidationError,
     sanitize_error_detail,
@@ -174,7 +176,10 @@ async def _check_assignment_capability(
     if requires is None:
         from app.ai.providers.resolution import SLOT_TASK_TYPES
 
-        capability = "text" if task_type in SLOT_TASK_TYPES else None
+        # A capability-slot default requires its own capability: the
+        # embeddings slot requires `embeddings`, never `text` (which is
+        # only the text slot's requirement).
+        capability = task_type if task_type in SLOT_TASK_TYPES else None
     if task_type.startswith("decision_"):
         slot_cap = decision_capability_of_task(task_type)
         if slot_cap is None:
@@ -200,6 +205,73 @@ async def _check_assignment_capability(
         raise CapabilityMismatchError("decision models are assigned to decision slots only")
     if capability and capability not in caps and model.caps is not None:
         raise CapabilityMismatchError(f"task requires the '{capability}' capability")
+    # Non-chat kinds are slot-exclusive too. An embeddings model may carry
+    # `text`/`vision` as input modalities, but it only serves embeddings
+    # tasks/slots — never chat/vision tasks; same for stt/tts.
+    declared_kinds = [cap for cap in caps if cap in ("embeddings", "stt", "tts")]
+    if declared_kinds and capability not in declared_kinds:
+        kind = declared_kinds[0]
+        raise CapabilityMismatchError(f"{kind} models are assigned to {kind} tasks only")
+
+
+async def _provider_name_conflict(
+    db: AsyncSession,
+    *,
+    scope: str,
+    user_id: UUID | None,
+    name: str,
+    exclude_id: UUID | None = None,
+) -> bool:
+    """True when another provider in the same scope already carries ``name``.
+
+    Comparison is trimmed and case-insensitive; NULL user_id (system rows)
+    is grouped explicitly because SQL equality never matches NULL.
+    """
+    stmt = select(AIProvider.id).where(
+        AIProvider.scope == scope,
+        func.lower(func.trim(AIProvider.name)) == name.strip().lower(),
+    )
+    if user_id is None:
+        stmt = stmt.where(AIProvider.user_id.is_(None))
+    else:
+        stmt = stmt.where(AIProvider.user_id == user_id)
+    if exclude_id is not None:
+        stmt = stmt.where(AIProvider.id != exclude_id)
+    return (await db.execute(stmt.limit(1))).scalars().first() is not None
+
+
+async def _model_name_conflict(
+    db: AsyncSession,
+    *,
+    provider_id: UUID,
+    model_name: str | None = None,
+    name: str | None = None,
+    exclude_id: UUID | None = None,
+) -> ConflictError | None:
+    """Return the conflict error when the provider already holds the model.
+
+    A model is identified by its wire ``model_name`` and labelled by
+    ``name``; both are checked trimmed and case-insensitively so two rows
+    cannot render as the same model in the registry.
+    """
+    checks = []
+    if model_name is not None:
+        checks.append(func.lower(func.trim(AIModel.model_name)) == model_name.strip().lower())
+    if name is not None:
+        checks.append(func.lower(func.trim(AIModel.name)) == name.strip().lower())
+    if not checks:
+        return None
+    stmt = select(AIModel).where(AIModel.provider_id == provider_id, or_(*checks))
+    if exclude_id is not None:
+        stmt = stmt.where(AIModel.id != exclude_id)
+    existing = (await db.execute(stmt.limit(1))).scalars().first()
+    if existing is None:
+        return None
+    if model_name is not None and existing.model_name.strip().lower() == model_name.strip().lower():
+        return ConflictError(
+            f"A model with id '{model_name.strip()}' already exists on this provider."
+        )
+    return ConflictError(f"A model named '{(name or '').strip()}' already exists on this provider.")
 
 
 class AIProviderService:
@@ -243,10 +315,16 @@ class AIProviderService:
         scope = normalize_scope(scope)
         if scope == "system" and not user.is_admin:
             raise PermissionDeniedError("Only admins can add global providers")
+        name = name.strip()
+        if not name:
+            raise ValidationError("Provider name is required")
+        owner_id = user.id if scope == "user" else None
+        if await _provider_name_conflict(self.db, scope=scope, user_id=owner_id, name=name):
+            raise ConflictError(f"A provider named '{name}' already exists.")
         provider = AIProvider(
             name=name,
             scope=scope,
-            user_id=user.id if scope == "user" else None,
+            user_id=owner_id,
             provider_type=_validate_provider_type(provider_type),
             api_base=api_base,
             api_key_encrypted=encrypt_secret(api_key),
@@ -254,14 +332,22 @@ class AIProviderService:
             country=country,
         )
         self.db.add(provider)
-        await self.db.flush()
+        try:
+            await self.db.flush()
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise ConflictError(f"A provider named '{name}' already exists.") from exc
         await admin_audit.emit(
             self.db,
             actor=user.id,
             action="admin.ai.provider.create",
             resource_ref=admin_audit.resource(f"provider:{provider.id}", scope=scope),
         )
-        await self.db.commit()
+        try:
+            await self.db.commit()
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise ConflictError(f"A provider named '{name}' already exists.") from exc
         await self.db.refresh(provider)
         return provider
 
@@ -283,6 +369,17 @@ class AIProviderService:
         if provider.scope == "system" and not user.is_admin:
             raise PermissionDeniedError("Only admins can edit global providers")
         if name is not None:
+            name = name.strip()
+            if not name:
+                raise ValidationError("Provider name is required")
+            if await _provider_name_conflict(
+                self.db,
+                scope=provider.scope,
+                user_id=user.id if provider.scope == "user" else None,
+                name=name,
+                exclude_id=provider.id,
+            ):
+                raise ConflictError(f"A provider named '{name}' already exists.")
             provider.name = name
         if provider_type is not None:
             provider.provider_type = _validate_provider_type(provider_type)
@@ -303,7 +400,11 @@ class AIProviderService:
             action="admin.ai.provider.update",
             resource_ref=admin_audit.resource(f"provider:{provider.id}", scope=provider.scope),
         )
-        await self.db.commit()
+        try:
+            await self.db.commit()
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise ConflictError(f"A provider named '{provider.name}' already exists.") from exc
         await self.db.refresh(provider)
         return provider
 
@@ -347,6 +448,18 @@ class AIProviderService:
         provider = await self.get_provider(provider_id, user)
         if provider.scope == "system" and not user.is_admin:
             raise ValidationError("Only admins can add models to global providers")
+        name = name.strip()
+        model_name = model_name.strip()
+        if not name or not model_name:
+            raise ValidationError("Model name and model id are required")
+        conflict = await _model_name_conflict(
+            self.db,
+            provider_id=provider.id,
+            model_name=model_name,
+            name=name,
+        )
+        if conflict is not None:
+            raise conflict
         decision_cap = (caps is not None and "decision" in caps) or (
             provider.provider_type == "decision"
         )
@@ -364,7 +477,13 @@ class AIProviderService:
             else None,
         )
         self.db.add(model)
-        await self.db.flush()
+        try:
+            await self.db.flush()
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise ConflictError(
+                f"A model with id '{model_name}' already exists on this provider."
+            ) from exc
         await admin_audit.emit(
             self.db,
             actor=user.id,
@@ -373,7 +492,13 @@ class AIProviderService:
                 f"model:{model.id}", provider=provider.id, scope=provider.scope
             ),
         )
-        await self.db.commit()
+        try:
+            await self.db.commit()
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise ConflictError(
+                f"A model with id '{model_name}' already exists on this provider."
+            ) from exc
         await self.db.refresh(model)
         return model
 
@@ -404,6 +529,17 @@ class AIProviderService:
         if provider.scope == "system" and not user.is_admin:
             raise PermissionDeniedError("Only admins can edit global models")
         if name is not None:
+            name = name.strip()
+            if not name:
+                raise ValidationError("Model name is required")
+            conflict = await _model_name_conflict(
+                self.db,
+                provider_id=provider.id,
+                name=name,
+                exclude_id=model.id,
+            )
+            if conflict is not None:
+                raise conflict
             model.name = name
         if is_active is not None:
             model.is_active = is_active
@@ -434,7 +570,13 @@ class AIProviderService:
                 f"model:{model.id}", provider=provider.id, scope=provider.scope
             ),
         )
-        await self.db.commit()
+        try:
+            await self.db.commit()
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise ConflictError(
+                f"A model named '{model.name}' already exists on this provider."
+            ) from exc
         await self.db.refresh(model)
         return model
 
