@@ -287,8 +287,10 @@ disabled. The web deployment registers its first user as the instance
 admin; the desktop app runs single-owner (DIM) with no user management
 needed. The native desktop window bootstraps that owner session with a
 one-time code handed over by the app shell (never stored in the URL or
-browser storage); the system-browser `web` mode uses the normal login
-screen instead. Whether self-service registration is open is a deployment
+browser storage); the system-browser `web` mode has no bridge, so a fresh
+profile starts authenticated and uses the normal login/register screen
+(first user becomes admin), while an existing open desktop profile is refused
+with guidance. Whether self-service registration is open is a deployment
 switch — see
 [Privacy and security](privacy-and-security.md#authentication).
 

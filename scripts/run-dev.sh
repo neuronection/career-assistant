@@ -3,21 +3,31 @@
 #
 # Desktop-first (ADR-0023): the default mode mirrors the shipped desktop
 # app — the local SQLite profile (platform data dir, as bootstrapped by
-# `python -m careerassistant`) + desktop identity (open auth, DIM owner;
-# no login UI) — then backend :8100 (uvicorn --reload) + frontend :3100
-# (vite) as one honcho group (Procfile.dev). In a linked git worktree the
-# ports come from .env.wt.local (scripts/lib/worktree-env.sh), so
-# concurrent sessions never collide. A single Ctrl+C stops everything; if
-# any process dies honcho exits loud. No Docker needed.
-# Desktop dev binds loopback only (127.0.0.1) — the ungated open-auth API
-# must never face the network; `--web` keeps the 0.0.0.0 LAN binding.
+# `python -m careerassistant`) + desktop identity — then backend :8100
+# (uvicorn --reload) + frontend :3100 (vite) as one honcho group
+# (Procfile.dev). Because this browser/Vite stack has no pywebview bridge
+# for the one-time desktop code, dev boots `CAREER_AUTH_MODE=authenticated`
+# (login/register UI; the first registered user becomes admin). Only the
+# native pywebview window (`python -m careerassistant`) uses open-desktop
+# DIM; an existing open profile is refused here with reset guidance. In a
+# linked git worktree the ports come from .env.wt.local
+# (scripts/lib/worktree-env.sh), so concurrent sessions never collide. A
+# single Ctrl+C stops everything; if any process dies honcho exits loud.
+# No Docker needed.
+# Desktop dev binds loopback only (127.0.0.1) — the shell-less API must
+# never face the network; `--web` keeps the 0.0.0.0 LAN binding.
+#
+# Both dev modes export CAREER_PUBLIC_URL to the browser-facing Vite origin
+# (`http://localhost:3100` by default) for the auth-kit refresh same-origin
+# check; the Vite proxy preserves Host so desktop-identity refresh accepts
+# the loopback Origin. Override CAREER_PUBLIC_URL for a LAN/other host.
 #
 # ./scripts/run-dev.sh --web switches to server/web dev (the pre-0023
 # behavior, unchanged): Postgres dev DB (docker compose, :5433) + server
 # identity (login/register UI), alembic migrations + scripts/seed.sh.
 #
 # Usage:
-#   ./scripts/run-dev.sh                  # desktop dev (SQLite, open auth)
+#   ./scripts/run-dev.sh                  # desktop dev (SQLite, login/register)
 #   ./scripts/run-dev.sh --web            # server dev (Postgres + auth)
 #   ./scripts/run-dev.sh --force          # free backend/frontend ports first
 #   ./scripts/run-dev.sh --force-stop     # stop all career dev processes, exit
@@ -116,10 +126,16 @@ if [[ "$WEB" = true ]]; then
   # is deterministic regardless of what .env pins. Keeps the historical
   # LAN binding (device testing); the identity is server + authenticated.
   export CAREER_IDENTITY_MODE=server
+  export CAREER_AUTH_MODE="${CAREER_AUTH_MODE:-authenticated}"
   : "${CAREER_DATABASE_URL:=postgresql+asyncpg://neuronection_career_owner:career_dev_pw@127.0.0.1:$DB_PORT/neuronection_career}"
   export CAREER_DATABASE_URL
   export CA_DEV_HOST="${CA_DEV_HOST:-0.0.0.0}" CA_VITE_HOST="${CA_VITE_HOST:-0.0.0.0}"
-  dc_info "web mode     → identity: server, database: postgres @127.0.0.1:$DB_PORT, bind: $CA_DEV_HOST"
+  DEV_PUBLIC_HOST="$CA_VITE_HOST"
+  if [[ "$DEV_PUBLIC_HOST" == "0.0.0.0" || "$DEV_PUBLIC_HOST" == "::" ]]; then
+    DEV_PUBLIC_HOST="localhost"
+  fi
+  export CAREER_PUBLIC_URL="${CAREER_PUBLIC_URL:-http://${DEV_PUBLIC_HOST}:${FRONTEND_PORT}}"
+  dc_info "web mode     → identity: server, database: postgres @127.0.0.1:$DB_PORT, bind: $CA_DEV_HOST, public: $CAREER_PUBLIC_URL"
 else
   # Desktop dev (ADR-0023): export exactly what the desktop entrypoint
   # (`python -m careerassistant` → app.local.bootstrap_environment) would
@@ -128,15 +144,24 @@ else
   # profile the installed desktop app uses.
   #
   # The shell-less desktop API is UNGATED (no cookie shell gate without a
-  # native shell to deliver the bootstrap code) and runs open-auth DIM —
-  # so it must bind loopback only, like the shipped desktop app's server.
+  # native shell to deliver the bootstrap code) and has no pywebview
+  # bridge for DIM: boot authenticated so the login/register UI is usable
+  # (first user becomes admin). An existing open desktop profile is
+  # refused by the backend with reset/compatibility guidance. It must
+  # bind loopback only, like the shipped desktop app's server.
   CAREER_DATA_DIR="$(cd backend && uv run python -c 'from app.local import default_data_dir; print(default_data_dir())')"
   export CAREER_DATA_DIR
   export CAREER_IDENTITY_MODE=desktop
+  export CAREER_AUTH_MODE="${CAREER_AUTH_MODE:-authenticated}"
   export CAREER_DATABASE_URL="sqlite+aiosqlite:///$CAREER_DATA_DIR/career-assistant.db"
   export CAREER_UPLOAD_DIR="$CAREER_DATA_DIR/uploads"
   export CA_DEV_HOST="${CA_DEV_HOST:-127.0.0.1}" CA_VITE_HOST="${CA_VITE_HOST:-localhost}"
-  dc_info "desktop mode → identity: desktop, database: $CAREER_DATABASE_URL, bind: $CA_DEV_HOST"
+  DEV_PUBLIC_HOST="$CA_VITE_HOST"
+  if [[ "$DEV_PUBLIC_HOST" == "0.0.0.0" || "$DEV_PUBLIC_HOST" == "::" ]]; then
+    DEV_PUBLIC_HOST="localhost"
+  fi
+  export CAREER_PUBLIC_URL="${CAREER_PUBLIC_URL:-http://${DEV_PUBLIC_HOST}:${FRONTEND_PORT}}"
+  dc_info "desktop mode → identity: desktop, auth: $CAREER_AUTH_MODE, database: $CAREER_DATABASE_URL, bind: $CA_DEV_HOST, public: $CAREER_PUBLIC_URL"
   #
   # honcho re-applies the repo .env OVER our exports in the child env
   # (`e.update(p.env)`) — its CAREER_DATABASE_URL/POSTGRES_*/CAREER_REDIS_URL are the
@@ -147,7 +172,7 @@ else
   # server would lose every stored pack archive. Filter them out into a
   # dedicated env file for honcho (-e).
   DEV_ENV_FILE=".env.dev-desktop.local"
-  grep -vE '^(CAREER_DATABASE_URL|CAREER_UPLOAD_DIR|POSTGRES_[A-Z_]+|CAREER_REDIS_URL)=' .env \
+  grep -vE '^(CAREER_DATABASE_URL|CAREER_UPLOAD_DIR|CAREER_AUTH_MODE|CAREER_PUBLIC_URL|POSTGRES_[A-Z_]+|CAREER_REDIS_URL)=' .env \
     > "$DEV_ENV_FILE" || true
   dc_info "env file    → $DEV_ENV_FILE (web-only keys filtered out)"
 fi

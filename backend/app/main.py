@@ -34,6 +34,7 @@ from app.middleware import (
     ProfileBindingMiddleware,
     SpaStaticFiles,
     mount_rate_limiting,
+    mount_security_headers,
 )
 from app.services.profile.document_storage import DocumentStorage
 from app.storage.bootstrap import open_configured_store, register, resolve_storage_config
@@ -302,9 +303,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # boot completed (workers + scheduler live). Until then `/ready`
     # answers 503 so a proxy never routes traffic into a half-booted app.
     application.state.boot_complete = False
-    # Kit limiter + security headers (plan 21): same registration order
-    # as the product-local middlewares they replaced — headers wrap the
-    # limiter so a 429 still carries the hardened header set.
+    # Kit limiter (plan 21); security headers mount after the auth kit so
+    # they also wrap the kit's direct JSON refusals.
     mount_rate_limiting(application)
     application.add_middleware(PersonaBodyLimitMiddleware)
 
@@ -327,6 +327,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         raise
 
     install_identity(application, settings, spa_build=_find_spa_dist() is not None)
+    # Outer to the auth-kit middleware (RouteClass/ShellGate/CSRF/SessionAuth)
+    # so direct refusal responses carry the baseline headers; VersionPreview
+    # stays outermost to override the preview CSP.
+    mount_security_headers(application)
 
     @application.exception_handler(AccountLockedError)
     async def account_locked_handler(request: Request, exc: AccountLockedError):

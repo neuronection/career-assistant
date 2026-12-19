@@ -88,11 +88,15 @@ registration is a per-deployment switch (`CAREER_REGISTRATION_ENABLED`,
 default on): with it off, `POST /auth/register` refuses, the login screen
 hides its register action, and an admin creates accounts instead
 ([Settings → Users](settings.md#users-settingsusers)). The desktop
-app (`python -m careerassistant`) runs `open` (Desktop Identity Mode):
+app (`python -m careerassistant app`) runs `open` (Desktop Identity Mode):
 no login screen — the native window boots straight into your data using a
 one-time bootstrap code exchanged with the local server (no secret in the
-URL or browser storage). The system-browser `web` mode has no such native
-bridge and uses the normal login screen.
+URL or browser storage). The system-browser `careerassistant web` mode has
+no native bridge, so a fresh profile starts `authenticated`: register the
+first user (it becomes the local admin) and sign in normally. An existing
+`open` desktop profile is refused in `web` mode with guidance — launch the
+native window to set login credentials (Settings → Users → Require login)
+or reset the local profile.
 
 See [Deployment](../dev/deployment.md) for the full configuration reference,
 TLS, upgrades, backups and bare-metal installs.

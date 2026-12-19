@@ -22,14 +22,15 @@ import uvicorn
 
 from app.core.config import settings
 
-# §11 gate: a shell attaches — arm it BEFORE `app.main` is imported so
-# the process's single application build (plan 20 Phase 4) carries the
-# gate; both flows below reuse that module-level app.
-os.environ.setdefault("CAREER_SHELL", "1")
-
-from app.main import app as shared_app
-
 logger = logging.getLogger(__name__)
+
+
+def _load_app():
+    """Build (once per process) the shared application after env setup."""
+    from app.main import app
+
+    return app
+
 
 _SNAP_POLLUTED_VARS = (
     "LD_LIBRARY_PATH",
@@ -349,13 +350,23 @@ def run_browser() -> None:
 
     The system browser has no pywebview `js_api` bridge, so it cannot
     receive the one-time desktop bootstrap code: no secret travels in the
-    URL. It boots the normal SPA login flow; the desktop DIM boot applies to
-    the pywebview window only.
+    URL. Fresh profiles default to `CAREER_AUTH_MODE=authenticated` (see
+    ``app.local.bootstrap_environment(mode="web")``) and use the normal
+    login/registration UI; an existing `open` desktop profile is refused
+    with guidance because it has no usable password or self-registration.
+    The pywebview window is the only open-desktop DIM path.
     """
-    # Attach the shell gate (identity-auth §11) before the app is built:
-    # create_app arms the cookie shell gate only for shell-attached
-    # processes (shell-less desktop dev — run-dev.sh — stays ungated).
-    app = shared_app
+    # Shell-less on purpose (identity-auth §11): the browser has no native
+    # shell cookie/marker bridge; install_identity refuses an open profile.
+    os.environ.pop("CAREER_SHELL", None)
+    try:
+        app = _load_app()
+    except Exception as exc:
+        from app.auth.install import ShelllessOpenDesktopError
+
+        if isinstance(exc, ShelllessOpenDesktopError):
+            raise SystemExit(str(exc)) from exc
+        raise
     port = settings.api_port
     try:
         with socket.socket() as probe:
@@ -441,7 +452,11 @@ def run(tray_only: bool = False) -> None:
     _settings_holder["settings"] = desktop_settings
     _settings_holder["data_dir"] = data_dir
 
-    app = shared_app
+    # §11 gate: a shell attaches — arm it BEFORE `app.main` is imported so
+    # the process's single application build (plan 20 Phase 4) carries the
+    # cookie shell gate and boot-bound marker.
+    os.environ["CAREER_SHELL"] = "1"
+    app = _load_app()
     port = find_free_port()
     apply_webkit_compat_env(marker=data_dir / "webkit_soft_fallback")
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="info"))

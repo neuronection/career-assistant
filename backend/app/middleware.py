@@ -7,8 +7,10 @@ policy; career owns only the bucket routing, the Settings-backed
 ceilings and the desktop CSP marker cookie name. The X-Profile-Id
 ownership binding (identity-auth §15) and the SPA static fallback stay
 local.
-`create_app` registers them in order — profile binding before the auth
-kit so session enforcement stays outermost.
+`create_app` registers profile binding before the auth kit and mounts the
+security headers AFTER `install_identity` so the baseline headers also wrap
+the auth-kit route-class/shell/CSRF/session refusals; the version-preview
+CSP stays outermost so it overrides the baseline CSP for its document.
 """
 
 import json
@@ -106,8 +108,20 @@ def _desktop_marker_predicate(application):
 
 
 def mount_rate_limiting(application) -> None:
-    """Mount the kit limiter + security headers (plan 21 adoption)."""
+    """Mount the kit limiter (plan 21 adoption)."""
     mount_rate_limit(application, policy=RATE_LIMIT_POLICY, bucket_for=api_bucket_for)
+
+
+def mount_security_headers(application) -> None:
+    """Mount the baseline headers + the version-preview override.
+
+    Registered after the auth kit so ``SecurityHeadersMiddleware`` is outer
+    to the kit's outer refusals (RouteClass/ShellGate/CSRF/SessionAuth) and
+    those JSON refusal responses carry the same hardened baseline headers
+    as product responses. The version-preview middleware is added last so
+    it remains outermost and its restrictive CSP overrides the baseline for
+    the preview document only.
+    """
     application.add_middleware(
         SecurityHeadersMiddleware,
         policy=HEADER_POLICY,

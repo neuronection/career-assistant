@@ -56,6 +56,16 @@ def test_bootstrap_environment_sets_sqlite_defaults(clean_env, tmp_path):
     assert (tmp_path / "uploads").is_dir()
     assert (tmp_path / "logs").is_dir()
     assert env["CAREER_ENV_FILE"] == str(tmp_path / "env")
+    assert env["CAREER_IDENTITY_MODE"] == "desktop"
+    assert "CAREER_AUTH_MODE" not in env, "app (pywebview) keeps the open desktop default"
+
+
+def test_bootstrap_environment_web_mode_defaults_authenticated(clean_env, tmp_path):
+    env = bootstrap_environment(tmp_path, environ={}, mode="web")
+    assert env["CAREER_IDENTITY_MODE"] == "desktop"
+    assert env["CAREER_AUTH_MODE"] == "authenticated"
+    explicit = bootstrap_environment(tmp_path, environ={"CAREER_AUTH_MODE": "open"}, mode="web")
+    assert explicit["CAREER_AUTH_MODE"] == "open", "real env vars still win"
 
 
 def test_bootstrap_environment_seeds_no_key_material(clean_env, tmp_path):

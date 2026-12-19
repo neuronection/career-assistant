@@ -298,18 +298,24 @@ async def test_shell_secret_gates_every_api_request(desktop_factory):
 async def test_shell_less_desktop_dev_leaves_the_gate_open(monkeypatch, caplog, tmp_path):
     """ADR-0023: desktop identity WITHOUT an attached shell (`run-dev.sh`:
     uvicorn + vite — no CAREER_SHELL=1, no native bootstrap bridge) must
-    not arm the §11 cookie gate, or the dev SPA could never authenticate —
-    and must say so loudly (S11)."""
+    not arm the §11 cookie gate and defaults to `authenticated` so the
+    login/register UI is usable — and must say so loudly (S11)."""
     monkeypatch.delenv("CAREER_SHELL", raising=False)
     monkeypatch.delenv("CAREER_REQUIRE_SHELL_SECRET", raising=False)
     with caplog.at_level("WARNING"):
-        application = _boot_app(monkeypatch, tmp_path, identity_mode="desktop")
+        application = _boot_app(
+            monkeypatch,
+            tmp_path,
+            identity_mode="desktop",
+            auth_mode="authenticated",
+        )
     # Prove the desktop identity actually reached the kit config: on a
     # server identity the disarmed-gate asserts below would pass for
     # the wrong reason (a server never arms the §11 gate at all).
     assert application.state.auth.config.identity_mode == "desktop"
     assert application.state.auth.config.require_shell_secret is False
     assert application.state.auth.shell_attached is False
+    assert application.state.auth.state.auth_mode == "authenticated"
     assert any(
         "desktop shell cookie gate is DISARMED" in record.getMessage() for record in caplog.records
     ), "a disarmed gate warns loudly (S11)"
@@ -318,13 +324,29 @@ async def test_shell_less_desktop_dev_leaves_the_gate_open(monkeypatch, caplog, 
     assert me.status_code != 403, "shell-less desktop dev must not gate the API"
 
 
+async def test_shell_less_desktop_refuses_existing_open_profile(monkeypatch, tmp_path):
+    """A browser shell-less entrypoint has no bridge for the DIM exchange
+    and an open instance refuses registration: fail closed with guidance
+    instead of booting a locked-out login screen."""
+    from app.auth.install import ShelllessOpenDesktopError
+
+    monkeypatch.delenv("CAREER_SHELL", raising=False)
+    with pytest.raises(ShelllessOpenDesktopError, match="open desktop profile"):
+        _boot_app(monkeypatch, tmp_path, identity_mode="desktop", auth_mode="open")
+
+
 async def test_env_require_shell_secret_never_arms_the_gate(monkeypatch, tmp_path):
     """`CAREER_REQUIRE_SHELL_SECRET=1` must not arm a gate no shell can
     answer: `require_shell_secret` is computed (`CAREER_SHELL=1`), never
     env-set (S11)."""
     monkeypatch.delenv("CAREER_SHELL", raising=False)
     monkeypatch.setenv("CAREER_REQUIRE_SHELL_SECRET", "1")
-    application = _boot_app(monkeypatch, tmp_path, identity_mode="desktop")
+    application = _boot_app(
+        monkeypatch,
+        tmp_path,
+        identity_mode="desktop",
+        auth_mode="authenticated",
+    )
     # Desktop identity proven (same wrong-reason guard as above).
     assert application.state.auth.config.identity_mode == "desktop"
     assert application.state.auth.config.require_shell_secret is False

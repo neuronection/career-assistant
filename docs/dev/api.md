@@ -26,8 +26,19 @@ never mints a session. `POST /api/v1/auth/refresh` uses only the scoped
 refresh cookie/Bearer refresh token and validates a present `Origin`
 against the configured `CAREER_PUBLIC_URL` origin (desktop: loopback
 listener); it accepts an empty/non-JSON body. No secret travels in a URL or
-browser storage. Every unauthenticated API request answers `401`. See
-[security.md](security.md).
+browser storage. Every unauthenticated API request answers `401`. The
+native pywebview desktop entrypoint defaults to `open`; the shell-less
+system-browser `careerassistant web` entrypoint and `./scripts/run-dev.sh`
+default fresh profiles to `authenticated` (login/register; first user admin)
+and refuse an existing `open` profile with guidance.
+
+**Dev proxy note:** Vite proxies `/api` while preserving the browser `Host`
+(`changeOrigin: false`), so local desktop-identity refresh accepts the
+loopback browser `Origin`. `./scripts/run-dev.sh` exports `CAREER_PUBLIC_URL`
+to the browser-facing Vite origin (`http://localhost:3100` by default) for
+server/web refresh and Secure-cookie derivation; override it when browsers
+reach the stack through another host/port (LAN/tunnel) or configure any
+other proxy to preserve `Host`. See [security.md](security.md).
 
 ## Routers by area
 

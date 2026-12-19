@@ -19,7 +19,7 @@ python -m careerassistant enginecheck    # PDF engine health probe
 |---|---|
 | `app` (default) | pywebview window over a local loopback server, with tray + background mode; the `js_api` bridge delivers a one-time bootstrap code for the desktop session |
 | `app --tray` | Tray-only boot (for auto-start on login) |
-| `web` | Fixed loopback port + system browser (no window shell, no `js_api` bridge → normal SPA login; no URL secret) |
+| `web` | Fixed loopback port + system browser (no window shell, no `js_api` bridge → fresh profile defaults `authenticated`: login/register; existing `open` profile refused with guidance; no URL secret) |
 | `seed` | Apply migrations + idempotent reference banks (no catalog pack), then exit |
 | `backup` / `restore ZIP` | Local profile backup/restore |
 | `enginecheck` | Print one PDF through the engine and report page-count health |
@@ -40,10 +40,26 @@ answer 404 before any cookie check. Login/register/demo/refresh responses
 re-arm the shell/marker cookies; logout/logout-all and a server restart
 invalidate them, and stale markers keep the strict web CSP. The code is
 never placed in a URL, storage, log or Referer; the retired query/header
-shell secret is gone. System-browser `web` mode has no bridge to deliver a
-code, so it stays on the normal login flow (documented limitation; no URL
-secret fallback). The SPA also has no CSP query marker: `'unsafe-eval'`
-follows the HttpOnly marker cookie only.
+shell secret is gone. System-browser `web` mode and the Vite dev server
+(`./scripts/run-dev.sh`) have no pywebview bridge to deliver a code, so
+they are shell-less and default fresh profiles to
+`CAREER_AUTH_MODE=authenticated` (login/register; first user becomes
+admin). An existing `open` desktop profile cannot authenticate through a
+system browser; the backend refuses that shell-less boot with guidance to
+use the desktop window (set login credentials) or reset the local profile
+(`./scripts/run-dev.sh --reset`). The SPA also has no CSP query marker:
+`'unsafe-eval'` follows the HttpOnly marker cookie only.
+
+### Dev proxy and refresh origin
+
+`frontend/vite.config.ts` preserves the browser `Host` (no Host rewrite),
+so the desktop/local refresh rule sees a loopback listener origin matching
+the browser `Origin` (`http://localhost:3100` by default). `scripts/run-dev.sh`
+also exports `CAREER_PUBLIC_URL` to the browser-facing origin
+(`http://localhost:3100`, overridable) so server/web refresh uses the
+configured public origin; set it to the browser origin for LAN/tunnel
+access. Behind any other proxy that rewrites `Host`, set `CAREER_PUBLIC_URL`
+(server/web) or preserve `Host` (desktop/local).
 
 ## Building Linux packages
 

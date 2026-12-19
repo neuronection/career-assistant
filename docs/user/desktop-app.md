@@ -44,9 +44,13 @@ boot-bound cookies (the session plus the desktop shell/CSP marker). No
 secret appears in the URL, browser storage, logs or Referer, and the code
 is single-use and expires quickly. If you switch the app to require login,
 the normal sign-in screen applies. The `web` mode (system browser, no
-native window bridge) always uses the normal login screen; it never falls
-back to a URL secret. Signing out clears the session and shell cookies, and
-restarting the app invalidates the previous boot's shell/marker cookies.
+native window bridge) cannot receive the one-time code: a fresh profile
+boots `authenticated` and shows the login/register screen (first user
+becomes admin), never falling back to a URL secret. An existing `open`
+desktop profile is refused in `web` mode with guidance — use the native
+window to set login credentials or reset the local profile. Signing out
+clears the session and shell cookies, and restarting the app invalidates
+the previous boot's shell/marker cookies.
 
 ## The tray
 

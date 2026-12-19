@@ -450,6 +450,40 @@ class CareerSessionStore:
                 row.last_seen_at = datetime.now(UTC)
                 session.commit()
 
+    def rotate_if_current(
+        self,
+        family_id: str,
+        *,
+        expected_refresh_jti_hash: str,
+        new_refresh_jti_hash: str,
+        expires_at: datetime,
+    ) -> bool:
+        """Atomic compare-and-swap refresh rotation (kit `AtomicRotateStore`).
+
+        One conditional UPDATE wins only when the stored hash still matches
+        the presented token and the family is live. A concurrent refresh
+        that read the same family before either write loses the CAS and is
+        treated by the kit exactly like token reuse (family revoked +
+        ``token_version`` bump).
+        """
+        family_uuid = uuid.UUID(str(family_id))
+        with self._factory() as session:
+            result = session.execute(
+                update(AuthSessionRow)
+                .where(
+                    AuthSessionRow.id == family_uuid,
+                    AuthSessionRow.refresh_jti_hash == expected_refresh_jti_hash,
+                    AuthSessionRow.revoked_at.is_(None),
+                )
+                .values(
+                    refresh_jti_hash=new_refresh_jti_hash,
+                    expires_at=expires_at,
+                    last_seen_at=datetime.now(UTC),
+                )
+            )
+            session.commit()
+            return bool(getattr(result, "rowcount", 0) == 1)
+
     def touch(
         self,
         family_id: str,

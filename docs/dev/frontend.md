@@ -98,14 +98,22 @@ mode and no hidden unlock — see
   the request once. If recovery fails, `clearAppAuthStorage()` clears only
   this app's auth artifacts (`career_*`/`nx_*` readable cookies,
   `career_auth`/`nx_auth` local keys) — never `localStorage.clear()`,
-  preferences or the `ca-profile-id`. See [security.md](security.md).
+  preferences or the `ca-profile-id`. Open-desktop `local-boot` sessions have
+  no refresh family, so a lost CSRF cookie takes this failed-recovery branch:
+  the client dispatches `UNAUTHENTICATED_EVENT` and the gate lands
+  unauthenticated; a pywebview reload fetches a fresh bridge code and boots
+  via the desktop exchange again. See [security.md](security.md).
 - **Desktop bootstrap is in-memory only.** The SPA asks the pywebview
   `js_api` bridge (`shell_code()`) for a fresh one-time code during auth
   boot and POSTs `{code}` as same-origin JSON to
   `/api/v1/auth/desktop/exchange`; no shell secret is read from the URL,
   `sessionStorage` or `localStorage`. Browser/web builds have no bridge
-  and use the normal login flow. The render beacon is public and relies on
-  the server-set HttpOnly desktop CSP marker cookie, never a query marker.
+  and use the normal login/registration flow (fresh `careerassistant web`
+  and `run-dev.sh` profiles default to `authenticated`). The render beacon is
+  public and relies on the server-set HttpOnly desktop CSP marker cookie,
+  never a query marker. In dev, Vite preserves `Host` (no `changeOrigin`) and
+  `run-dev.sh` exports `CAREER_PUBLIC_URL` so refresh/CSRF recovery passes the
+  auth-kit origin checks behind the proxy.
 
 ## The shared UI library
 

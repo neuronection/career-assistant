@@ -92,24 +92,36 @@ describe("api client — CSRF recovery", () => {
     expect(events).toHaveLength(0);
   });
 
-  it("never calls the desktop exchange route during authenticated CSRF recovery", async () => {
+  it("open-desktop local-boot CSRF loss skips exchange and clears app auth when refresh is unavailable", async () => {
+    localStorage.setItem("career_auth", "junk");
+    document.cookie = "career_csrf=abc; path=/";
     const calls: string[] = [];
-    let cvCalls = 0;
     useAdapter(async (config) => {
       const url = String(config.url);
       calls.push(url);
       if (url === "/cv") {
-        cvCalls += 1;
-        return cvCalls === 1
-          ? fail(config, 403, { detail: "CSRF token missing or invalid" })
-          : ok(config, { recovered: true });
+        return fail(config, 403, { detail: "CSRF token missing or invalid" });
       }
       if (url === "/auth/refresh") return fail(config, 401, { detail: "no refresh" });
       return ok(config);
     });
 
-    await expect(api.post("/cv", {})).rejects.toBeTruthy();
+    const events: Event[] = [];
+    const listener = (event: Event) => events.push(event);
+    window.addEventListener(UNAUTHENTICATED_EVENT, listener);
+    try {
+      await expect(api.post("/cv", {})).rejects.toBeTruthy();
+    } finally {
+      window.removeEventListener(UNAUTHENTICATED_EVENT, listener);
+    }
+    // Local-boot sessions have no refresh family: the desktop exchange is
+    // never called for authenticated recovery, and the failed refresh clears
+    // readable app auth and signals the auth gate to land unauthenticated
+    // (a pywebview reload can then fetch a fresh bridge code).
     expect(calls).toEqual(["/cv", "/auth/refresh"]);
+    expect(events).toHaveLength(1);
+    expect(localStorage.getItem("career_auth")).toBeNull();
+    expect(document.cookie).not.toContain("career_csrf");
   });
 
   it("clears only app auth artifacts and dispatches unauthenticated when recovery fails", async () => {

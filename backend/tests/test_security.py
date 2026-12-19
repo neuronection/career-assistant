@@ -232,6 +232,21 @@ async def test_security_headers_present(client):
     )
 
 
+async def test_security_headers_present_on_route_class_refusal(client):
+    """RouteClassMiddleware direct 401s (outer to the app) still carry
+    Career's baseline security headers."""
+    response = await client.post(
+        "/api/v1/mcp-server",
+        headers={"Accept": "application/json, text/event-stream"},
+    )
+    assert response.status_code == 401
+    headers = {k.lower(): v for k, v in response.headers.items()}
+    assert headers["x-content-type-options"] == "nosniff"
+    assert headers["x-frame-options"] == "DENY"
+    assert headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert "default-src 'self'" in headers["content-security-policy"]
+
+
 @pytest.mark.contract  # §18.21 — web CSP strict, no eval (H2)
 async def test_web_csp_stays_strict(client):
     """No eval anywhere on the web deployment — even with a legacy query marker."""

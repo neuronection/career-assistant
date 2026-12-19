@@ -782,9 +782,15 @@ async def test_session_bound_desktop_marker_goes_strict_after_session_revocation
 # ----------------------------------------------------------- system browser flow
 
 
-async def test_system_browser_open_arms_only_boot_cookies_then_exchange_boots(
+async def test_system_browser_navigation_arms_only_boot_cookies_without_session(
     desktop_app, tmp_path
 ):
+    """Auth-kit's top-level open-navigation arming sets shell/marker only.
+
+    A real system browser never receives the one-time code (it exists only
+    in the pywebview bridge), so navigation must not mint a session and the
+    exchange without a code fails closed.
+    """
     application = desktop_app(spa_dist=str(_spa_dir(tmp_path)))
     names = _names(application)
     async with CleanJarClient(
@@ -804,10 +810,11 @@ async def test_system_browser_open_arms_only_boot_cookies_then_exchange_boots(
         assert "httponly" in _line(navigation, names.shell).lower()
         assert "samesite=strict" in _line(navigation, names.shell).lower()
 
-        exchange = await _post(
-            client,
+        # Without the pywebview-delivered code the navigation cookies alone
+        # cannot exchange (the browser has no bridge to mint one).
+        exchange = await client.post(
             "/api/v1/auth/desktop/exchange",
-            code=_code(application),
+            json={},
             headers={
                 "Cookie": (
                     f"{names.shell}={nav_values[names.shell]}; "
@@ -816,8 +823,8 @@ async def test_system_browser_open_arms_only_boot_cookies_then_exchange_boots(
                 "Origin": LOOPBACK_ORIGIN,
             },
         )
-        assert exchange.status_code == 200, exchange.text
-        assert _values(exchange).get(names.access)
+        assert exchange.status_code == 401
+        _assert_no_session_set(exchange, application)
 
         # A legacy query marker, an Origin or an existing auth cookie prevents
         # the navigation arm — there is no URL-secret fallback.
@@ -956,6 +963,95 @@ async def test_unconfigured_server_web_refresh_requires_loopback_origin(monkeypa
         )
         assert refused.status_code == 403
         assert not _values(refused).get(names.access)
+
+
+async def test_server_web_refresh_behind_vite_change_origin_uses_public_url(monkeypatch, tmp_path):
+    browser_origin = "http://localhost:3100"
+    backend = "http://127.0.0.1:8100"
+    application = _boot_app(
+        monkeypatch,
+        tmp_path,
+        identity_mode="server",
+        public_url=browser_origin,
+    )
+    assert application.state.auth.config.public_origin == browser_origin
+    names = _names(application)
+    async with CleanJarClient(transport=ASGITransport(app=application), base_url=backend) as client:
+        registered = await _login(client, origin=None)
+        assert registered.status_code == 201, registered.text
+        refresh = _values(registered)[names.refresh]
+        # changeOrigin=true proxy shape: Host is the backend 127.0.0.1:8100
+        # while the browser Origin is the Vite origin localhost:3100.
+        accepted = await client.post(
+            "/api/v1/auth/refresh",
+            headers={
+                "Cookie": f"{names.refresh}={refresh}",
+                "Origin": browser_origin,
+            },
+        )
+        assert accepted.status_code == 200, accepted.text
+        rotated = _values(accepted)[names.refresh]
+        listener_origin_refused = await client.post(
+            "/api/v1/auth/refresh",
+            headers={
+                "Cookie": f"{names.refresh}={rotated}",
+                "Origin": backend,
+            },
+        )
+        assert listener_origin_refused.status_code == 403
+
+
+async def test_desktop_dev_refresh_behind_host_preserving_vite_proxy(monkeypatch, tmp_path):
+    monkeypatch.delenv("CAREER_SHELL", raising=False)
+    browser_origin = "http://localhost:3100"
+    application = _boot_app(
+        monkeypatch,
+        tmp_path,
+        identity_mode="desktop",
+        auth_mode="authenticated",
+        public_url=browser_origin,
+    )
+    assert application.state.auth.shell_attached is False
+    names = _names(application)
+    async with CleanJarClient(
+        transport=ASGITransport(app=application), base_url=browser_origin
+    ) as client:
+        registered = await _login(client, origin=browser_origin)
+        assert registered.status_code == 201, registered.text
+        refresh = _values(registered)[names.refresh]
+        # Vite preserves Host (changeOrigin=false), so the desktop/local
+        # listener origin is the browser origin and refresh succeeds.
+        accepted = await client.post(
+            "/api/v1/auth/refresh",
+            headers={
+                "Cookie": f"{names.refresh}={refresh}",
+                "Origin": browser_origin,
+            },
+        )
+        assert accepted.status_code == 200, accepted.text
+        rotated = _values(accepted)[names.refresh]
+        refused = await client.post(
+            "/api/v1/auth/refresh",
+            headers={
+                "Cookie": f"{names.refresh}={rotated}",
+                "Origin": "http://127.0.0.1:8100",
+            },
+        )
+        assert refused.status_code == 403
+
+
+async def test_shell_gate_refusal_carries_baseline_security_headers(desktop_app):
+    application = desktop_app()
+    async with CleanJarClient(
+        transport=ASGITransport(app=application), base_url=LOOPBACK_ORIGIN
+    ) as client:
+        denied = await client.get("/api/v1/auth/me")
+    assert denied.status_code == 403
+    headers = {key.lower(): value for key, value in denied.headers.items()}
+    assert headers["x-content-type-options"] == "nosniff"
+    assert headers["x-frame-options"] == "DENY"
+    assert headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert "default-src 'self'" in headers["content-security-policy"]
 
 
 async def test_desktop_refresh_accepts_loopback_origin_and_rejects_cross_origin(desktop_app):
