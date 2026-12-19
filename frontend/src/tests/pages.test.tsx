@@ -19,7 +19,6 @@ vi.mock("@/api/client", async (importOriginal) => {
     ...actual,
     api: { post: vi.fn().mockResolvedValue({ status: 200 }), get: vi.fn() },
     tryRefreshSession: vi.fn().mockResolvedValue(false),
-    hasShellToken: vi.fn(() => false),
   };
 });
 
@@ -35,7 +34,6 @@ describe("SessionGate (shared AuthGate wiring)", () => {
   beforeEach(() => {
     useAuthStore.setState({ user: null, loading: false, status: "checking", error: null });
     vi.clearAllMocks();
-    vi.mocked(apiClient.hasShellToken).mockReturnValue(false);
     vi.mocked(apiClient.tryRefreshSession).mockResolvedValue(false);
   });
 

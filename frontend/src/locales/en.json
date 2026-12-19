@@ -54,7 +54,6 @@
   "shell": {
     "skipToContent": "Skip to content",
     "openNavigation": "Open navigation",
-    "signOut": "Sign out",
     "backToApp": "Back to app",
     "settingsNavLabel": "Settings sections"
   },

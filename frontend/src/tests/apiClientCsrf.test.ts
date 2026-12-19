@@ -60,17 +60,16 @@ afterEach(() => {
   localStorage.removeItem("ca-profile-id");
   localStorage.removeItem("career_auth");
   localStorage.removeItem("ca:chat:mode");
-  sessionStorage.removeItem("nx_shell");
 });
 
 describe("api client — CSRF recovery", () => {
-  it("exchanges the desktop shell secret and retries a CSRF 403 once", async () => {
+  it("rotates the refresh cookie and retries a CSRF 403 once", async () => {
     const calls: string[] = [];
     let cvCalls = 0;
     useAdapter(async (config) => {
       const url = String(config.url);
       calls.push(url);
-      if (url === "/auth/desktop/exchange") return ok(config);
+      if (url === "/auth/refresh") return ok(config, { rotated: true });
       if (url === "/cv") {
         cvCalls += 1;
         return cvCalls === 1
@@ -89,46 +88,51 @@ describe("api client — CSRF recovery", () => {
     } finally {
       window.removeEventListener(UNAUTHENTICATED_EVENT, listener);
     }
-    expect(calls).toEqual(["/cv", "/auth/desktop/exchange", "/cv"]);
+    expect(calls).toEqual(["/cv", "/auth/refresh", "/cv"]);
     expect(events).toHaveLength(0);
   });
 
-  it("falls back to the refresh rotation when the desktop exchange is 404", async () => {
+  it("open-desktop local-boot CSRF loss skips exchange and clears app auth when refresh is unavailable", async () => {
+    localStorage.setItem("career_auth", "junk");
+    document.cookie = "career_csrf=abc; path=/";
     const calls: string[] = [];
-    let cvCalls = 0;
     useAdapter(async (config) => {
       const url = String(config.url);
       calls.push(url);
-      if (url === "/auth/desktop/exchange") {
-        return fail(config, 404, { detail: "Not Found" });
-      }
-      if (url === "/auth/refresh") return ok(config, { rotated: true });
       if (url === "/cv") {
-        cvCalls += 1;
-        return cvCalls === 1
-          ? fail(config, 403, { detail: "CSRF token missing or invalid" })
-          : ok(config, { recovered: true });
+        return fail(config, 403, { detail: "CSRF token missing or invalid" });
       }
+      if (url === "/auth/refresh") return fail(config, 401, { detail: "no refresh" });
       return ok(config);
     });
 
-    const response = await api.post("/cv", {});
-    expect(response.data).toEqual({ recovered: true });
-    expect(calls).toEqual(["/cv", "/auth/desktop/exchange", "/auth/refresh", "/cv"]);
+    const events: Event[] = [];
+    const listener = (event: Event) => events.push(event);
+    window.addEventListener(UNAUTHENTICATED_EVENT, listener);
+    try {
+      await expect(api.post("/cv", {})).rejects.toBeTruthy();
+    } finally {
+      window.removeEventListener(UNAUTHENTICATED_EVENT, listener);
+    }
+    // Local-boot sessions have no refresh family: the desktop exchange is
+    // never called for authenticated recovery, and the failed refresh clears
+    // readable app auth and signals the auth gate to land unauthenticated
+    // (a pywebview reload can then fetch a fresh bridge code).
+    expect(calls).toEqual(["/cv", "/auth/refresh"]);
+    expect(events).toHaveLength(1);
+    expect(localStorage.getItem("career_auth")).toBeNull();
+    expect(document.cookie).not.toContain("career_csrf");
   });
 
   it("clears only app auth artifacts and dispatches unauthenticated when recovery fails", async () => {
     localStorage.setItem("ca-profile-id", "p-keep");
     localStorage.setItem("career_auth", "junk");
     localStorage.setItem("ca:chat:mode", "docked");
-    sessionStorage.setItem("nx_shell", "boot-secret");
+    sessionStorage.setItem("ca:unrelated", "keep");
     document.cookie = "career_csrf=abc; path=/";
     document.cookie = "nx_access=def; path=/";
     useAdapter(async (config) => {
       const url = String(config.url);
-      if (url === "/auth/desktop/exchange") {
-        return fail(config, 404, { detail: "Not Found" });
-      }
       if (url === "/auth/refresh") {
         return fail(config, 401, { detail: "no refresh" });
       }
@@ -148,7 +152,8 @@ describe("api client — CSRF recovery", () => {
     expect(localStorage.getItem("ca-profile-id")).toBe("p-keep");
     expect(localStorage.getItem("ca:chat:mode")).toBe("docked");
     expect(localStorage.getItem("career_auth")).toBeNull();
-    expect(sessionStorage.getItem("nx_shell")).toBeNull();
+    expect(sessionStorage.getItem("ca:unrelated")).toBe("keep");
+    sessionStorage.removeItem("ca:unrelated");
     expect(document.cookie).not.toContain("career_csrf");
     expect(document.cookie).not.toContain("nx_access");
   });

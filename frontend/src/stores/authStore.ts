@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import * as authApi from "@/api/auth";
 import { api, tryRefreshSession } from "@/api/client";
+import { fetchShellBootstrapCode } from "@/lib/desktop";
 import { useProfileStore } from "@/stores/profileStore";
 import { useProfilesStore } from "@/stores/profilesStore";
 import { useChatStore } from "@/stores/chatStore";
@@ -56,23 +57,31 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   /** Establish a session before the app renders (identity-auth §4/§11):
    * 1. live session cookie → done; 2. expired access + valid refresh →
-   * rotate, re-check; 3. desktop entrypoint (`?shell=`) → one-time DIM
-   * exchange (zero setup); 4. otherwise anonymous → the login gate. */
+   * rotate, re-check; 3. native desktop shell → fetch a one-time code from
+   * the pywebview bridge and POST it as JSON to the desktop exchange
+   * (zero setup); 4. otherwise anonymous → the login gate. */
   boot: async () => {
     set({ status: "checking" });
     if (await get().loadUser()) return true;
     if (await tryRefreshSession()) {
       if (await get().loadUser()) return true;
     }
-    // Desktop DIM boot exchange: the shipped shell (?shell=) or the
-    // shell-less dev server (gate disarmed, ADR-0023) mints the implicit
-    // owner. The route is unmounted on server deployments (404) and 404s
-    // on authenticated desktop instances — both fall to the login gate.
-    try {
-      await api.post("/auth/desktop/exchange");
-      if (await get().loadUser()) return true;
-    } catch {
-      // no DIM here — fall through to the login gate
+    const code = await fetchShellBootstrapCode();
+    if (code !== null) {
+      // Desktop DIM boot exchange: the pywebview bridge hands the SPA a
+      // fresh one-time process-memory code; the same-origin JSON POST sets
+      // the session and boot-bound shell/marker cookies. Server/web and
+      // authenticated desktop answer 404 — both fall to the login gate.
+      try {
+        await api.post(
+          "/auth/desktop/exchange",
+          { code },
+          { withCredentials: true }
+        );
+        if (await get().loadUser()) return true;
+      } catch {
+        // no DIM here — fall through to the login gate
+      }
     }
     set({ user: null, status: "anonymous", error: "not-authenticated" });
     return false;

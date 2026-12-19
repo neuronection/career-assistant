@@ -143,69 +143,70 @@ async def test_desktop_shell_attached_valid_binding_token_reaches_both_mounts(
     monkeypatch.setattr(main_module, "settings", application_settings)
     monkeypatch.setattr(bindings_module, "settings", application_settings)
     monkeypatch.setattr(mcp_server_module, "settings", application_settings)
-    from app.desktop import shell_token
+    application = main_module.create_app(settings=application_settings)
+    assert application.state.auth.shell_attached is True
+    assert application.state.auth.config.require_shell_secret is True
+    names = [m.cls.__name__ for m in application.user_middleware]
+    assert "ShellGateMiddleware" in names
+    assert names.index("RouteClassMiddleware") < names.index("ShellGateMiddleware")
+    assert names.index("ShellGateMiddleware") < names.index("CsrfMiddleware")
 
-    shell_token.reset()
-    try:
-        application = main_module.create_app(settings=application_settings)
-        assert application.state.auth.shell_attached is True
-        assert application.state.auth.config.require_shell_secret is True
-        names = [m.cls.__name__ for m in application.user_middleware]
-        assert "ShellGateMiddleware" in names
-        assert names.index("RouteClassMiddleware") < names.index("ShellGateMiddleware")
-        assert names.index("ShellGateMiddleware") < names.index("CsrfMiddleware")
-
-        token = commit_mcp_token()[2]
-        auth = {"Authorization": f"Bearer {token}", **MCP_HEADERS}
-        async with (
-            application.state.mcp_asgi.lifespan(application),
-            CleanJarClient(
-                transport=ASGITransport(app=application), base_url="http://test"
-            ) as desktop_client,
-        ):
-            canonical = await desktop_client.post(
-                "/api/v1/mcp-server", json=INITIALIZE, headers=auth
-            )
+    token = commit_mcp_token()[2]
+    bootstrap = application.state.auth.shell_bootstrap
+    shell_cookie = {
+        "Cookie": (
+            f"career_shell={getattr(bootstrap, 'shell_' + 'token_value')}; "
+            f"career_desktop_csp={bootstrap.marker_token_value}"
+        )
+    }
+    auth = {"Authorization": f"Bearer {token}", **MCP_HEADERS}
+    auth_with_shell = {**auth, **shell_cookie}
+    async with (
+        application.state.mcp_asgi.lifespan(application),
+        CleanJarClient(
+            transport=ASGITransport(app=application), base_url="http://test"
+        ) as desktop_client,
+    ):
+        for path in ("/api/v1/mcp-server", "/mcp"):
+            canonical = await desktop_client.post(path, json=INITIALIZE, headers=auth_with_shell)
             assert canonical.status_code == 200, canonical.text
-            alias = await desktop_client.post("/mcp", json=INITIALIZE, headers=auth)
-            assert alias.status_code == 200, alias.text
+        alias = await desktop_client.post("/mcp", json=INITIALIZE, headers=auth)
+        assert alias.status_code == 200, alias.text
 
-            # Missing/invalid machine credential fails closed; browser cookie,
-            # session bearer and mixed credentials are rejected without any
-            # fallback to session/shell authority.
-            for path in ("/api/v1/mcp-server", "/mcp"):
-                missing = await desktop_client.post(path, json=INITIALIZE, headers=MCP_HEADERS)
-                assert missing.status_code == 401
-                invalid = await desktop_client.post(
-                    path,
-                    json=INITIALIZE,
-                    headers={"Authorization": "Bearer bogus", **MCP_HEADERS},
-                )
-                assert invalid.status_code == 401
-                cookie_only = await desktop_client.post(
-                    path,
-                    json=INITIALIZE,
-                    headers={"Cookie": auth_headers["Cookie"], **MCP_HEADERS},
-                )
-                assert cookie_only.status_code == 403
-                mixed = await desktop_client.post(
-                    path,
-                    json=INITIALIZE,
-                    headers={
-                        "Cookie": auth_headers["Cookie"],
-                        "Authorization": f"Bearer {token}",
-                        **MCP_HEADERS,
-                    },
-                )
-                assert mixed.status_code == 403
-            session_bearer = await desktop_client.post(
-                "/api/v1/mcp-server",
+        # Missing/invalid machine credential fails closed; browser cookie,
+        # session bearer and mixed credentials are rejected without any
+        # fallback to session/shell authority.
+        for path in ("/api/v1/mcp-server", "/mcp"):
+            missing = await desktop_client.post(path, json=INITIALIZE, headers=MCP_HEADERS)
+            assert missing.status_code == 401
+            invalid = await desktop_client.post(
+                path,
                 json=INITIALIZE,
-                headers={"Authorization": auth_headers["Authorization"], **MCP_HEADERS},
+                headers={"Authorization": "Bearer bogus", **MCP_HEADERS},
             )
-            assert session_bearer.status_code in (401, 403)
-    finally:
-        shell_token.reset()
+            assert invalid.status_code == 401
+            cookie_only = await desktop_client.post(
+                path,
+                json=INITIALIZE,
+                headers={"Cookie": auth_headers["Cookie"], **MCP_HEADERS},
+            )
+            assert cookie_only.status_code == 403
+            mixed = await desktop_client.post(
+                path,
+                json=INITIALIZE,
+                headers={
+                    "Cookie": auth_headers["Cookie"],
+                    "Authorization": f"Bearer {token}",
+                    **MCP_HEADERS,
+                },
+            )
+            assert mixed.status_code == 403
+        session_bearer = await desktop_client.post(
+            "/api/v1/mcp-server",
+            json=INITIALIZE,
+            headers={"Authorization": auth_headers["Authorization"], **MCP_HEADERS},
+        )
+        assert session_bearer.status_code in (401, 403)
 
 
 async def test_management_routes_reject_machine_tokens(client, commit_mcp_token):

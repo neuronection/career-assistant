@@ -12,9 +12,14 @@
  * Usage:
  *   npm run gate:graph                       # expects the dev stack on :3100
  *   GRAPH_URL=http://127.0.0.1:3101/catalog/graph npm run gate:graph
+ *   GRAPH_STORAGE_STATE=/path/state.json npm run gate:graph
  *
- * Desktop-shell-less dev authenticates with the loopback owner exchange; a
- * web-mode stack needs an existing session cookie instead.
+ * Prerequisite: the default dev stack now boots authenticated (login/
+ * register; first user is admin), so sign in once and supply that browser
+ * session via GRAPH_STORAGE_STATE (or use a logged-in storage state from a
+ * web-mode stack). A fresh open desktop profile cannot auto-bootstrap in a
+ * system browser: the one-time desktop code exists only in the pywebview
+ * bridge, never in a URL or query secret.
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -141,12 +146,14 @@ const contrast = (rgb, background) => {
 };
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport });
+const storageState = process.env.GRAPH_STORAGE_STATE;
+const context = await browser.newContext({
+  viewport,
+  ...(storageState ? { storageState } : {}),
+});
+const page = await context.newPage();
 mkdirSync(outDir, { recursive: true });
 
-await page
-  .request.post(url.replace("/catalog/graph", "/api/v1/auth/desktop/exchange"))
-  .catch(() => undefined);
 await page.goto(url, { waitUntil: "domcontentloaded" });
 await page.waitForSelector('[data-testid^="graph-focus-"]', { timeout: 30000 });
 for (const label of ["Continue", "Dismiss"]) {

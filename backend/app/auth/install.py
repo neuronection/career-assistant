@@ -10,9 +10,10 @@ the ADR-0028 glue:
   kit config exactly like process-environment ones (OS env wins per key;
   plan 20 B2);
 - one KeyRing for signing AND secrets at rest (§8);
-- desktop entrypoint: the per-boot shell secret becomes the §11 request
-  gate (and keeps marking `?shell=` documents for the desktop CSP
-  variant); DIM exchange mounts in desktop mode only.
+- desktop entrypoint: the cookie-based shell gate and boot-bound desktop
+  CSP marker arm only when a shell attaches; the one-time bootstrap code
+  is handed to the SPA through the pywebview `js_api` bridge and exchanged
+  as JSON; DIM exchange mounts in desktop mode only.
 
 Knob routing (kit 0.3.2 migration note): every knob — `identity_mode`
 included — resolves through the one getter (`CAREER_*` env name →
@@ -52,6 +53,10 @@ from app.services.mcp.bindings import verify_machine_token
 logger = logging.getLogger(__name__)
 
 
+class ShelllessOpenDesktopError(RuntimeError):
+    """A shell-less desktop entrypoint cannot sign in to an open profile."""
+
+
 def _settings_knob(settings: Settings, name: str) -> object | None:
     """§16 knob map getter (ADR-0028): env name → Settings field."""
     return getattr(settings, name.removeprefix("CAREER_").lower(), None)
@@ -85,40 +90,33 @@ def install_identity(
     )
 
     # §11 gate arms only when a shell actually attaches: shell.py sets
-    # CAREER_SHELL=1 before create_app. Shell-less desktop dev (run-dev.sh:
-    # uvicorn + vite, ADR-0023) has no shell to hold the per-boot token or
-    # carry it as `?shell=` — arming the gate there would 403 every auth
-    # request from the dev SPA ("invalid shell token").
+    # CAREER_SHELL=1 before create_app for the pywebview window. Shell-less
+    # desktop dev (run-dev.sh: uvicorn + vite) and `careerassistant web`
+    # have no native shell to hold the boot-bound shell/marker cookies or
+    # deliver the one-time bootstrap code — arming the gate there would 403
+    # every auth request from the browser SPA, and an `open` profile would
+    # refuse registration while DIM needs an unobtainable bridge code.
     shell_attached = (
         str(settings.identity_mode) == "desktop" and os.environ.get("CAREER_SHELL") == "1"
     )
     if str(settings.identity_mode) == "desktop" and not shell_attached:
-        # Fail loud, not silent: this is the shell-less dev shape (ADR-0023)
-        # — ungated + open-auth DIM. Safe on loopback only; a non-loopback
-        # bind here exposes an owner-level API to the network.
+        if effective_auth_mode == "open":
+            raise ShelllessOpenDesktopError(
+                "shell-less desktop mode (run-dev.sh / `careerassistant web`) "
+                "cannot sign in to an existing open desktop profile: the pywebview "
+                "bridge is unavailable and open instances refuse registration. "
+                "Start the desktop window (`python -m careerassistant`) to set "
+                "login credentials (Settings → Users → Require login), or reset "
+                "the local profile with `./scripts/run-dev.sh --reset`, or "
+                "initialize a fresh profile — shell-less dev/web defaults to "
+                "CAREER_AUTH_MODE=authenticated (login/register; first user is admin)."
+            )
         logger.warning(
             "desktop identity WITHOUT an attached shell (CAREER_SHELL unset) — "
-            "the X-Shell-Token gate is DISARMED (§11 / ADR-0023); bind the "
-            "server to loopback only"
+            "the desktop shell cookie gate is DISARMED (§11 / ADR-0023); "
+            "shell-less dev/web requires CAREER_AUTH_MODE=authenticated and "
+            "must bind loopback only"
         )
-        if effective_auth_mode != "open":
-            # Init-only trap: a profile stamped `authenticated` under older
-            # server-identity dev runs keeps it — the SPA shows the login
-            # gate even though the §11 gate is disarmed (§4: mode changes
-            # are admin actions, never launch-time).
-            logger.warning(
-                "local profile auth_mode=%r — the login gate applies to this "
-                "instance; `./scripts/run-dev.sh --reset` wipes the local "
-                "profile and re-initializes it open (backups kept)",
-                effective_auth_mode,
-            )
-    shell_secret: str | None = None
-    if shell_attached:
-        # One per-boot secret serves both desktop gates (§11): the
-        # X-Shell-Token request gate and the `?shell=` CSP marker.
-        from app.desktop.shell_token import issue
-
-        shell_secret = issue()
 
     def _knob(name: str) -> object | None:
         # One getter for every §16 knob (ADR-0028): `CAREER_IDENTITY_MODE`
@@ -184,7 +182,6 @@ def install_identity(
         instance=instance_store,
         profiles=CareerProfileStore(AuthSessionLocal),
         audit=CareerAuditSink(AuthSessionLocal),
-        shell_secret=shell_secret,
         shell_exempt_prefixes=(),
         owner_email="owner@local",
         route_rules=route_rules,

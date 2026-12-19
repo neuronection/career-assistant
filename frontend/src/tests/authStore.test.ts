@@ -3,6 +3,7 @@ import { AxiosError } from "axios";
 import { useAuthStore } from "@/stores/authStore";
 import * as authApi from "@/api/auth";
 import * as apiClient from "@/api/client";
+import * as desktopBridge from "@/lib/desktop";
 
 vi.mock("@/api/auth", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/api/auth")>();
@@ -21,12 +22,17 @@ vi.mock("@/api/client", async (importOriginal) => {
     ...actual,
     api: { post: vi.fn().mockResolvedValue({ status: 200 }), get: vi.fn() },
     tryRefreshSession: vi.fn(),
-    hasShellToken: vi.fn(() => false),
   };
+});
+
+vi.mock("@/lib/desktop", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/desktop")>();
+  return { ...actual, fetchShellBootstrapCode: vi.fn() };
 });
 
 const mocked = vi.mocked(authApi);
 const mockedClient = vi.mocked(apiClient);
+const mockedDesktop = vi.mocked(desktopBridge);
 
 const USER = {
   id: "1",
@@ -40,8 +46,11 @@ describe("authStore", () => {
   beforeEach(() => {
     useAuthStore.setState({ user: null, loading: false, status: "checking", error: null });
     vi.clearAllMocks();
-    mockedClient.hasShellToken.mockReturnValue(false);
+    vi.mocked(apiClient.api.post).mockResolvedValue({ status: 200 } as never);
     mockedClient.tryRefreshSession.mockResolvedValue(false);
+    mockedDesktop.fetchShellBootstrapCode.mockResolvedValue(null);
+    sessionStorage.clear();
+    localStorage.clear();
   });
 
   it("loadUser stores the user", async () => {
@@ -85,23 +94,36 @@ describe("authStore", () => {
     expect(useAuthStore.getState().status).toBe("anonymous");
   });
 
-  it("boot exchanges the desktop shell secret (DIM)", async () => {
-    mockedClient.hasShellToken.mockReturnValue(true);
+  it("boot exchanges a one-time desktop bridge code (DIM)", async () => {
+    mockedDesktop.fetchShellBootstrapCode.mockResolvedValue("one-time-code");
     mocked.fetchMe
       .mockRejectedValueOnce(new Error("anon"))
       .mockResolvedValueOnce(USER);
     expect(await useAuthStore.getState().boot()).toBe(true);
     expect(mocked.fetchMe).toHaveBeenCalledTimes(2);
-    expect(apiClient.api.post).toHaveBeenCalledWith("/auth/desktop/exchange");
+    expect(apiClient.api.post).toHaveBeenCalledWith(
+      "/auth/desktop/exchange",
+      { code: "one-time-code" },
+      { withCredentials: true }
+    );
+    expect(sessionStorage.length).toBe(0);
+    expect(localStorage.length).toBe(0);
   });
 
-  it("boot exchanges without a shell token (shell-less dev, ADR-0023)", async () => {
-    mockedClient.hasShellToken.mockReturnValue(false);
-    mocked.fetchMe
-      .mockRejectedValueOnce(new Error("anon"))
-      .mockResolvedValueOnce(USER);
-    expect(await useAuthStore.getState().boot()).toBe(true);
-    expect(apiClient.api.post).toHaveBeenCalledWith("/auth/desktop/exchange");
+  it("boot skips desktop exchange without a native bridge code", async () => {
+    mockedDesktop.fetchShellBootstrapCode.mockResolvedValue(null);
+    mocked.fetchMe.mockRejectedValue(new Error("anon"));
+    expect(await useAuthStore.getState().boot()).toBe(false);
+    expect(apiClient.api.post).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().status).toBe("anonymous");
+  });
+
+  it("boot falls through to login when the code exchange fails", async () => {
+    mockedDesktop.fetchShellBootstrapCode.mockResolvedValue("spent-code");
+    mocked.fetchMe.mockRejectedValue(new Error("anon"));
+    vi.mocked(apiClient.api.post).mockRejectedValueOnce(new Error("rejected"));
+    expect(await useAuthStore.getState().boot()).toBe(false);
+    expect(useAuthStore.getState().status).toBe("anonymous");
   });
 
   it("login and register set the user; logout clears it", async () => {

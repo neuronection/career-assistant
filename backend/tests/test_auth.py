@@ -464,6 +464,93 @@ async def test_refresh_rotation_and_reuse_detection(client, db):
     ).status_code == 401
 
 
+async def test_session_store_rotate_if_current_is_atomic_cas(client):
+    from nx_auth.protocols import AtomicRotateStore
+    from sqlalchemy import select
+
+    from app.core.database import AuthSessionLocal
+    from app.models.identity_model import AuthSession
+
+    assert isinstance(auth_kit().sessions, AtomicRotateStore)
+    login = await client.post(
+        "/api/v1/auth/register",
+        json={"email": "cas@example.com", "password": PASSWORD},
+    )
+    assert login.status_code == 201
+    import uuid as _uuid
+
+    with AuthSessionLocal() as session:
+        row = session.scalars(
+            select(AuthSession).where(AuthSession.user_id == _uuid.UUID(login.json()["id"]))
+        ).one()
+        family_id = str(row.id)
+        expected_hash = row.refresh_jti_hash
+        expires_at = row.expires_at
+    store = auth_kit().sessions
+    assert (
+        store.rotate_if_current(
+            family_id,
+            expected_refresh_jti_hash=expected_hash,
+            new_refresh_jti_hash="n" * 64,
+            expires_at=expires_at,
+        )
+        is True
+    )
+    # Stale expected hash loses and leaves the row unchanged.
+    assert (
+        store.rotate_if_current(
+            family_id,
+            expected_refresh_jti_hash=expected_hash,
+            new_refresh_jti_hash="o" * 64,
+            expires_at=expires_at,
+        )
+        is False
+    )
+    assert store.get(family_id).refresh_jti_hash == "n" * 64
+    store.revoke(family_id)
+    assert (
+        store.rotate_if_current(
+            family_id,
+            expected_refresh_jti_hash="n" * 64,
+            new_refresh_jti_hash="p" * 64,
+            expires_at=expires_at,
+        )
+        is False
+    )
+
+
+async def test_concurrent_refresh_rotation_one_winner_revokes_family(client, db):
+    import asyncio
+
+    from sqlalchemy import select
+
+    from app.core.database import AuthSessionLocal
+    from app.models.identity_model import AuthSession
+    from app.models.user_model import User
+
+    login = await client.post(
+        "/api/v1/auth/register",
+        json={"email": "race@example.com", "password": PASSWORD},
+    )
+    assert login.status_code == 201
+    refresh = _refresh_cookie(login)
+    assert refresh
+    headers = _refresh_headers(refresh)
+
+    async def _refresh():
+        return await client.post("/api/v1/auth/refresh", headers=headers)
+
+    first, second = await asyncio.gather(_refresh(), _refresh())
+    assert sorted([first.status_code, second.status_code]) == [200, 423]
+
+    user = (await db.execute(select(User).where(User.email == "race@example.com"))).scalars().one()
+    assert user.token_version == 2, "lost rotation is treated as reuse (global sign-out)"
+    with AuthSessionLocal() as session:
+        families = session.scalars(select(AuthSession).where(AuthSession.user_id == user.id)).all()
+    assert len(families) == 1
+    assert families[0].revoked_at is not None, "the refresh-race family is revoked"
+
+
 async def test_logout_revokes_only_this_family(client):
     """§5/§12: logout revokes the family row — its refresh token dies.
     The 60-minute access tail is legal until expiry; `logout-all` is the
