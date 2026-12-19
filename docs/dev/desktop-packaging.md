@@ -17,15 +17,49 @@ python -m careerassistant enginecheck    # PDF engine health probe
 
 | Mode | Behaviour |
 |---|---|
-| `app` (default) | pywebview window over a local loopback server, with tray + background mode |
+| `app` (default) | pywebview window over a local loopback server, with tray + background mode; the `js_api` bridge delivers a one-time bootstrap code for the desktop session |
 | `app --tray` | Tray-only boot (for auto-start on login) |
-| `web` | Fixed loopback port + system browser (no window shell) |
+| `web` | Fixed loopback port + system browser (no window shell, no `js_api` bridge → fresh profile defaults `authenticated`: login/register; existing `open` profile refused with guidance; no URL secret) |
 | `seed` | Apply migrations + idempotent reference banks (no catalog pack), then exit |
 | `backup` / `restore ZIP` | Local profile backup/restore |
 | `enginecheck` | Print one PDF through the engine and report page-count health |
 
 All modes except `enginecheck` bootstrap the local profile first: platform
 data dir, migrations, and (unless `CAREER_SKIP_SEED=1`) seeding.
+
+## Desktop shell auth bootstrap
+
+The pywebview window (`app` mode) exposes `DesktopApi.shell_code()` over the
+in-process `js_api` bridge: it asks the server's auth-kit
+`ShellBootstrapStore` for a fresh one-time high-entropy code (single-use,
+~30 s TTL, boot-bound). The SPA POSTs it as JSON `{code}` to the loopback
+same-origin `POST /api/v1/auth/desktop/exchange`; open desktop receives
+`local-boot` session cookies plus HttpOnly `SameSite=Strict` `career_shell`
+and `career_desktop_csp` cookies, while authenticated desktop and server/web
+answer 404 before any cookie check. Login/register/demo/refresh responses
+re-arm the shell/marker cookies; logout/logout-all and a server restart
+invalidate them, and stale markers keep the strict web CSP. The code is
+never placed in a URL, storage, log or Referer; the retired query/header
+shell secret is gone. System-browser `web` mode and the Vite dev server
+(`./scripts/run-dev.sh`) have no pywebview bridge to deliver a code, so
+they are shell-less and default fresh profiles to
+`CAREER_AUTH_MODE=authenticated` (login/register; first user becomes
+admin). An existing `open` desktop profile cannot authenticate through a
+system browser; the backend refuses that shell-less boot with guidance to
+use the desktop window (set login credentials) or reset the local profile
+(`./scripts/run-dev.sh --reset`). The SPA also has no CSP query marker:
+`'unsafe-eval'` follows the HttpOnly marker cookie only.
+
+### Dev proxy and refresh origin
+
+`frontend/vite.config.ts` preserves the browser `Host` (no Host rewrite),
+so the desktop/local refresh rule sees a loopback listener origin matching
+the browser `Origin` (`http://localhost:3100` by default). `scripts/run-dev.sh`
+also exports `CAREER_PUBLIC_URL` to the browser-facing origin
+(`http://localhost:3100`, overridable) so server/web refresh uses the
+configured public origin; set it to the browser origin for LAN/tunnel
+access. Behind any other proxy that rewrites `Host`, set `CAREER_PUBLIC_URL`
+(server/web) or preserve `Host` (desktop/local).
 
 ## Building Linux packages
 

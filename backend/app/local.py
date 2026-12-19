@@ -54,9 +54,18 @@ def _object_storage_requested(env: MutableMapping[str, str]) -> bool:
 
 
 def bootstrap_environment(
-    data_dir: Path, environ: MutableMapping[str, str] | None = None
+    data_dir: Path,
+    environ: MutableMapping[str, str] | None = None,
+    *,
+    mode: str = "app",
 ) -> MutableMapping[str, str]:
-    """Set desktop defaults via setdefault — real env vars still win."""
+    """Set desktop defaults via setdefault — real env vars still win.
+
+    ``mode`` is the entrypoint mode. The pywebview window (``app``) keeps
+    the desktop default ``open`` (DIM via the native bridge); the
+    system-browser ``web`` mode has no bridge, so a fresh profile defaults
+    to ``authenticated`` (login/register; first user becomes admin).
+    """
     env = os.environ if environ is None else environ
     data_dir.mkdir(parents=True, exist_ok=True)
     if not _object_storage_requested(env):
@@ -74,8 +83,12 @@ def bootstrap_environment(
     env.setdefault("CAREER_UPLOAD_DIR", str(data_dir / "uploads"))
     env.setdefault("CAREER_ENV_FILE", str(data_dir / ENV_FILE))  # optional user overrides file
     # Entrypoint half of the instance-mode matrix (identity-auth §4):
-    # `python -m careerassistant` is the desktop entrypoint.
+    # `python -m careerassistant` is the desktop entrypoint. The browser
+    # `web` mode has no pywebview bridge for the DIM exchange, so a fresh
+    # profile must initialize loginable (authenticated).
     env.setdefault("CAREER_IDENTITY_MODE", "desktop")
+    if mode == "web":
+        env.setdefault("CAREER_AUTH_MODE", "authenticated")
     # Per-instance keys (identity-auth §8) are NOT seeded here: the
     # auth-kit KeyRing persists a generated 0600 auth_keys.json in the
     # config dir (nx_auth.keys.KeyRing.load_for), and the retired

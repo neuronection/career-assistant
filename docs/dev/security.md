@@ -76,18 +76,38 @@ shared `neuronection-auth-kit` package is the implementation:
   `X-CSRF-Token`. `Authorization: Bearer <session
   token>` (§9 user clients) is accepted alongside cookies.
 - **Stale-CSRF recovery stays scoped.** The client retries a CSRF-detail
-  `403` once via `POST /auth/desktop/exchange` (desktop) or a refresh rotation
-  (web), deduplicated across concurrent failures, then replays the request.
-  An unrecoverable auth failure calls `clearAppAuthStorage()`, which removes
-  only `career_*`/`nx_*` readable cookies, `nx_shell` and the
-  `career_auth`/`nx_auth` local keys — **never** `localStorage.clear()`,
-  user data, preferences or the active `ca-profile-id`.
+  `403` once via a refresh-cookie rotation (`POST /auth/refresh`), deduplicated
+  across concurrent failures, then replays the request. An unrecoverable auth
+  failure calls `clearAppAuthStorage()`, which removes only `career_*`/`nx_*`
+  readable cookies and the `career_auth`/`nx_auth` local keys — **never**
+  `localStorage.clear()`, user data, preferences or the active `ca-profile-id`.
+  HttpOnly session/shell/marker cookies are cleared server-side. Open-desktop
+  `local-boot` sessions have no refresh family: a lost CSRF cookie cannot be
+  recovered by refresh, so the client clears readable app auth and dispatches
+  `UNAUTHENTICATED_EVENT` (the auth gate drops to login/checking; a pywebview
+  page reload fetches a fresh one-time bridge code and boot-exchanges anew).
+  The desktop exchange route is never called as a CSRF-recovery fallback.
 - **Instance access modes** (§4): `instance_settings.auth_mode` is
   DB-authoritative and written only at initialization (`CAREER_AUTH_MODE`
-  on an empty DB). Desktop entrypoints default to `open` (DIM: implicit
-  owner, `/auth/desktop/exchange`, per-boot `X-Shell-Token` request
-  gate); server runs `authenticated` (login/register; first user = admin).
-  Unauthenticated API requests **401** — there is no anonymous fallback.
+  on an empty DB). The native pywebview desktop app defaults to `open`
+  (DIM: implicit owner; the pywebview `js_api` bridge hands the SPA a
+  one-time high-entropy code that it POSTs as JSON to
+  `/api/v1/auth/desktop/exchange`; the server sets session + boot-bound
+  `career_shell`/`career_desktop_csp` cookies only for loopback same-origin
+  requests). The cookie shell gate rejects
+  missing/stale `career_shell` on session/management API routes; server/web
+  or authenticated desktop answer `desktop/exchange` 404 before any cookie
+  check, and open desktop rejects a valid session/refresh cookie with 403
+  while clearing stale auth cookies. Server runs `authenticated`
+  (login/register; first user = admin). Unauthenticated API requests **401** —
+  there is no anonymous fallback. The system-browser `web` mode and shell-less
+  dev have no `js_api` bridge code: fresh profiles default to `authenticated`
+  (login/register; first user admin), and an existing `open` desktop profile is
+  refused at boot with desktop-window/reset guidance (no URL secret fallback).
+  The dev Vite proxy preserves `Host` so desktop-identity refresh accepts the
+  loopback browser `Origin`; server/web dev exports `CAREER_PUBLIC_URL` to the
+  browser origin (and `frontend/vite.config.ts` keeps Host intact) so refresh
+  passes the configured-public-origin rule.
 - **Token contract** (§8): key-separated HS256 SESSION/REFRESH keys
   (`CAREER_SESSION_KEY`/`CAREER_REFRESH_KEY`/`CAREER_DATA_KEY` or the
   generated `auth_keys.json`), 60-minute access tokens, rolling 7-day
@@ -229,11 +249,12 @@ env behave identically.
 The kit's `SecurityHeadersMiddleware` (`nx_auth.headers`) with
 career's policy: `nosniff`, `X-Frame-Options: DENY`,
 `Referrer-Policy: strict-origin-when-cross-origin` on every response,
-plus the family CSP — web strict (`script-src 'self'`); the desktop
-shell document (loaded with the per-boot `?shell=` token) gets the
-variant adding `'unsafe-eval'` for the pywebview bridge. Browsers never
-see the token; web deployments keep the strict CSP. HSTS stays at the
-nginx layer.
+plus the family CSP — web strict (`script-src 'self'`); a desktop shell
+request gets the variant adding `'unsafe-eval'` for the pywebview bridge
+only while the server-set HttpOnly `career_desktop_csp` marker cookie is
+valid and bound to the live shell/session. A stale/missing marker keeps
+the strict CSP and is cleared on the next response; no query marker is
+read. HSTS stays at the nginx layer.
 
 ## Production boot guards
 

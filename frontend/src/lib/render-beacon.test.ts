@@ -24,7 +24,6 @@ function stubFramesAndFetch() {
 describe('signalShellRendered', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
-    window.sessionStorage.removeItem('nx_shell')
     document.cookie = 'career_csrf=; Max-Age=0; path=/'
   })
 
@@ -65,19 +64,26 @@ describe('signalShellRendered', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('rides the shell-gate + CSRF headers (§11/§10)', async () => {
-    // client.ts captures the shell token at module load — set it before
-    // the beacon (and its client import) are evaluated.
-    window.sessionStorage.setItem('nx_shell', 'boot-secret')
+  it('rides the CSRF header and never sends a shell secret header (§10/§11)', async () => {
+    window.sessionStorage.setItem('probe', 'ignored')
+    window.localStorage.setItem('probe', 'ignored')
+    window.history.replaceState({}, '', '/?' + 'shell=ignored')
     document.cookie = 'career_csrf=csrf-token; path=/'
     const fetchMock = stubFramesAndFetch()
     const { signalShellRendered } = await loadBeacon()
     signalShellRendered()
     await flush()
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    const init = fetchMock.mock.calls[0][1] as RequestInit
+    const [path, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(path).toBe('/api/v1/shell/rendered')
     const headers = init.headers as Record<string, string>
-    expect(headers['X-Shell-Token']).toBe('boot-secret')
     expect(headers['X-CSRF-Token']).toBe('csrf-token')
+    const shellHeader = ['X', 'Shell', 'Token'].join('-')
+    expect(headers[shellHeader]).toBeUndefined()
+    expect(window.sessionStorage.getItem('probe')).toBe('ignored')
+    expect(window.localStorage.getItem('probe')).toBe('ignored')
+    window.sessionStorage.removeItem('probe')
+    window.localStorage.removeItem('probe')
+    window.history.replaceState({}, '', '/')
   })
 })

@@ -22,14 +22,15 @@ import uvicorn
 
 from app.core.config import settings
 
-# §11 gate: a shell attaches — arm it BEFORE `app.main` is imported so
-# the process's single application build (plan 20 Phase 4) carries the
-# gate; both flows below reuse that module-level app.
-os.environ.setdefault("CAREER_SHELL", "1")
-
-from app.main import app as shared_app
-
 logger = logging.getLogger(__name__)
+
+
+def _load_app():
+    """Build (once per process) the shared application after env setup."""
+    from app.main import app
+
+    return app
+
 
 _SNAP_POLLUTED_VARS = (
     "LD_LIBRARY_PATH",
@@ -346,11 +347,26 @@ def run_browser() -> None:
 
     Prefers the configured API_PORT (so it doubles as a lightweight personal
     server), falling back to a random free port when it is taken.
+
+    The system browser has no pywebview `js_api` bridge, so it cannot
+    receive the one-time desktop bootstrap code: no secret travels in the
+    URL. Fresh profiles default to `CAREER_AUTH_MODE=authenticated` (see
+    ``app.local.bootstrap_environment(mode="web")``) and use the normal
+    login/registration UI; an existing `open` desktop profile is refused
+    with guidance because it has no usable password or self-registration.
+    The pywebview window is the only open-desktop DIM path.
     """
-    # Attach the shell gate (identity-auth §11) before the app is built:
-    # create_app arms the X-Shell-Token gate only for shell-attached
-    # processes (shell-less desktop dev — run-dev.sh — stays ungated).
-    app = shared_app
+    # Shell-less on purpose (identity-auth §11): the browser has no native
+    # shell cookie/marker bridge; install_identity refuses an open profile.
+    os.environ.pop("CAREER_SHELL", None)
+    try:
+        app = _load_app()
+    except Exception as exc:
+        from app.auth.install import ShelllessOpenDesktopError
+
+        if isinstance(exc, ShelllessOpenDesktopError):
+            raise SystemExit(str(exc)) from exc
+        raise
     port = settings.api_port
     try:
         with socket.socket() as probe:
@@ -358,13 +374,7 @@ def run_browser() -> None:
     except OSError:
         port = find_free_port()
     apply_webkit_compat_env()
-    # Per-boot shell secret (identity-auth §11): the SPA URL carries it as
-    # `?shell=` (also marks the desktop CSP variant) and echoes it as
-    # `X-Shell-Token` on every API request.
-    from app.desktop import shell_token
-
-    shell_query = shell_token.current() or shell_token.issue()
-    url = f"http://127.0.0.1:{port}/?shell={shell_query}"
+    url = f"http://127.0.0.1:{port}/"
     threading.Timer(0.5, webbrowser.open, args=(url,)).start()
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="info")
 
@@ -419,7 +429,7 @@ def run(tray_only: bool = False) -> None:
     """
     import webview
 
-    from app.desktop import notifier, shell_token
+    from app.desktop import notifier
     from app.desktop.bridge import DesktopApi, DesktopBridge
     from app.desktop.single_instance import SingleInstance
     from app.services.notification_channels import unregister_channel
@@ -442,7 +452,11 @@ def run(tray_only: bool = False) -> None:
     _settings_holder["settings"] = desktop_settings
     _settings_holder["data_dir"] = data_dir
 
-    app = shared_app
+    # §11 gate: a shell attaches — arm it BEFORE `app.main` is imported so
+    # the process's single application build (plan 20 Phase 4) carries the
+    # cookie shell gate and boot-bound marker.
+    os.environ["CAREER_SHELL"] = "1"
+    app = _load_app()
     port = find_free_port()
     apply_webkit_compat_env(marker=data_dir / "webkit_soft_fallback")
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="info"))
@@ -458,15 +472,10 @@ def run(tray_only: bool = False) -> None:
     # misfired schedules (asap) surface as toasts, not a silent backlog.
     notifier.register_desktop_channel(bridge)
 
-    # Marks the shell's document requests so the security headers middleware
-    # can serve the desktop CSP variant (pywebview's evaluate_js needs it).
-    # Same per-boot secret the X-Shell-Token gate already holds (§11).
-    shell_query = shell_token.current() or shell_token.issue()
-
     state = load_window_state(data_dir, webview.screens)
     window = webview.create_window(
         settings.app_name,
-        f"http://127.0.0.1:{port}/?shell={shell_query}",
+        f"http://127.0.0.1:{port}/",
         width=state["width"],
         height=state["height"],
         x=state.get("x"),
@@ -530,7 +539,6 @@ def run(tray_only: bool = False) -> None:
     # Window gone (quit or real close): same shutdown order as —
     # stop uvicorn last (lifespan cancels the scheduler, drains the queue).
     bridge.detach()
-    shell_token.reset()
     if tray is not None:
         tray.stop()
     unregister_channel("desktop")

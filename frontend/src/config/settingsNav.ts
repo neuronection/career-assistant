@@ -7,6 +7,7 @@ import {
   CircleUser,
   Cpu,
   HardDrive,
+  KeyRound,
   ListTree,
   ScrollText,
   Settings2,
@@ -34,6 +35,11 @@ export interface SettingsNavItem {
 
 /** The settings landing surface (plan 82 H2): `/settings` redirects here. */
 export const SETTINGS_HOME = "/settings/general";
+
+/** Connected clients (plan 258 T3.3c): the single `tools.mcp-server`
+ * settings surface (user page; admin policy sections live on the same page
+ * under `tools.mcp-server`'s `/settings/tools/connected-clients` UI route). */
+export const CONNECTED_CLIENTS_PATH = "/settings/tools/connected-clients";
 
 /** Settings sections — add future general settings here. */
 export const settingsNav: SettingsNavItem[] = [
@@ -79,6 +85,13 @@ export const settingsNav: SettingsNavItem[] = [
     labelKey: "settingsNav.tools.label",
     descriptionKey: "settingsNav.tools.description",
     adminOnly: true,
+    sectionKey: "aiTools",
+  },
+  {
+    to: CONNECTED_CLIENTS_PATH,
+    icon: KeyRound,
+    labelKey: "settingsNav.connectedClients.label",
+    descriptionKey: "settingsNav.connectedClients.description",
     sectionKey: "aiTools",
   },
   {

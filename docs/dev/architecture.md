@@ -30,7 +30,7 @@ flowchart LR
         FE[React SPA]
     end
     subgraph Server["One process: API + SPA (same origin)"]
-        API["FastAPI REST · family auth sessions<br/>(cookie + CSRF; desktop DIM or login)"]
+        API["FastAPI REST · family auth sessions<br/>(cookie + CSRF; desktop one-time-code DIM or login)"]
         BG[Background tasks<br/>PDF parsing · AI generation]
         REG[Registries<br/>extensions · scheduler triggers<br/>chat tools · skill packs]
         MCP[MCP server<br/>/api/v1/mcp-server · /mcp alias<br/>read allowlist + proposal-only]

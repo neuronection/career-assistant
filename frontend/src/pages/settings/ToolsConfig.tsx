@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { SegmentedTabs } from "@/components/ui";
 import { WebSearchSection } from "@/components/settings/WebSearchSection";
-import { McpServerSection } from "@/components/settings/McpServerSection";
+import { ExternalMcpBridgeSection } from "@/components/settings/ExternalMcpBridgeSection";
 import { SourcesSection } from "@/components/settings/SourcesSection";
 import { RetrievalManagementSection } from "@/components/settings/RetrievalManagementSection";
 import { MappingManagementSection } from "@/components/settings/MappingManagementSection";
@@ -20,8 +20,10 @@ type ToolsSection =
 // Settings structure follows the family contract (contracts/settings-map.json,
 // ADR-0033): tools.* domains live in the tools tab, never under AI
 // configuration. Exported for the settings-map conformance test.
-// Plan 154: the former connectors section split into mcp (the MCP server
-// surface) and sources (job-source + extension ingestion); legacy
+// Plan 154 / plan 258 T3.3c: the former connectors section split into mcp
+// (the external MCP client bridge, tools.connectors) and sources (job-source
+// + extension ingestion); the product-as-server Connected clients page lives
+// at /settings/tools/connected-clients (tools.mcp-server). Legacy
 // ?section=connectors deep links resolve to mcp.
 // Plan 51 Q2: tools.retrieval is the vector-store operations surface;
 // Audit → Retrieval (Q2b) stays the read-only observation tab.
@@ -90,7 +92,7 @@ export function ToolsConfig() {
       />
 
       {activeSection === "web-search" && <WebSearchSection />}
-      {activeSection === "mcp" && <McpServerSection />}
+      {activeSection === "mcp" && <ExternalMcpBridgeSection />}
       {activeSection === "sources" && <SourcesSection />}
       {activeSection === "retrieval" && <RetrievalManagementSection />}
       {activeSection === "mappings" && <MappingManagementSection />}

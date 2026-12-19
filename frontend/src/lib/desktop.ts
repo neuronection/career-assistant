@@ -25,6 +25,7 @@ interface DesktopBridgeApi {
   desktop_settings(): DesktopShellSettings;
   set_close_to_tray(value: boolean): boolean;
   set_autostart(value: boolean): boolean;
+  shell_code?(): string | null | Promise<string | null>;
 }
 
 interface PywebviewHost {
@@ -84,6 +85,22 @@ export async function fetchShellSettings(): Promise<DesktopShellSettings | null>
   if (!api) return null;
   try {
     return await api.desktop_settings();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Ask the native desktop bridge for a fresh one-time bootstrap code.
+ * The code stays in memory and is only sent as a same-origin JSON POST
+ * body to `/auth/desktop/exchange` — never in a URL, storage or log.
+ */
+export async function fetchShellBootstrapCode(): Promise<string | null> {
+  const api = desktopApi();
+  if (!api || typeof api.shell_code !== 'function') return null;
+  try {
+    const code = await api.shell_code();
+    return typeof code === 'string' && code.length > 0 ? code : null;
   } catch {
     return null;
   }

@@ -232,43 +232,63 @@ async def test_security_headers_present(client):
     )
 
 
+async def test_security_headers_present_on_route_class_refusal(client):
+    """RouteClassMiddleware direct 401s (outer to the app) still carry
+    Career's baseline security headers."""
+    response = await client.post(
+        "/api/v1/mcp-server",
+        headers={"Accept": "application/json, text/event-stream"},
+    )
+    assert response.status_code == 401
+    headers = {k.lower(): v for k, v in response.headers.items()}
+    assert headers["x-content-type-options"] == "nosniff"
+    assert headers["x-frame-options"] == "DENY"
+    assert headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert "default-src 'self'" in headers["content-security-policy"]
+
+    invalid_path = await client.get("/api/v1/cv/x/versions/1/preview//")
+    assert invalid_path.status_code == 400
+    invalid_headers = {k.lower(): v for k, v in invalid_path.headers.items()}
+    assert invalid_headers["x-content-type-options"] == "nosniff"
+    assert invalid_headers["x-frame-options"] == "DENY"
+    assert invalid_headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert invalid_headers["content-security-policy"] == (
+        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline';"
+        " script-src 'self'; connect-src 'self'; font-src 'self' data:; object-src 'none';"
+        " frame-ancestors 'none'; base-uri 'self'"
+    )
+
+
 @pytest.mark.contract  # §18.21 — web CSP strict, no eval (H2)
 async def test_web_csp_stays_strict(client):
-    """No eval anywhere on the web deployment — even with a shell-shaped query."""
-    from app.desktop import shell_token
-
-    shell_token.issue()
-    try:
-        for query in ("", "?shell=not-the-token"):
-            response = await client.get(f"/health{query}")
-            csp = response.headers["content-security-policy"]
-            assert "script-src 'self';" in csp
-            assert "unsafe-eval" not in csp
-    finally:
-        shell_token.reset()
+    """No eval anywhere on the web deployment — even with a legacy query marker."""
+    response = await client.get("/health")
+    csp = response.headers["content-security-policy"]
+    assert "script-src 'self';" in csp
+    assert "unsafe-eval" not in csp
+    query_only = await client.get("/health", params={"shell": "not-a-marker"})
+    csp = query_only.headers["content-security-policy"]
+    assert "script-src 'self';" in csp
+    assert "unsafe-eval" not in csp
 
 
 @pytest.mark.contract  # §18.21 — eval only under the per-boot marker (H2)
-async def test_desktop_shell_query_gets_eval_csp(client):
+async def test_desktop_csp_marker_cookie_gets_eval(client):
     """The boot-bound HttpOnly desktop CSP marker cookie unlocks eval;
-    the legacy ``?shell=`` query is ignored and stale markers stay strict."""
-    from app.desktop import shell_token
-
+    a query marker is ignored and stale markers stay strict."""
     kit = auth_kit()
-    token = shell_token.issue()
-    try:
-        query_only = await client.get(f"/health?shell={token}")
-        assert "unsafe-eval" not in query_only.headers["content-security-policy"]
+    query_only = await client.get(
+        "/health", params={"shell": kit.shell_bootstrap.marker_token_value}
+    )
+    assert "unsafe-eval" not in query_only.headers["content-security-policy"]
 
-        marker = kit.shell_bootstrap.marker_token_value
-        response = await client.get("/health", headers={"Cookie": f"career_desktop_csp={marker}"})
-        assert "script-src 'self' 'unsafe-eval';" in response.headers["content-security-policy"]
+    marker = kit.shell_bootstrap.marker_token_value
+    response = await client.get("/health", headers={"Cookie": f"career_desktop_csp={marker}"})
+    assert "script-src 'self' 'unsafe-eval';" in response.headers["content-security-policy"]
 
-        kit.shell_bootstrap.rotate_session_marker()
-        stale = await client.get("/health", headers={"Cookie": f"career_desktop_csp={marker}"})
-        assert "unsafe-eval" not in stale.headers["content-security-policy"]
-    finally:
-        shell_token.reset()
+    kit.shell_bootstrap.rotate_session_marker()
+    stale = await client.get("/health", headers={"Cookie": f"career_desktop_csp={marker}"})
+    assert "unsafe-eval" not in stale.headers["content-security-policy"]
 
 
 async def test_password_minimum_length_enforced(client):

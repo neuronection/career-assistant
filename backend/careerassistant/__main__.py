@@ -124,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     data_dir = default_data_dir()
-    bootstrap_environment(data_dir)
+    bootstrap_environment(data_dir, mode=mode)
     if mode == "app":
         # Desktop modes declare their channel capability before Settings
         # is imported.

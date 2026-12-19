@@ -1,241 +1,142 @@
+import { AxiosError, type AxiosResponse } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { McpServerSection } from "@/components/settings/McpServerSection";
-import type { McpAuditRow, McpStatus, McpTokenView } from "@/api/mcp";
-import type { ProfileProposalCardData } from "@/types";
+import type { McpClientBindingView } from "@/api/mcp";
+import { expectNoA11yViolations } from "@/tests/a11y";
 
 const api = vi.hoisted(() => ({
-  fetchMcpStatus: vi.fn(),
-  fetchMcpTokens: vi.fn(),
-  fetchMcpAudit: vi.fn(),
-  mintMcpToken: vi.fn(),
-  rotateMcpToken: vi.fn(),
-  revokeMcpToken: vi.fn(),
-  setMcpWriteEnabled: vi.fn(),
+  fetchMcpAdminLegacyTokens: vi.fn(),
+  rotateMcpAdminLegacyToken: vi.fn(),
+  revokeMcpAdminLegacyToken: vi.fn(),
 }));
 
-const ai = vi.hoisted(() => ({
-  fetchWebSettings: vi.fn().mockResolvedValue({ github_token_set: false }),
-  updateWebSettings: vi.fn().mockResolvedValue({ github_token_set: false }),
-}));
+vi.mock("@/api/mcp", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/api/mcp")>();
+  return { ...actual, ...api };
+});
 
-const proposalsApi = vi.hoisted(() => ({
-  fetchProfileProposals: vi.fn(),
-  approveProfileProposal: vi.fn(),
-  rejectProfileProposal: vi.fn(),
-}));
+function axiosFailure(status: number, detail: unknown, requestId?: string): AxiosError {
+  const response = {
+    status,
+    statusText: "Error",
+    data: { detail },
+    headers: requestId ? { "x-request-id": requestId } : {},
+    config: {},
+  } as unknown as AxiosResponse;
+  return new AxiosError(
+    `Request failed with status code ${status}`,
+    "ERR_BAD_REQUEST",
+    undefined,
+    undefined,
+    response,
+  );
+}
 
-vi.mock("@/api/mcp", () => api);
-vi.mock("@/api/ai", () => ai);
-vi.mock("@/api/profileProposals", () => proposalsApi);
-
-const STATUS: McpStatus = {
-  endpoint: "https://career.example/api/v1/mcp-server",
-  transport: "streamable-http",
-  write_enabled: false,
-  tools: [
-    {
-      key: "my_applications",
-      title: "My applications",
-      description: "Pipeline rows",
-      scope: "read",
-      risk_class: "read-only",
-    },
-    {
-      key: "search_postings",
-      title: "Search open postings",
-      description: "Live vacancies",
-      scope: "read",
-      risk_class: "read-only",
-    },
-  ],
-  read_tools: ["my_applications", "search_postings"],
-  write_tools: [],
-  active_tokens: 0,
-};
-
-const TOKEN: McpTokenView = {
-  id: "tok-1",
-  label: "Claude Desktop",
-  scopes: ["read"],
-  bound_user_id: "user-1",
-  created_at: "2026-10-22T09:00:00Z",
-  last_used_at: null,
+const LEGACY: McpClientBindingView = {
+  id: "legacy-1",
+  binding_kind: "local",
+  owner_kind: "user",
+  user_id: "user-1",
+  profile_id: "p-1",
+  label: "Old CLI",
+  scopes: ["career.read"],
+  allowlist: { course_ids: [], node_ids: [] },
+  legacy_local_only: true,
+  legacy_migrated_at: "2026-12-01T09:00:00Z",
+  expiry_warning: true,
+  migration_notice: "Legacy local-only token — rotate it to clear the migration warning.",
+  expires_at: "2027-01-01T00:00:00Z",
+  epoch: 2,
+  created_at: "2026-10-01T09:00:00Z",
+  last_used_at: "2026-12-10T09:00:00Z",
   rotated_at: null,
-  revoked_at: null,
   rotated_from_id: null,
+  revoked_at: null,
   active: true,
-};
-
-const PROPOSAL: ProfileProposalCardData = {
-  id: "prop-mcp-1",
-  kind: "tool_execution",
-  action: "create",
-  status: "pending",
-  title: "Move an application's stage",
-  diff: [],
-  destructive: true,
-  source: "mcp",
-  origin: {
-    channel: "mcp",
-    token_label: "MCP CLI",
-    request_id: "12345678-abcd",
-  },
-  created_at: "2026-10-22T09:00:00Z",
-};
-
-const AUDIT: McpAuditRow = {
-  id: "audit-1",
-  tool: "my_applications",
-  label: "Claude Desktop",
-  status: "ok",
-  latency_ms: 42.2,
-  request_id: "request-abcdef",
-  created_at: "2026-10-22T09:10:00Z",
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  api.fetchMcpStatus.mockResolvedValue(STATUS);
-  api.fetchMcpTokens.mockResolvedValue([TOKEN]);
-  api.fetchMcpAudit.mockResolvedValue([AUDIT]);
-  api.setMcpWriteEnabled.mockResolvedValue({
-    write_enabled: true,
-    tools: STATUS.tools,
-    write_tools: ["application_transition"],
+  api.fetchMcpAdminLegacyTokens.mockResolvedValue([LEGACY]);
+  api.rotateMcpAdminLegacyToken.mockResolvedValue({
+    ...LEGACY,
+    id: "legacy-2",
+    label: "Old CLI",
+    legacy_local_only: false,
+    expiry_warning: false,
+    migration_notice: null,
+    token: "SENTINEL_ROTATED_SECRET",
   });
-  api.mintMcpToken.mockResolvedValue({
-    ...TOKEN,
-    id: "tok-2",
-    label: "Laptop",
-    token: "secret-value",
-  });
-  api.rotateMcpToken.mockResolvedValue({
-    ...TOKEN,
-    id: "tok-3",
-    token: "rotated-secret",
-  });
-  api.revokeMcpToken.mockResolvedValue(undefined);
-  proposalsApi.fetchProfileProposals.mockResolvedValue({
-    proposals: [PROPOSAL],
-    pending_count: 1,
-  });
-  proposalsApi.approveProfileProposal.mockResolvedValue({});
-  proposalsApi.rejectProfileProposal.mockResolvedValue({});
+  api.revokeMcpAdminLegacyToken.mockResolvedValue(undefined);
 });
 
-describe("MCP server settings (plan 119.2/119.4)", () => {
-  it("renders the endpoint, live tools behind a searchable disclosure and recent calls", async () => {
-    const user = userEvent.setup();
-    render(<McpServerSection />);
-    expect(await screen.findByTestId("mcp-endpoint")).toHaveTextContent(
-      "https://career.example/api/v1/mcp-server"
-    );
-    const toolsToggle = screen.getByTestId("settings-section-mcp-tools-toggle");
-    await user.click(toolsToggle);
-    const tools = await screen.findByTestId("mcp-tool-list");
-    expect(tools).toHaveTextContent("My applications");
-    expect(tools).toHaveTextContent("read");
-
-    await user.type(screen.getByTestId("mcp-tool-filter"), "applications");
-    expect(screen.getByTestId("mcp-tool-my_applications")).toBeInTheDocument();
-    expect(screen.queryByTestId("mcp-tool-search_postings")).toBeNull();
-
-    await user.click(screen.getByTestId("settings-section-mcp-audit-toggle"));
-    expect(await screen.findByText("my_applications")).toBeInTheDocument();
-    expect(screen.getByText("ok")).toBeInTheDocument();
+describe("deprecated legacy MCP token panel (plan 258 T3.3c)", () => {
+  it("renders the migration notice and legacy tokens without a legacy mint action", async () => {
+    const { container } = render(<McpServerSection />);
+    expect(await screen.findByTestId("mcp-legacy-token-legacy-1")).toHaveTextContent("Old CLI");
+    const notice = screen.getByTestId("mcp-legacy-migration-notice");
+    expect(notice).toHaveTextContent(/Legacy tokens are local-only and never eligible for remote OAuth/i);
+    expect(notice).toHaveTextContent(/no longer offers minting/i);
+    expect(notice).toHaveTextContent(/legacy compatibility API remains present/i);
+    expect(screen.getByTestId("mcp-legacy-status-active-legacy-1")).toBeInTheDocument();
+    expect(screen.getByTestId("mcp-legacy-status-legacy-legacy-1")).toBeInTheDocument();
+    expect(screen.queryByTestId("mcp-mint-token")).toBeNull();
+    expect(screen.queryByText(/Mint token/i)).toBeNull();
+    expect(api.fetchMcpAdminLegacyTokens).toHaveBeenCalledTimes(1);
+    await expectNoA11yViolations(container);
   });
 
-  it("mints a token, shows the secret exactly once and copies it", async () => {
+  it("rotates a legacy token only after an explicit confirmation and shows the new token once", async () => {
     const user = userEvent.setup();
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText },
-    });
     render(<McpServerSection />);
-    await screen.findByTestId("mcp-endpoint");
-    await user.type(await screen.findByTestId("mcp-token-label"), "Laptop");
-    await user.click(screen.getByTestId("mcp-mint-token"));
-    expect(api.mintMcpToken).toHaveBeenCalledWith({ label: "Laptop", scopes: ["read"] });
-    const minted = await screen.findByTestId("mcp-minted-token");
-    expect(minted).toHaveTextContent("secret-value");
-    expect(minted).toHaveTextContent("Copy this token now — it is shown exactly once.");
-    const copyButton = screen.getByRole("button", { name: "Copy token" });
-    await user.click(copyButton);
-    expect(writeText).toHaveBeenCalledWith("secret-value");
-    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+    await screen.findByTestId("mcp-legacy-token-legacy-1");
+
+    await user.click(screen.getByTestId("mcp-legacy-rotate-legacy-1"));
+    expect(api.rotateMcpAdminLegacyToken).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Rotate" }));
+
+    expect(api.rotateMcpAdminLegacyToken).toHaveBeenCalledWith("legacy-1");
+    const result = await screen.findByTestId("mcp-legacy-rotated-secret");
+    expect(result).toHaveTextContent("SENTINEL_ROTATED_SECRET");
+    expect(result).toHaveTextContent(/shown exactly once/i);
   });
 
-  it("blocks the write scope until the admin switch is on", async () => {
+  it("revokes a legacy token only after confirmation and marks the row revoked", async () => {
     const user = userEvent.setup();
     render(<McpServerSection />);
-    await screen.findByTestId("mcp-endpoint");
-    const writeScope = (await screen.findByTestId("mcp-token-write-scope")) as HTMLInputElement;
-    expect(writeScope.disabled).toBe(true);
+    await screen.findByTestId("mcp-legacy-token-legacy-1");
 
-    await user.click(screen.getByTestId("mcp-write-toggle"));
-    expect(api.setMcpWriteEnabled).toHaveBeenCalledWith(true);
+    await user.click(screen.getByTestId("mcp-legacy-revoke-legacy-1"));
+    expect(api.revokeMcpAdminLegacyToken).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Revoke" }));
+
+    expect(api.revokeMcpAdminLegacyToken).toHaveBeenCalledWith("legacy-1");
     await waitFor(() =>
-      expect(api.fetchMcpStatus).toHaveBeenCalledTimes(2)
+      expect(screen.getByTestId("mcp-legacy-status-revoked-legacy-1")).toBeInTheDocument(),
     );
+    expect(screen.getByTestId("mcp-legacy-revoked-notice")).toHaveTextContent("Old CLI");
   });
 
-  it("rotates and revokes tokens through the one-time secret flow", async () => {
+  it("maps errors with the request id and retries", async () => {
     const user = userEvent.setup();
+    api.fetchMcpAdminLegacyTokens
+      .mockRejectedValueOnce(axiosFailure(503, "store unavailable", "req-legacy-503"))
+      .mockResolvedValueOnce([LEGACY]);
     render(<McpServerSection />);
-    await screen.findByTestId("mcp-endpoint");
-
-    await user.click(await screen.findByTestId("mcp-rotate-tok-1"));
-    expect(api.rotateMcpToken).toHaveBeenCalledWith("tok-1");
-    expect(await screen.findByTestId("mcp-minted-token")).toHaveTextContent(
-      "rotated-secret"
-    );
-
-    await user.click(screen.getByTestId("mcp-revoke-tok-1"));
-    expect(api.revokeMcpToken).toHaveBeenCalledWith("tok-1");
+    expect(await screen.findByTestId("mcp-error")).toHaveTextContent(/MCP request failed/i);
+    expect(screen.getByText(/req-legacy-503/)).toBeInTheDocument();
+    await user.click(screen.getByTestId("mcp-legacy-retry"));
+    expect(await screen.findByTestId("mcp-legacy-token-legacy-1")).toBeInTheDocument();
   });
 
-  it("renders MCP-originated cards with their token provenance and resolves them", async () => {
-    const user = userEvent.setup();
+  it("shows the empty state when no legacy tokens remain", async () => {
+    api.fetchMcpAdminLegacyTokens.mockResolvedValue([]);
     render(<McpServerSection />);
-    const card = await screen.findByTestId("mcp-proposal-prop-mcp-1");
-    expect(card).toHaveTextContent("MCP CLI");
-    expect(card).toHaveTextContent("request 12345678");
-    await user.click(screen.getByTestId("mcp-approve-prop-mcp-1"));
-    expect(proposalsApi.approveProfileProposal).toHaveBeenCalledWith("prop-mcp-1");
-  });
-
-  it("shows the generic client snippet with a token placeholder", async () => {
-    const user = userEvent.setup();
-    render(<McpServerSection />);
-    await screen.findByTestId("mcp-endpoint");
-    await user.click(screen.getByText("Client setup"));
-    expect(await screen.findByTestId("mcp-snippet")).toHaveTextContent("mcp-remote");
-    await user.click(screen.getByText("Generic HTTP"));
-    await waitFor(() =>
-      expect(screen.getByTestId("mcp-snippet")).toHaveTextContent("streamable-http")
-    );
-    expect(screen.getByTestId("mcp-snippet")).toHaveTextContent(
-      "https://career.example/api/v1/mcp-server"
-    );
-    expect(screen.getByTestId("mcp-snippet")).toHaveTextContent("YOUR_MCP_TOKEN");
-  });
-
-  it("folds the chat-tools GitHub credential into a disclosure and saves it", async () => {
-    const user = userEvent.setup();
-    render(<McpServerSection />);
-    await screen.findByTestId("mcp-endpoint");
-    await user.click(screen.getByText("MCP connectors"));
-    const input = await screen.findByTestId("github-token-input");
-    await user.type(input, "gh_pat_123");
-    await user.click(screen.getByTestId("save-github-token"));
-    await waitFor(() =>
-      expect(ai.updateWebSettings).toHaveBeenCalledWith({
-        github_token: "gh_pat_123",
-      })
-    );
+    expect(await screen.findByTestId("mcp-legacy-empty")).toBeInTheDocument();
   });
 });

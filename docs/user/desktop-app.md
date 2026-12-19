@@ -15,7 +15,7 @@ cd backend
 uv sync --extra desktop
 uv run python -m careerassistant              # window + tray (default)
 uv run python -m careerassistant app --tray   # tray-only boot (auto-start)
-uv run python -m careerassistant web          # loopback server + browser
+uv run python -m careerassistant web          # loopback server + browser (normal login)
 uv run python -m careerassistant seed         # migrations + system data (banks arrive as packs)
 ```
 
@@ -34,6 +34,23 @@ zips under Settings → Data providers. AI
 providers are configured in-app through the [first-run AI setup](ai-setup.md)
 step (or **Settings → My AI Configuration**) — for a fully local setup, point a
 provider at Ollama (`http://localhost:11434/v1`) or LM Studio.
+
+## Sign-in and sessions
+
+The native window signs you in automatically in the default `open` mode:
+the app shell hands the page a fresh one-time boot code in memory, the page
+exchanges it with the local server, and the server sets short-lived,
+boot-bound cookies (the session plus the desktop shell/CSP marker). No
+secret appears in the URL, browser storage, logs or Referer, and the code
+is single-use and expires quickly. If you switch the app to require login,
+the normal sign-in screen applies. The `web` mode (system browser, no
+native window bridge) cannot receive the one-time code: a fresh profile
+boots `authenticated` and shows the login/register screen (first user
+becomes admin), never falling back to a URL secret. An existing `open`
+desktop profile is refused in `web` mode with guidance — use the native
+window to set login credentials or reset the local profile. Signing out
+clears the session and shell cookies, and restarting the app invalidates
+the previous boot's shell/marker cookies.
 
 ## The tray
 

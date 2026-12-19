@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { settingsNav } from "@/config/settingsNav";
+import { CONNECTED_CLIENTS_PATH, settingsNav } from "@/config/settingsNav";
 import { AI_TABS } from "@/pages/settings/AIConfig";
 import { TOOLS_TAB_SECTIONS } from "@/pages/settings/ToolsConfig";
 
@@ -42,9 +42,17 @@ const map = JSON.parse(
 
 const declared = map.products["career-assistant"].tabs;
 
-const navIds = settingsNav.map((item) => item.to.replace("/settings/", ""));
+// Contract tabs are top-level `/settings/<tab>` entries; nested routes such
+// as `/settings/tools/connected-clients` live inside a declared tab.
+const topLevelNav = settingsNav.filter(
+  (item) => item.to.split("/").filter(Boolean).length === 2,
+);
+const nestedNav = settingsNav.filter(
+  (item) => item.to.split("/").filter(Boolean).length > 2,
+);
+const navIds = topLevelNav.map((item) => item.to.replace("/settings/", ""));
 const navAdminFlags = new Map(
-  settingsNav.map((item) => [item.to.replace("/settings/", ""), Boolean(item.adminOnly)]),
+  topLevelNav.map((item) => [item.to.replace("/settings/", ""), Boolean(item.adminOnly)]),
 );
 
 const declaredSections = (tabId: string) =>
@@ -53,6 +61,19 @@ const declaredSections = (tabId: string) =>
 describe("settings-map contract", () => {
   it("the vendored map declares career-assistant's tabs exactly as shipped", () => {
     expect(declared.map((tab) => tab.id)).toEqual(navIds);
+  });
+
+  it("Connected clients is a nested tools route, not a second tab", () => {
+    const declaredIds = declared.map((tab) => tab.id);
+    for (const item of nestedNav) {
+      expect(declaredIds).toContain(item.to.split("/")[2]);
+    }
+    expect(CONNECTED_CLIENTS_PATH).toBe("/settings/tools/connected-clients");
+    const connected = nestedNav.find((item) => item.to === CONNECTED_CLIENTS_PATH);
+    expect(connected).toBeDefined();
+    expect(connected?.labelKey).toBe("settingsNav.connectedClients.label");
+    expect(connected?.sectionKey).toBe("aiTools");
+    expect(connected?.adminOnly).toBeFalsy();
   });
 
   it("admin-only gating matches between the map and the nav registry", () => {
@@ -154,6 +175,9 @@ describe("settings-map contract", () => {
     expect(connectors!.definition).toMatch(/product-as-server MCP.*tools\.mcp-server/i);
     expect(connectors!.home).toEqual({ tab: "tools", section: "mcp" });
     expect(connectors!.adopters?.["career-assistant"]).toMatch(/external MCP client bridge/i);
+    expect(declared.find((tab) => tab.id === "tools")?.sections?.map((section) => section.id)).toContain(
+      "mcp",
+    );
 
     const mcpServer = domains.find((entry) => entry.id === "tools.mcp-server");
     expect(mcpServer).toBeDefined();
@@ -163,6 +187,12 @@ describe("settings-map contract", () => {
     expect(mcpServer!.definition).toMatch(/redacted audit/i);
     expect(mcpServer!.home).toEqual({ tab: "tools", section: "mcp-server" });
     expect(mcpServer!.adopters?.["career-assistant"]).toMatch(/connected clients/i);
+    // tools.mcp-server's UI home is the nested Connected clients route under
+    // the tools tab; tools.connectors stays the external MCP bridge section.
+    expect(CONNECTED_CLIENTS_PATH).toBe("/settings/tools/connected-clients");
+    expect(declared.find((tab) => tab.id === "tools")?.sections?.map((section) => section.id)).not.toContain(
+      "mcp-server",
+    );
 
     const jobSources = domains.find((entry) => entry.id === "tools.job-sources");
     expect(jobSources).toBeDefined();

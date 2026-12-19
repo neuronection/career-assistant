@@ -28,6 +28,10 @@ If you downloaded a versioned file, use its actual name in the command. Linux ne
 
 For developer builds, see [Desktop packaging](../dev/desktop-packaging.md).
 
+### Running locally in a browser
+
+When running from source, `uv run python -m careerassistant web` in the backend directory opens a browser and requires login. On a fresh profile, register the first account to become the local administrator. If your desktop profile opens without a password, launch the native app and enable **Settings → Users → Require login** before switching to browser mode.
+
 ## Install the self-hosted stack
 
 Use a Linux host with Docker and Compose v2, at least 4 GB of RAM and about 5 GB of free disk space. Keep the host private during setup.

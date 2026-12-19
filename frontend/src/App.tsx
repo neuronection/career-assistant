@@ -14,6 +14,7 @@ import { Audit } from "@/pages/settings/Audit";
 import { Taxonomy } from "@/pages/settings/Taxonomy";
 import { CompanyRules } from "@/pages/settings/CompanyRules";
 import { ToolsConfig } from "@/pages/settings/ToolsConfig";
+import { ConnectedClientsPage } from "@/components/settings/ConnectedClientsPage";
 import { Personas } from "@/pages/settings/Personas";
 import { PersonasAdmin } from "@/pages/settings/PersonasAdmin";
 import { PersonaEditor } from "@/components/settings/personas/PersonaEditor";
@@ -147,6 +148,7 @@ export function App() {
             <Route path="ai" element={<AIConfig />} />
             <Route path="ai-admin" element={<AIConfig scope="system" />} />
             <Route path="tools" element={<ToolsConfig />} />
+            <Route path="tools/connected-clients" element={<ConnectedClientsPage />} />
             <Route path="personas" element={<Personas />} />
             <Route path="personas/new" element={<PersonaEditor scope="user" />} />
             <Route path="personas/:id" element={<PersonaEditor scope="user" />} />

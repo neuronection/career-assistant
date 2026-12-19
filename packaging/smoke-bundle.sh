@@ -47,11 +47,12 @@ fi
 
 grep -q '"status": *"ok"' "$DATA_DIR/health.json"
 curl -fsS "http://127.0.0.1:${PORT}/" | grep -q 'id="root"'
-# Unknown /api/v1 routes must return a JSON error, never the SPA shell. `web`
-# mode arms the shell-token gate, so an unauthenticated curl is refused (403)
-# before routing could 404.
+# Unknown /api/v1 routes must return a JSON error, never the SPA shell. In
+# web/authenticated mode the unauthenticated catch-all session route refuses
+# with 401 (or 403/404 depending on guard order) before routing could fall
+# through to a non-JSON response.
 resp="$(curl -sS -o "$DATA_DIR/notfound.json" -w '%{http_code} %{content_type}' \
   "http://127.0.0.1:${PORT}/api/v1/definitely-not-a-route")"
-[[ "$resp" =~ ^(403|404)\ application/json ]]
+[[ "$resp" =~ ^(401|403|404)\ application/json ]]
 grep -q '"detail"' "$DATA_DIR/notfound.json"
 echo "smoke-bundle: OK"

@@ -4,10 +4,13 @@ Rate limiting and security headers are the kit's (plan 21): one family
 limiter (`nx_auth.ratelimit` — in-memory counter, frozen buckets) and
 one `SecurityHeadersMiddleware` (`nx_auth.headers`) with career's
 policy; career owns only the bucket routing, the Settings-backed
-ceilings and the per-boot shell marker. The X-Profile-Id ownership
-binding (identity-auth §15) and the SPA static fallback stay local.
-`create_app` registers them in order — profile binding before the auth
-kit so session enforcement stays outermost.
+ceilings and the desktop CSP marker cookie name. The X-Profile-Id
+ownership binding (identity-auth §15) and the SPA static fallback stay
+local.
+`create_app` registers profile binding before the auth kit and mounts the
+security headers AFTER `install_identity` so the baseline headers also wrap
+the auth-kit route-class/shell/CSRF/session refusals; the version-preview
+CSP stays outermost so it overrides the baseline CSP for its document.
 """
 
 import json
@@ -21,6 +24,7 @@ from nx_auth.ratelimit import (
     client_ip,
     mount_rate_limit,
 )
+from nx_auth.route_classes import RouteClassError, validate_request_path
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import settings
@@ -105,8 +109,20 @@ def _desktop_marker_predicate(application):
 
 
 def mount_rate_limiting(application) -> None:
-    """Mount the kit limiter + security headers (plan 21 adoption)."""
+    """Mount the kit limiter (plan 21 adoption)."""
     mount_rate_limit(application, policy=RATE_LIMIT_POLICY, bucket_for=api_bucket_for)
+
+
+def mount_security_headers(application) -> None:
+    """Mount the baseline headers + the version-preview override.
+
+    Registered after the auth kit so ``SecurityHeadersMiddleware`` is outer
+    to the kit's outer refusals (RouteClass/ShellGate/CSRF/SessionAuth) and
+    those JSON refusal responses carry the same hardened baseline headers
+    as product responses. The version-preview middleware is added last so
+    it remains outermost and its restrictive CSP overrides the baseline for
+    the preview document only.
+    """
     application.add_middleware(
         SecurityHeadersMiddleware,
         policy=HEADER_POLICY,
@@ -133,7 +149,11 @@ class VersionPreviewHeadersMiddleware:
         if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
-        path = str(scope.get("path") or "")
+        try:
+            path = validate_request_path(str(scope.get("path") or ""), scope.get("raw_path"))
+        except RouteClassError:
+            await self._reject_invalid_path(send)
+            return
         if not (path.startswith("/api/v1/cv/") and path.endswith("/preview")):
             await self.app(scope, receive, send)
             return
@@ -149,13 +169,25 @@ class VersionPreviewHeadersMiddleware:
 
         await self.app(scope, receive, send_with_headers)
 
-
-def _shell_marker(value: str | None) -> bool:
-    """The per-boot `?shell=` token (desktop CSP variant gating only —
-    the X-Shell-Token request gate is the kit's §11 middleware)."""
-    from app.desktop.shell_token import matches
-
-    return matches(value)
+    @staticmethod
+    async def _reject_invalid_path(send) -> None:
+        body = b'{"detail":"invalid path"}'
+        csp = (HEADER_POLICY.web_csp or "").encode("ascii")
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 400,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", str(len(body)).encode("ascii")),
+                    (b"x-content-type-options", b"nosniff"),
+                    (b"x-frame-options", b"DENY"),
+                    (b"referrer-policy", b"strict-origin-when-cross-origin"),
+                    (b"content-security-policy", csp),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": body})
 
 
 # Profile-independent surfaces (identity-auth §15) — they must work
