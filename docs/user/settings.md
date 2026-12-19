@@ -51,15 +51,18 @@ variables**. On a fresh install the app leads you to the
   local Ollama/LM Studio via a base URL). API keys are encrypted at rest and
   masked in every response; a masked `***` on update means "keep existing".
 - **Models** — register the models a provider offers, with their capabilities
-  (text, vision, tools, embeddings, audio).
+  (text, vision, tools, speech-to-text, text-to-speech, decision).
 - **Tasks** — **Default models** are what every task falls back to: chat
-  (text), vision, speech-to-text, embeddings and the decision default. They
-  stay visible and are the first thing to configure. Per-task overrides
-  (specialist tasks and decision kinds) live under **Advanced — per-task
-  overrides**, collapsed by default, so you only open them when one task must
-  use a different model. A task without a personal assignment shows the
-  **instance** assignment it inherits; it is never reported as unassigned
-  when an instance model is actually serving it.
+  (text), vision, speech-to-text and the decision default. They stay visible
+  and are the first thing to configure. Per-task overrides (specialist tasks
+  and decision kinds) live under **Advanced — per-task overrides**, collapsed
+  by default, so you only open them when one task must use a different model.
+  A task without a personal assignment shows the **instance** assignment it
+  inherits; it is never reported as unassigned when an instance model is
+  actually serving it. Shared catalog, posting, translation, smart-search
+  and related system-only tasks are managed by an administrator and are not
+  offered on the personal surface. **Embeddings** are system-only too — they
+  are configured on the instance surface and shared by every user.
 - **Setup order** — adding a provider walks provider → choose defaults →
   (assign models only if no default could be set) → task assignments. The
   finish action opens the Tasks tab for the same scope.

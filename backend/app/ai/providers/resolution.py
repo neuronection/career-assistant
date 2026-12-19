@@ -224,19 +224,30 @@ async def _resolve_scanned(
     win over its capability slot's. Slots only apply to slot capabilities
     (``text``/``vision``/``stt``/``tts``) — never to decision tasks, whose
     resolution lives in the decision funnel.
+
+    ``system_only`` tasks (and the ``embeddings`` slot) resolve against
+    system rows only: stray user assignments, user capability-slot
+    defaults and user tier models are ignored even when a caller supplied
+    a user id.
     """
-    from app.ai.tasks import task_capability
+    from app.ai.tasks import TaskScopePolicy, task_capability, task_scope_policy
 
     try:
         requires = task_capability(task_type)
     except KeyError:
         requires = task_type if task_type in SLOT_TASK_TYPES else ""
+    try:
+        system_only = task_scope_policy(task_type) == TaskScopePolicy.SYSTEM_ONLY.value
+    except KeyError:
+        system_only = False
+    scopes = ("system",) if system_only else ("user", "system")
+    effective_user_id = None if system_only else user_id
     scan_tasks = [task_type]
     if include_slots and requires in SLOT_TASK_TYPES and requires != task_type:
         scan_tasks.append(requires)
     for task in scan_tasks:
-        for scope in ("user", "system"):
-            found = await _find_assignment(db, task, scope, user_id)
+        for scope in scopes:
+            found = await _find_assignment(db, task, scope, effective_user_id)
             if found:
                 provider, model = found
                 return ResolvedModel(
@@ -257,11 +268,11 @@ async def _resolve_scanned(
                     tier=model.tier,
                 )
     for task in scan_tasks:
-        for scope in ("user", "system"):
-            tier = await _find_tier_assignment(db, task, scope, user_id)
+        for scope in scopes:
+            tier = await _find_tier_assignment(db, task, scope, effective_user_id)
             if tier is None:
                 continue
-            found = await _find_tier_model(db, tier, user_id)
+            found = await _find_tier_model(db, tier, effective_user_id)
             if found:
                 provider, model = found
                 return ResolvedModel(
@@ -327,19 +338,43 @@ async def resolve_explicit_task_model(
     )
 
 
-def known_task_types() -> list[dict]:
-    """Task types available for assignment (for the settings UI).
+def known_task_types(scope: str | None = None) -> list[dict]:
+    """Assignable task types (for the settings UI and assignment guards).
 
     Capability-slot defaults first (the settings UI's Default models
     group), then the concrete tasks. The legacy ``default`` pseudo-task
-    is gone — a slot row is the fallback, keyed on capability.
+    is gone — a slot row is the fallback, keyed on capability. Audit-only
+    tasks are never assignable and are omitted. ``scope='user'`` omits
+    ``system_only`` tasks and the embeddings slot; ``scope='system'``
+    (and the unfiltered default) lists every assignable task with its
+    ``scope_policy`` so callers can filter.
     """
-    from app.ai.tasks import TASKS_BY_NAME
+    from app.ai.tasks import TASKS_BY_NAME, TaskScopePolicy, is_assignable_task, task_scope_policy
 
-    tasks = [
-        {"value": slot, "label": SLOT_LABELS[slot], "is_slot": True} for slot in SLOT_TASK_TYPES
-    ]
+    def wanted(value: str) -> bool:
+        if not is_assignable_task(value):
+            return False
+        if scope == "user":
+            return task_scope_policy(value) == TaskScopePolicy.USER_OVERRIDABLE.value
+        return True
+
+    tasks: list[dict] = []
+    for slot in SLOT_TASK_TYPES:
+        if not wanted(slot):
+            continue
+        policy = task_scope_policy(slot)
+        tasks.append(
+            {
+                "value": slot,
+                "label": SLOT_LABELS[slot],
+                "is_slot": True,
+                "scope_policy": policy,
+                "scope": policy,
+            }
+        )
     for t in AITaskType:
+        if not wanted(t.value):
+            continue
         task_def = TASKS_BY_NAME[t.value]
         tasks.append(
             {
@@ -348,6 +383,8 @@ def known_task_types() -> list[dict]:
                 "tier": task_def.tier,
                 "requires": task_def.requires,
                 "description": task_def.description,
+                "scope_policy": task_def.scope_policy,
+                "scope": task_def.scope_policy,
             }
         )
     return tasks

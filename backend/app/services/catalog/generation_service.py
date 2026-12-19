@@ -65,7 +65,7 @@ async def run_generation(
     await progress(30, "calling the model")
     draft_set = await generate_jobs(
         db,
-        user_id,
+        None,
         mode=mode,
         prompt=prompt,
         criteria=criteria,

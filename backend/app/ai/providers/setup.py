@@ -27,7 +27,7 @@ from app.ai.providers.errors import ClassifiedProviderError, classify_provider_e
 from app.ai.providers.presets import ALL_PRESETS, decision_probe_model_id
 from app.ai.providers.service import _provider_name_conflict, infer_caps, normalize_scope
 from app.core.encryption import encrypt_secret
-from app.core.errors import ConflictError
+from app.core.errors import ConflictError, ValidationError
 from app.models.ai_provider_model import AIModel, AIProvider, AITaskAssignment
 from app.models.user_model import User
 
@@ -251,7 +251,12 @@ async def setup_provider_from_preset(
         from app.core.errors import PermissionDeniedError
 
         raise PermissionDeniedError("Only admins can set up global providers")
-    options = options or SetupOptions()
+    if scope == "user":
+        options = options or SetupOptions(bind_embeddings=False)
+        if options.bind_embeddings:
+            raise ValidationError("embeddings are system-only and cannot be overridden")
+    else:
+        options = options or SetupOptions()
     preset = ALL_PRESETS.get(preset_key)
     if preset is None:
         raise UnknownPresetError(f"unknown provider preset '{preset_key}'")
@@ -331,6 +336,8 @@ async def setup_provider_from_preset(
     for item in persist_catalog:
         if not item.caps:
             item.caps = infer_caps(item.model_name)
+    if scope == "user":
+        persist_catalog = [item for item in persist_catalog if "embeddings" not in item.caps]
 
     def curated_match(item: _PersistedModel) -> str | None:
         return _match_curated(item.model_name, curated)
@@ -445,7 +452,7 @@ async def setup_provider_from_preset(
             ),
             None,
         )
-    if options.bind_embeddings and embeddings_resolved_id:
+    if scope == "system" and options.bind_embeddings and embeddings_resolved_id:
         embeddings_row, embeddings_model = await _slot_alive(db, "embeddings", scope, user_id)
         if embeddings_model is None:
             assigned_embeddings = embeddings_resolved_id
@@ -563,6 +570,7 @@ async def set_default_model(
     """
     from app.ai.providers.resolution import known_task_types
     from app.ai.providers.service import _check_assignment_capability
+    from app.ai.tasks import is_user_overridable_task
 
     scope = normalize_scope(scope)
     if scope == "system" and not user.is_admin:
@@ -571,14 +579,12 @@ async def set_default_model(
         raise PermissionDeniedError("Only admins can change global defaults")
     task_info = next((t for t in known_task_types() if t["value"] == task), None)
     if task_info is None:
-        from app.core.errors import ValidationError
-
         raise ValidationError(f"Unknown task type: {task}")
+    if scope == "user" and not is_user_overridable_task(task):
+        raise ValidationError(f"Task '{task}' is system-only and cannot be assigned at user scope")
     provider_rows = await db.execute(select(AIProvider).where(AIProvider.id == provider_id))
     provider = provider_rows.scalars().first()
     if provider is None:
-        from app.core.errors import ValidationError
-
         raise ValidationError("Provider not found")
     if provider.scope != scope or (scope == "user" and provider.user_id != user.id):
         from app.core.errors import PermissionDeniedError
@@ -586,8 +592,6 @@ async def set_default_model(
         raise PermissionDeniedError("Provider belongs to another scope")
     model_name = model_name.strip()
     if not model_name:
-        from app.core.errors import ValidationError
-
         raise ValidationError("model_name is required")
 
     rows = await db.execute(

@@ -2207,9 +2207,7 @@ async def translate_keys(
     """Audited UI-catalog translation batch (maintainer tooling)."""
     from app.services.translation_service import TranslationService
 
-    translations = await TranslationService(db).translate_keys(
-        body.locale, body.entries, user_id=user.id
-    )
+    translations = await TranslationService(db).translate_keys(body.locale, body.entries)
     return {"locale": body.locale, "translations": translations}
 
 
@@ -2258,7 +2256,7 @@ async def draft_overlays(
 
     try:
         drafted = await TranslationService(db).draft_catalog_labels(
-            body.locale, body.entity_kinds, body.limit, user_id=user.id
+            body.locale, body.entity_kinds, body.limit
         )
     except AINotConfiguredError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc

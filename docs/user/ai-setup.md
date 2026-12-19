@@ -17,10 +17,11 @@ exposes:
    key against the provider before anything is saved.
 2. **Choose defaults** — pick which curated models to register and which
    empty capability defaults they fill: **Text** (the default that turns AI
-   on), **Vision**, **Transcription**, **Embeddings** where the preset
-   offers one, and the single **Decision** default. Nothing existing is
-   ever removed. The wizard assigns defaults only — it never asks a
-   per-task question.
+   on), **Vision**, **Transcription**, and the single **Decision** default.
+   **Embeddings** are instance-only: a personal setup never binds or lists
+   them, while an instance (system) setup can fill the empty Embeddings slot
+   where the preset offers one. Nothing existing is ever removed. The wizard
+   assigns defaults only — it never asks a per-task question.
 3. **Test the connection** — a tiny completion round-trips through the new
    provider. Failures are explained by cause (rejected key, no credit,
    rate-limited new key, unavailable region, timeout, local server not
@@ -28,9 +29,12 @@ exposes:
 4. **Continue to task assignments** — the finish action opens the Tasks tab
    for the same scope. Defaults are what every task falls back to;
    per-task overrides (specialist tasks and decision kinds) sit under
-   **Advanced — per-task overrides**, collapsed until you need them. If no
-   default could be set, the step asks for at least a chat model and offers
-   **Open models**; you can finish later.
+   **Advanced — per-task overrides**, collapsed until you need them.
+   Personal task settings show only tasks you can override — shared catalog,
+   posting, translation, smart-search and embedding tasks stay
+   instance-managed and are configured by an admin. If no default could be
+   set, the step asks for at least a chat model and offers **Open models**;
+   you can finish later.
 
 The connection is stored in the database, encrypted, and there are
 deliberately no AI environment variables.

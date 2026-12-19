@@ -81,7 +81,7 @@ async def config_summary(
 ) -> ConfigSummary:
     """Effective model per task for the caller + management rights flag."""
     tasks = []
-    for task in known_task_types():
+    for task in known_task_types(scope=None if user.is_admin else "user"):
         resolved = await resolve_task_model(db, task["value"], user.id)
         tasks.append(
             EffectiveAssignment(
@@ -97,9 +97,17 @@ async def config_summary(
 
 
 @router.get("/tasks")
-async def tasks(user: User = Depends(get_current_user)) -> list[dict]:
-    """Assignable task types."""
-    return known_task_types()
+async def tasks(
+    scope: str | None = Query(default=None, pattern="^(user|system)$"),
+    user: User = Depends(get_current_user),
+) -> list[dict]:
+    """Assignable task types for a scope (personal tasks omit system-only)."""
+    if scope == "system" and not user.is_admin:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Only admins can view global task assignments"
+        )
+    effective_scope = scope or ("system" if user.is_admin else "user")
+    return known_task_types(scope=effective_scope)
 
 
 @router.get("/providers", response_model=list[ProviderOut])
@@ -424,9 +432,12 @@ async def setup_preset_provider(
     except ConflictError as exc:
         await db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
-    except DomainError as exc:
+    except PermissionDeniedError as exc:
         await db.rollback()
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
+    except DomainError as exc:
+        await db.rollback()
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
     await admin_audit.emit(
         db,
         actor=user.id,
@@ -569,6 +580,13 @@ async def set_assignment(
     """Assign a model — or a tier — to a task. model_id=null + tier=null clears."""
     if task_type not in {t["value"] for t in known_task_types()}:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown task type")
+    if normalize_scope(data.scope) == "user" and task_type in {
+        t["value"] for t in known_task_types(scope="system") if t["scope_policy"] == "system_only"
+    }:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"Task '{task_type}' is system-only and cannot be assigned at user scope",
+        )
     enforce_system_action(
         request,
         principal,

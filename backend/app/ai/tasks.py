@@ -2,15 +2,26 @@
 
 Declares, as data: what capability the task requires (validated against
 the provider system), its default model tier (``fast`` | ``strong`` —
-overridable per task through AI Settings tier assignments), and a
-human description for the settings UI. The registry is the single place
-that maps task semantics; the gateway consults it for audit metadata and
-tier routing.
+overridable per task through AI Settings tier assignments), its scope
+policy (``system_only`` | ``user_overridable``) and a human description
+for the settings UI. The registry is the single place that maps task
+semantics; the gateway consults it for audit metadata and tier routing.
 """
 
 from dataclasses import dataclass
+from enum import StrEnum
 
 from app.models.enums import AICapability, AITaskTier, AITaskType
+
+
+class TaskScopePolicy(StrEnum):
+    """Who may override a task's model assignment."""
+
+    SYSTEM_ONLY = "system_only"
+    USER_OVERRIDABLE = "user_overridable"
+
+
+SLOT_TASKS: tuple[str, ...] = ("text", "vision", "stt", "tts", "embeddings")
 
 
 @dataclass(frozen=True)
@@ -21,6 +32,8 @@ class TaskDef:
     description: str
     requires: str
     tier: str
+    scope_policy: str = TaskScopePolicy.USER_OVERRIDABLE.value
+    audit_only: bool = False
 
 
 TASK_DEFS: list[TaskDef] = [
@@ -47,30 +60,35 @@ TASK_DEFS: list[TaskDef] = [
         "Catalog job + relation draft generation",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.SYSTEM_ONLY.value,
     ),
     TaskDef(
         AITaskType.RELATION_SUGGEST.value,
         "Typed job relation suggestions (batch)",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.SYSTEM_ONLY.value,
     ),
     TaskDef(
         AITaskType.COMPANY_TRIAGE.value,
         "Company identity triage for ambiguous employer labels",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.SYSTEM_ONLY.value,
     ),
     TaskDef(
         AITaskType.SKILL_RELATION_SUGGEST.value,
         "Skill relation edge verdicts (batch)",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.SYSTEM_ONLY.value,
     ),
     TaskDef(
         AITaskType.SMART_SEARCH.value,
         "Natural-language search query into explore filters (plan 179)",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.SYSTEM_ONLY.value,
     ),
     TaskDef(
         AITaskType.MATCH_SCORE.value,
@@ -113,30 +131,35 @@ TASK_DEFS: list[TaskDef] = [
         "Fast-pass posting-to-catalog mapping",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.SYSTEM_ONLY.value,
     ),
     TaskDef(
         AITaskType.JOB_TYPE_PROPOSAL.value,
         "Catalog-grounded job-type proposal for an unmapped posting",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.SYSTEM_ONLY.value,
     ),
     TaskDef(
         AITaskType.POSTING_EXTRACT.value,
         "Deep posting extraction (skills, salary, benefits)",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.SYSTEM_ONLY.value,
     ),
     TaskDef(
         AITaskType.POSTING_SKILL_RESOLVE.value,
         "Pass-2 raw skill label resolution over candidate keys (batch)",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.SYSTEM_ONLY.value,
     ),
     TaskDef(
         AITaskType.DETAIL_TRIAGE.value,
         "Detail-fetch triage (which postings deserve their description page)",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.SYSTEM_ONLY.value,
     ),
     TaskDef(
         AITaskType.TARGET_RESOLVE.value,
@@ -216,6 +239,7 @@ TASK_DEFS: list[TaskDef] = [
         "Catalog archetype v2 enrichment proposals",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.SYSTEM_ONLY.value,
     ),
     TaskDef(
         AITaskType.CHAT_TITLE.value,
@@ -264,36 +288,45 @@ TASK_DEFS: list[TaskDef] = [
         "Semantic-search embeddings for postings and catalog text",
         AICapability.EMBEDDINGS.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.SYSTEM_ONLY.value,
     ),
     TaskDef(
         AITaskType.QUERY_CURATOR.value,
         "Job-radar keyword clustering into rotating role groups",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.SYSTEM_ONLY.value,
     ),
     TaskDef(
         AITaskType.MCP_TOOL_CALL.value,
         "External MCP bridge tool execution",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.SYSTEM_ONLY.value,
+        audit_only=True,
     ),
     TaskDef(
         AITaskType.SANDBOX_CAPABILITY_CALL.value,
         "T2 sandbox capability call audit (one row per capability call)",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.SYSTEM_ONLY.value,
+        audit_only=True,
     ),
     TaskDef(
         AITaskType.TOOL_RUN.value,
         "D20 confirmed destructive tool execution audit (one row per approved call)",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.SYSTEM_ONLY.value,
+        audit_only=True,
     ),
     TaskDef(
         AITaskType.TRANSLATE.value,
         "Locale catalog + catalog-label translation batches",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.SYSTEM_ONLY.value,
     ),
     TaskDef(
         AITaskType.DECISION_TOOL_DISPATCH.value,
@@ -351,3 +384,36 @@ def task_tier(task_value: str) -> str:
 def task_capability(task_value: str) -> str:
     """Capability required by a task type."""
     return TASKS_BY_NAME[task_value].requires
+
+
+def task_scope_policy(task_value: str) -> str:
+    """Scope policy for a concrete task or capability-slot pseudo-task."""
+    if task_value in SLOT_TASKS:
+        if task_value == AICapability.EMBEDDINGS.value:
+            return TaskScopePolicy.SYSTEM_ONLY.value
+        return TaskScopePolicy.USER_OVERRIDABLE.value
+    return TASKS_BY_NAME[task_value].scope_policy
+
+
+def task_audit_only(task_value: str) -> bool:
+    """True for audit-only tasks that are never assignable."""
+    task = TASKS_BY_NAME.get(task_value)
+    return bool(task and task.audit_only)
+
+
+def is_assignable_task(task_value: str) -> bool:
+    """True for slots and non-audit tasks that may carry an assignment."""
+    if task_value in SLOT_TASKS:
+        return True
+    task = TASKS_BY_NAME.get(task_value)
+    return task is not None and not task.audit_only
+
+
+def is_user_overridable_task(task_value: str) -> bool:
+    """True when a task or slot may carry a personal override."""
+    if task_value in SLOT_TASKS and task_value not in {
+        AICapability.EMBEDDINGS.value,
+    }:
+        return True
+    task = TASKS_BY_NAME.get(task_value)
+    return bool(task and task.scope_policy == TaskScopePolicy.USER_OVERRIDABLE.value)

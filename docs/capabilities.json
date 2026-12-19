@@ -720,7 +720,7 @@
       "category": "analyze",
       "status": "shipped",
       "proofs": [
-        "Active space reports the honest backend label, model/dimension, store health, coverage and the coverage/quality gates",
+        "Active space reports backend label, model/dimension, store health, coverage and quality gates; embeddings are system-only",
         "Bounded reindex by kind, view and since timestamp with a token budget and document limit; queued runs are shown as queued, never as finished",
         "Build a token-aware v2 space beside the old one from the resolved profile, gate it on coverage and quality, retain the old space",
         "Index rebuild, vacuum, orphan sweep and failed-document retry with dry-run; the status export carries aggregates only, never raw text",

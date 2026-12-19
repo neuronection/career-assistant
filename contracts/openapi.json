@@ -51641,8 +51641,27 @@
     },
     "/api/v1/ai/tasks": {
       "get": {
-        "description": "Assignable task types.",
+        "description": "Assignable task types for a scope (personal tasks omit system-only).",
         "operationId": "tasks_api_v1_ai_tasks_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^(user|system)$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -51658,6 +51677,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Tasks",

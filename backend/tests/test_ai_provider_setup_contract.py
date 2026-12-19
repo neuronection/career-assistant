@@ -258,11 +258,13 @@ async def test_case_21_embeddings_default_gapfills_empty_slot(
     db, monkeypatch: pytest.MonkeyPatch, auth_headers
 ) -> None:
     """§15 follow-up: the preset's docs-verified embeddings default
-    gap-fills the empty `embeddings` slot (`bind_embeddings`, empty slots
-    only — never a live binding)."""
+    gap-fills the empty system `embeddings` slot (`bind_embeddings`, empty
+    slots only — never a live binding). Embeddings stay system-only."""
     user = await _current_user(db, auth_headers)
     install_catalog(monkeypatch, wire_catalog(["gpt-6.1-sol", "text-embedding-3-small"]))
-    outcome = await byok_setup.setup_provider_from_preset(db, user, "openai", "sk-key")
+    outcome = await byok_setup.setup_provider_from_preset(
+        db, user, "openai", "sk-key", scope="system"
+    )
 
     assert outcome.assigned_embeddings_model == "text-embedding-3-small"
     row = (
@@ -270,7 +272,8 @@ async def test_case_21_embeddings_default_gapfills_empty_slot(
             await db.execute(
                 select(AITaskAssignment).where(
                     AITaskAssignment.task_type == "embeddings",
-                    AITaskAssignment.user_id == user.id,
+                    AITaskAssignment.scope == "system",
+                    AITaskAssignment.user_id.is_(None),
                 )
             )
         )
@@ -297,7 +300,9 @@ async def test_case_21_embeddings_default_gapfills_empty_slot(
     await db.flush()
     row.model_id = other.id
     await db.commit()
-    outcome_two = await byok_setup.setup_provider_from_preset(db, user, "openai", "sk-key")
+    outcome_two = await byok_setup.setup_provider_from_preset(
+        db, user, "openai", "sk-key", scope="system"
+    )
     assert outcome_two.assigned_embeddings_model is None
     await db.refresh(row)
     assert row.model_id == other.id

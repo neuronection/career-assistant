@@ -51,9 +51,7 @@ class TranslationService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def translate_keys(
-        self, locale: str, entries: dict[str, str], *, user_id=None
-    ) -> dict[str, str]:
+    async def translate_keys(self, locale: str, entries: dict[str, str]) -> dict[str, str]:
         """Translate UI catalog strings; returns key -> translated value."""
         normalized = normalize_locale(locale)
         if normalized is None or normalized == SOURCE_LOCALE:
@@ -67,7 +65,7 @@ class TranslationService:
             TranslationBatch,
             _system_locale(normalized),
             f"Locale: {normalized}\nTranslate these UI strings:\n{payload}",
-            user_id=user_id,
+            user_id=None,
         )
         translated = {
             item.key: item.value
@@ -93,7 +91,7 @@ class TranslationService:
         rows = await self.db.execute(select(JobFamily).order_by(JobFamily.path).limit(limit))
         return list(rows.scalars().all())
 
-    async def _draft_jobs(self, locale: str, limit: int, user_id=None) -> int:
+    async def _draft_jobs(self, locale: str, limit: int) -> int:
         service = LabelOverlayService(self.db)
         created = 0
         jobs = await self._job_candidates(limit)
@@ -113,7 +111,7 @@ class TranslationService:
                 "Use field=label for the title, field=short_description for the "
                 "summary. Return entity_kind=job with the given ids.\n" + lines
             ),
-            user_id=user_id,
+            user_id=None,
         )
         known = {job.id: job for job in jobs}
         for item in result.items:
@@ -130,7 +128,7 @@ class TranslationService:
             created += 1
         return created
 
-    async def _draft_skills(self, locale: str, limit: int, user_id=None) -> int:
+    async def _draft_skills(self, locale: str, limit: int) -> int:
         service = LabelOverlayService(self.db)
         created = 0
         skills = await self._skill_candidates(limit)
@@ -150,7 +148,7 @@ class TranslationService:
                 "Return entity_kind=skill with the given ids; translate the label "
                 "and (when present) the description.\n" + lines
             ),
-            user_id=user_id,
+            user_id=None,
         )
         known = {skill.id for skill in skills}
         for item in result.items:
@@ -167,7 +165,7 @@ class TranslationService:
             created += 1
         return created
 
-    async def _draft_families(self, locale: str, limit: int, user_id=None) -> int:
+    async def _draft_families(self, locale: str, limit: int) -> int:
         service = LabelOverlayService(self.db)
         created = 0
         families = await self._family_candidates(limit)
@@ -187,7 +185,7 @@ class TranslationService:
                 "entity_kind=family with the given ids; translate label and "
                 "description.\n" + lines
             ),
-            user_id=user_id,
+            user_id=None,
         )
         known = {family.id for family in families}
         for item in result.items:
@@ -209,8 +207,6 @@ class TranslationService:
         locale: str,
         entity_kinds: list[LabelEntityKind],
         limit: int,
-        *,
-        user_id=None,
     ) -> dict[str, int]:
         """Draft overlays for taxonomy rows; one audited call per entity kind."""
         normalized = normalize_locale(locale)
@@ -220,10 +216,10 @@ class TranslationService:
             raise ValidationError(f"Unsupported target locale: {locale}")
         drafted = {"job": 0, "skill": 0, "family": 0}
         if LabelEntityKind.JOB in entity_kinds:
-            drafted["job"] = await self._draft_jobs(normalized, limit, user_id)
+            drafted["job"] = await self._draft_jobs(normalized, limit)
         if LabelEntityKind.SKILL in entity_kinds:
-            drafted["skill"] = await self._draft_skills(normalized, limit, user_id)
+            drafted["skill"] = await self._draft_skills(normalized, limit)
         if LabelEntityKind.FAMILY in entity_kinds:
-            drafted["family"] = await self._draft_families(normalized, limit, user_id)
+            drafted["family"] = await self._draft_families(normalized, limit)
         await self.db.commit()
         return drafted
