@@ -246,6 +246,18 @@ async def test_security_headers_present_on_route_class_refusal(client):
     assert headers["referrer-policy"] == "strict-origin-when-cross-origin"
     assert "default-src 'self'" in headers["content-security-policy"]
 
+    invalid_path = await client.get("/api/v1/cv/x/versions/1/preview//")
+    assert invalid_path.status_code == 400
+    invalid_headers = {k.lower(): v for k, v in invalid_path.headers.items()}
+    assert invalid_headers["x-content-type-options"] == "nosniff"
+    assert invalid_headers["x-frame-options"] == "DENY"
+    assert invalid_headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert invalid_headers["content-security-policy"] == (
+        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline';"
+        " script-src 'self'; connect-src 'self'; font-src 'self' data:; object-src 'none';"
+        " frame-ancestors 'none'; base-uri 'self'"
+    )
+
 
 @pytest.mark.contract  # §18.21 — web CSP strict, no eval (H2)
 async def test_web_csp_stays_strict(client):

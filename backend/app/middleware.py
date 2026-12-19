@@ -24,6 +24,7 @@ from nx_auth.ratelimit import (
     client_ip,
     mount_rate_limit,
 )
+from nx_auth.route_classes import RouteClassError, validate_request_path
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import settings
@@ -148,7 +149,11 @@ class VersionPreviewHeadersMiddleware:
         if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
-        path = str(scope.get("path") or "")
+        try:
+            path = validate_request_path(str(scope.get("path") or ""), scope.get("raw_path"))
+        except RouteClassError:
+            await self._reject_invalid_path(send)
+            return
         if not (path.startswith("/api/v1/cv/") and path.endswith("/preview")):
             await self.app(scope, receive, send)
             return
@@ -163,6 +168,26 @@ class VersionPreviewHeadersMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
+
+    @staticmethod
+    async def _reject_invalid_path(send) -> None:
+        body = b'{"detail":"invalid path"}'
+        csp = (HEADER_POLICY.web_csp or "").encode("ascii")
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 400,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", str(len(body)).encode("ascii")),
+                    (b"x-content-type-options", b"nosniff"),
+                    (b"x-frame-options", b"DENY"),
+                    (b"referrer-policy", b"strict-origin-when-cross-origin"),
+                    (b"content-security-policy", csp),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": body})
 
 
 # Profile-independent surfaces (identity-auth §15) — they must work

@@ -546,6 +546,18 @@ async def test_version_preview_renders_immutable_snapshot(
     preview = await client.get(f"/api/v1/cv/{cv['id']}/versions/1/preview", headers=auth_headers)
     assert preview.status_code == 200, preview.text
     assert "Snapshot role" in preview.text
+    preview_csp = preview.headers["content-security-policy"]
+    assert "default-src 'none'" in preview_csp
+    assert "script-src 'self'" not in preview_csp
+
+    # The version-preview middleware matches the route-class-normalized
+    # path, so the trailing-slash form keeps the restrictive preview CSP.
+    trailing = await client.get(f"/api/v1/cv/{cv['id']}/versions/1/preview/", headers=auth_headers)
+    assert trailing.status_code == 200, trailing.text
+    assert "Snapshot role" in trailing.text
+    trailing_csp = trailing.headers["content-security-policy"]
+    assert "default-src 'none'" in trailing_csp
+    assert "script-src 'self'" not in trailing_csp
 
     # mutate the profile; the old snapshot must render unchanged
     await _experience(client, auth_headers, title="Newer role")
