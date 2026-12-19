@@ -98,7 +98,7 @@ under `/settings/personas`, instance rows under `/settings/personas-admin`
   `/`); focus moves into settings on enter and returns to the app main region
   on Back; legacy redirects (`/settings/scheduler`) stay inside the shell.
 
-## AI-assisted persona localization (ADR-0087 / plan 250)
+## AI-assisted persona localization
 
 `persona_localize` is a dedicated text/structured-output AI task (default
 unassigned). Generation requires both the DB `AppSetting`
