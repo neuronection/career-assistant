@@ -4632,6 +4632,7 @@
       "scopeEmpty": "Aún no hay modelos registrados en este ámbito. Añada uno en la pestaña Modelos y asígnelo aquí.",
       "clearLabel": "Quitar asignación",
       "nonAdminNote": "Las asignaciones globales las gestiona un administrador. Configure excepciones personales para personalizar sus propios modelos de IA.",
+      "systemOnly": "Solo instancia: no se puede sobrescribir por usuario",
       "suggestedDecisionDefault": "Sugerido: {{model}} ({{provider}})",
       "decisionKindsTitle": "Tipos de decisión",
       "advancedTitle": "Avanzado: excepciones por tarea",
@@ -4705,6 +4706,7 @@
         "fillText": "Completar el modelo predeterminado de chat si está vacío",
         "fillVision": "Completar el modelo predeterminado de visión si está vacío",
         "fillStt": "Completar el modelo predeterminado de transcripción si está vacío",
+        "fillEmbeddings": "Completar el modelo predeterminado de embeddings si está vacío",
         "fillDecision": "Establecer el modelo de decisión predeterminado",
         "apply": "Aplicar configuración"
       },

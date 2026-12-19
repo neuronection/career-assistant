@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Check, Database, Eye, Loader2, Mic, Type, Volume2, Wrench, X } from "lucide-react";
 import * as aiApi from "@/api/ai";
 import type { AIProvider, ProviderPreset, ProviderSetupErrorDetail } from "@/api/ai";
-import { Button, SetupReview, type SetupReviewOptions } from "@/components/ui";
+import { Button, SetupReview, SwitchRow, type SetupReviewOptions } from "@/components/ui";
 import { apiDetail } from "@/api/client";
 import { SetupErrorPanel } from "@/components/settings/setupErrors";
 
@@ -58,6 +58,7 @@ export function ReRunSetupDialog({
   const [error, setError] = useState<ProviderSetupErrorDetail | null>(null);
   const [plainError, setPlainError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [bindEmbeddings, setBindEmbeddings] = useState(provider.scope === "system");
   const initialized = useRef(false);
 
   useEffect(() => {
@@ -96,6 +97,7 @@ export function ReRunSetupDialog({
 
   const decisionDeclared = (preset?.decision_models?.length ?? 0) > 0;
   const bindDecision = decisionDeclared && options.bindDecision;
+  const supportsEmbeddings = provider.scope === "system" && Boolean(preset?.embeddings_model);
   const nowLabel = (taskType: string) => {
     const label = assignmentLabel(taskType);
     return t("aiSettings.setup.review.now", {
@@ -155,6 +157,7 @@ export function ReRunSetupDialog({
           bind_chat: options.bindChat,
           bind_vision: options.bindVision,
           bind_stt: options.bindStt,
+          bind_embeddings: supportsEmbeddings && bindEmbeddings,
           bind_decision: bindDecision,
         },
       });
@@ -200,6 +203,14 @@ export function ReRunSetupDialog({
             footnote={t("aiSettings.setup.review.footnote")}
             onOptionsChange={setOptions}
           />
+          {supportsEmbeddings ? (
+            <SwitchRow
+              label={t("aiSettings.setup.review.fillEmbeddings")}
+              checked={bindEmbeddings}
+              onCheckedChange={setBindEmbeddings}
+              currentValue={nowLabel("embeddings")}
+            />
+          ) : null}
           <SetupErrorPanel error={error} plainError={plainError} />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={onClose}>

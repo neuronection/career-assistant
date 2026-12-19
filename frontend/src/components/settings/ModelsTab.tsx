@@ -16,6 +16,7 @@ import { beautifyId } from "@neuronection/assistant-ui/fuzzy";
 import { AI_CAPS, guessCaps } from "@/lib/aiCaps";
 
 interface ModelsTabProps {
+  scope: AIProvider["scope"];
   providers: AIProvider[];
   canManageGlobal: boolean;
   onChanged: () => void;
@@ -37,7 +38,7 @@ const CAP_ICONS = {
 
 const ADD_BATCH = 10;
 
-export function ModelsTab({ providers, canManageGlobal, onChanged }: ModelsTabProps) {
+export function ModelsTab({ scope, providers, canManageGlobal, onChanged }: ModelsTabProps) {
   const { t } = useTranslation();
   const [expandedProviderId, setExpandedProviderId] = useState<string | null>(null);
   const [models, setModels] = useState<aiApi.AIModel[]>([]);
@@ -52,12 +53,24 @@ export function ModelsTab({ providers, canManageGlobal, onChanged }: ModelsTabPr
   const [deleting, setDeleting] = useState<ModelRegistryModel | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
+  const capsForScope = useCallback(
+    (caps: string[]) =>
+      scope === "user" ? caps.filter((cap) => cap !== "embeddings") : caps,
+    [scope],
+  );
+
   const loadModels = useCallback(async () => {
     const lists = await Promise.all(
       providers.map((provider) => aiApi.fetchModels(provider.id).catch(() => [] as aiApi.AIModel[])),
     );
-    setModels(lists.flat());
-  }, [providers]);
+    setModels(
+      lists.flat().filter((m) => {
+        if (scope !== "user") return true;
+        const caps = m.caps ?? guessCaps(m.model_name);
+        return !caps.includes("embeddings");
+      }),
+    );
+  }, [providers, scope]);
 
   useEffect(() => {
     void loadModels();
@@ -88,7 +101,9 @@ export function ModelsTab({ providers, canManageGlobal, onChanged }: ModelsTabPr
         setRemote({
           state: "ready",
           error: null,
-          models: rows.map((entry) => ({ id: entry.id, caps: guessCaps(entry.id) })),
+          models: rows
+            .map((entry) => ({ id: entry.id, caps: guessCaps(entry.id) }))
+            .filter((entry) => scope !== "user" || !entry.caps.includes("embeddings")),
           retryable: true,
         });
       })
@@ -100,7 +115,7 @@ export function ModelsTab({ providers, canManageGlobal, onChanged }: ModelsTabPr
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expandedProviderId, supportsCatalog, retryTick]);
+  }, [expandedProviderId, supportsCatalog, retryTick, scope]);
 
   const handleAdd = async (providerId: string, draft: ModelRegistryDraft) => {
     setError("");
@@ -111,7 +126,7 @@ export function ModelsTab({ providers, canManageGlobal, onChanged }: ModelsTabPr
         temperature: draft.temperature ?? null,
         max_tokens: draft.maxTokens ?? null,
         reasoning_effort: draft.reasoningEffort || null,
-        caps: draft.caps,
+        caps: capsForScope(draft.caps),
         decision_transport: draft.decisionTransport ?? null,
       });
       await loadModels();
@@ -133,7 +148,7 @@ export function ModelsTab({ providers, canManageGlobal, onChanged }: ModelsTabPr
               temperature: draft.temperature ?? null,
               max_tokens: draft.maxTokens ?? null,
               reasoning_effort: draft.reasoningEffort || null,
-              caps: draft.caps,
+              caps: capsForScope(draft.caps),
             }),
           ),
         );
@@ -156,7 +171,7 @@ export function ModelsTab({ providers, canManageGlobal, onChanged }: ModelsTabPr
           : {}),
         ...(patch.temperature !== undefined ? { temperature: patch.temperature ?? null } : {}),
         ...(patch.maxTokens !== undefined ? { max_tokens: patch.maxTokens ?? null } : {}),
-        ...(patch.caps !== undefined ? { caps: patch.caps } : {}),
+        ...(patch.caps !== undefined ? { caps: capsForScope(patch.caps) } : {}),
         ...(patch.decisionTransport !== undefined
           ? { decision_transport: patch.decisionTransport || null }
           : {}),
@@ -213,7 +228,9 @@ export function ModelsTab({ providers, canManageGlobal, onChanged }: ModelsTabPr
     [models],
   );
 
-  const capDescriptors: CapabilityDescriptor[] = AI_CAPS.map((cap) => ({
+  const capDescriptors: CapabilityDescriptor[] = AI_CAPS.filter(
+    (cap) => !(scope === "user" && cap === "embeddings"),
+  ).map((cap) => ({
     value: cap,
     label: t(`aiSettings.caps.${cap}`, {
       defaultValue: cap.charAt(0).toUpperCase() + cap.slice(1),
@@ -230,7 +247,11 @@ export function ModelsTab({ providers, canManageGlobal, onChanged }: ModelsTabPr
         providers={registryProviders}
         models={registryModels}
         caps={capDescriptors}
-        standaloneCaps={["embeddings", "stt", "tts", "decision"]}
+        standaloneCaps={
+          scope === "user"
+            ? ["stt", "tts", "decision"]
+            : ["embeddings", "stt", "tts", "decision"]
+        }
         standaloneLabel={t("aiSettings.models.standaloneLabel")}
         capImplications={{ vision: ["text"], tools: ["text"] }}
         defaultCaps={(provider) =>

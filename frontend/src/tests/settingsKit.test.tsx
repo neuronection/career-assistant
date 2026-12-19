@@ -313,6 +313,8 @@ describe("SettingsShell glue (app)", () => {
       </MemoryRouter>,
     );
     expect(screen.queryByText("Storage")).not.toBeInTheDocument();
+    expect(screen.getByText("My AI Configuration")).toBeInTheDocument();
+    expect(screen.getByText("Instance AI")).toBeInTheDocument();
     expect(
       container.querySelectorAll('[data-as="settings-shell-navitem"]').length
     ).toBe(14);
