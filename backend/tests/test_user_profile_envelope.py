@@ -210,6 +210,59 @@ async def test_missing_default_profile_falls_back_without_writing(client, auth_h
     assert (await db.scalar(select(Profile).where(Profile.user_id == user_id))) is None
 
 
+async def test_missing_default_fallback_timestamp_is_stable_across_failed_login(
+    client, auth_headers, db
+):
+    from uuid import UUID
+
+    from sqlalchemy import delete, select
+
+    from app.models.user_model import Profile, User
+
+    user_id = UUID(user_id_from_headers(auth_headers))
+    await db.execute(delete(Profile).where(Profile.id == UUID(auth_headers["X-Profile-Id"])))
+    await db.commit()
+
+    user_row = (await db.execute(select(User).where(User.id == user_id))).scalars().one()
+    before = await _get_envelope(client, auth_headers)
+    fallback_at = datetime.fromisoformat(before["updatedAt"].replace("Z", "+00:00"))
+    assert fallback_at == user_row.created_at
+
+    updated_before = user_row.updated_at
+    auth_kit().users.set_login_failures(str(user_id), 1, None)
+    await db.refresh(user_row)
+    # Precondition: the login-failure write moves users.updated_at; the
+    # missing-Default fallback must not follow it.
+    assert user_row.updated_at != updated_before
+    after = await _get_envelope(client, auth_headers)
+    assert after["updatedAt"] == before["updatedAt"]
+    assert after["details"] == before["details"]
+
+
+async def test_legacy_basics_are_projected_into_tightened_schema(client, auth_headers, db):
+    """Dirty stored basics are sanitized to the tightened family envelope."""
+    from uuid import UUID
+
+    from app.models.user_model import Profile
+
+    profile = await db.get(Profile, UUID(auth_headers["X-Profile-Id"]))
+    profile.basics = {
+        "full_name": "X" * 300,
+        "headline": "B" * 2500,
+        "timezone": "UTC+02:00",
+        "links": [{"kind": "other", "url": "ftp://example.com/x", "label": "FTP"}],
+    }
+    await db.commit()
+
+    doc = await _get_envelope(client, auth_headers)
+    assert doc["displayName"] == "X" * 160
+    assert doc["fullName"] == "X" * 200
+    assert doc["bio"] == "B" * 2000
+    assert doc["timezone"] is None
+    assert doc["links"] == []
+    assert doc["avatarUrl"] is None
+
+
 async def test_failed_login_does_not_move_updated_at(client, auth_headers):
     before = await _get_envelope(client, auth_headers)
     # Login-failure bookkeeping writes users.updated_at and nothing on the
