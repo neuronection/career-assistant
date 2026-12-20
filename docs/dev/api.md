@@ -107,7 +107,11 @@ Account profile (`/api/v1/me/profile`): `GET` returns the read-only family
 user-profile envelope (schema 1) built from the account identity and the user's
 **Default** profile. It is user-scoped, needs no `X-Profile-Id` (an active or
 foreign header is ignored), and never writes; the rich `GET/PUT
-/api/v1/profile` editor remains the write surface.
+/api/v1/profile` editor remains the write surface. `updatedAt` is the Default
+profile's `updated_at`; if the Default row is missing (data bug), the entry
+falls back to the immutable account `created_at` rather than `users.updated_at`,
+so login-failure bookkeeping cannot move it. `avatarUrl` stays `null` until
+Career's thin avatar route lands (plan 86b follow-up).
 
 User preferences (`/api/v1/me`): `GET/PUT/DELETE
 /provider-subscriptions/{provider_id}` (enabled, mode all/selected,

@@ -260,10 +260,11 @@ def _profile_envelope(user, profile) -> UserProfileEnvelope:
     details: dict = {"schemaVersion": 1, "product": "career"}
     if profile is not None:
         details["profileId"] = str(profile.id)
-    # Only the Default profile's timestamp is profile-relevant; users
-    # .updated_at moves on login-failure bookkeeping, so it is used only
-    # in the degenerate missing-Default fallback.
-    updated_at = profile.updated_at if profile is not None else user.updated_at
+    # Only the Default profile's timestamp is profile-relevant. When the
+    # Default row is missing (data bug), fall back to the immutable account
+    # creation stamp rather than users.updated_at, which login-failure
+    # bookkeeping moves.
+    updated_at = profile.updated_at if profile is not None else user.created_at
     return UserProfileEnvelope(
         user_id=str(user.id),
         display_name=display_name,
