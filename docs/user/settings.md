@@ -79,7 +79,10 @@ page links administrators straight to the instance surface.
 The shared AI setup every user inherits. Admins manage instance-scope
 providers, models and task assignments here; the personal page never manages
 these rows. The surface is admin-gated: hidden from non-admin navigation and
-guarded on direct URL entry.
+guarded on direct URL entry. On the desktop app the single-owner implicit
+administrator sees both **My AI Configuration** (`/settings/ai`) and this
+instance page (`/settings/ai-admin`); those two AI surfaces remain in the
+desktop rail and are reachable there.
 
 A fresh production install starts unconfigured; AI endpoints answer `503`
 until the caller's personal provider or an instance provider is configured.
@@ -290,7 +293,11 @@ shared out of band) and forced sign-out. Guard rails hold: you cannot
 change your own role or status, and the last admin cannot be demoted or
 disabled. The web deployment registers its first user as the instance
 admin; the desktop app runs single-owner (DIM) with no user management
-needed. The native desktop window bootstraps that owner session with a
+needed. **Users**, **Instance personas** and **Storage** are web-only admin
+pages: on desktop they are hidden from the settings rail and direct URL deep
+links (including nested routes) redirect to **Account**, while local-owner
+admin pages (Tools, Taxonomy, Companies, Audit & monitoring) stay available.
+The native desktop window bootstraps that owner session with a
 one-time code handed over by the app shell (never stored in the URL or
 browser storage); the system-browser `web` mode has no bridge, so a fresh
 profile starts authenticated and uses the normal login/register screen

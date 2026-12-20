@@ -1,6 +1,11 @@
 import { useContext, useEffect, useRef } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { settingsNav, type SettingsNavItem } from "@/config/settingsNav";
+import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
+import {
+  DESKTOP_SETTINGS_FALLBACK,
+  isDesktopHiddenSettingsPath,
+  settingsNav,
+  type SettingsNavItem,
+} from "@/config/settingsNav";
 import { isDesktop } from "@/lib/desktop";
 import { SettingsReturnContext } from "@/lib/settingsReturn";
 import { useAuthStore } from "@/stores/authStore";
@@ -45,6 +50,7 @@ export function SettingsShell() {
   const returnPath = useContext(SettingsReturnContext);
   const shellRef = useRef<HTMLDivElement>(null);
   const desktop = isDesktop();
+  const hiddenOnDesktop = desktop && isDesktopHiddenSettingsPath(location.pathname);
   const visibleNav = settingsNav.filter(
     (item) =>
       (!item.adminOnly || user?.is_admin) &&
@@ -76,9 +82,15 @@ export function SettingsShell() {
       root?.querySelector<HTMLElement>('[data-as="settings-shell-back"]');
     target?.focus({ preventScroll: true });
     // Focus moves into the focused shell on enter (plan 251). The shell stays
-    // mounted between settings sections, so only the initial enter moves it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    // mounted between settings sections, so only the initial enter (or a
+    // desktop-hidden deep link redirecting to its fallback) moves it.
+  }, [hiddenOnDesktop]);
+
+  // Desktop-hidden surfaces are web-only: a hand-written deep link never
+  // mounts the page (the shell guard mirrors the nav filter).
+  if (hiddenOnDesktop) {
+    return <Navigate to={DESKTOP_SETTINGS_FALLBACK} replace />;
+  }
 
   return (
     <div className="ca-settings-shell" ref={shellRef}>

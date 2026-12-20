@@ -107,7 +107,10 @@ header.
 ## For administrators
 
 **Settings → Instance personas** is the system-scope surface (the settings
-entry is hidden for non-admins, and the direct URL redirects). It lists only
+entry is hidden for non-admins, and the direct URL redirects). It is a
+web-only multi-user admin surface: on the single-owner desktop app it is
+hidden from the settings rail and `/settings/personas-admin` deep links
+redirect to Account. It lists only
 system rows in the same card grid, with a **Draft pending** badge when an
 unpublished draft exists, and publish (for drafts), archive, duplicate,
 default/lock and version-history actions. Duplicate is hidden for draft-backed

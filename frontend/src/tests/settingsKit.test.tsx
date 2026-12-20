@@ -275,6 +275,11 @@ describe("SettingsShell glue (app)", () => {
       container.querySelectorAll('[data-as="settings-shell-navitem"]').length
     ).toBe(7);
     expect(screen.getByText("account body")).toBeInTheDocument();
+    expect(screen.getByText("My AI Configuration")).toBeInTheDocument();
+    expect(screen.queryByText("Instance AI")).not.toBeInTheDocument();
+    expect(screen.queryByText("Instance personas")).not.toBeInTheDocument();
+    expect(screen.queryByText("Users")).not.toBeInTheDocument();
+    expect(screen.queryByText("Storage")).not.toBeInTheDocument();
     await expectNoA11yViolations(container);
   });
 
@@ -295,10 +300,15 @@ describe("SettingsShell glue (app)", () => {
     expect(
       container.querySelectorAll('[data-as="settings-shell-navitem"]').length
     ).toBe(15);
+    expect(screen.getByText("My AI Configuration")).toBeInTheDocument();
+    expect(screen.getByText("Instance AI")).toBeInTheDocument();
+    expect(screen.getByText("Instance personas")).toBeInTheDocument();
+    expect(screen.getByText("Users")).toBeInTheDocument();
+    expect(screen.getByText("Storage")).toBeInTheDocument();
     await expectNoA11yViolations(container);
   });
 
-  it("hides the web-only storage entry in the desktop shell", async () => {
+  it("hides the web-only admin entries in the desktop shell while keeping both AI surfaces", async () => {
     desktopEnv.value = true;
     useAuthStore.setState({
       user: { id: "u1", email: "a@b.c", full_name: "A", is_admin: true } as never,
@@ -313,12 +323,117 @@ describe("SettingsShell glue (app)", () => {
       </MemoryRouter>,
     );
     expect(screen.queryByText("Storage")).not.toBeInTheDocument();
+    expect(screen.queryByText("Users")).not.toBeInTheDocument();
+    expect(screen.queryByText("Instance personas")).not.toBeInTheDocument();
     expect(screen.getByText("My AI Configuration")).toBeInTheDocument();
     expect(screen.getByText("Instance AI")).toBeInTheDocument();
+    // Local/owner admin surfaces stay visible on desktop (tools, taxonomy,
+    // companies, audit) — only web-only admin pages are hidden.
+    expect(screen.getByText("Tools")).toBeInTheDocument();
+    expect(screen.getByText("Taxonomy")).toBeInTheDocument();
+    expect(screen.getByText("Companies")).toBeInTheDocument();
+    expect(screen.getByText("Audit & monitoring")).toBeInTheDocument();
     expect(
       container.querySelectorAll('[data-as="settings-shell-navitem"]').length
-    ).toBe(14);
+    ).toBe(12);
   });
+
+  it.each([
+    ["/settings/ai", "personal ai body", "My AI Configuration"],
+    ["/settings/ai-admin", "system ai body", "Instance AI"],
+  ])(
+    "desktop owner reaches %s alongside both AI nav entries",
+    async (entry, bodyText, activeLabel) => {
+      desktopEnv.value = true;
+      useAuthStore.setState({
+        user: { id: "u1", email: "a@b.c", full_name: "A", is_admin: true } as never,
+      } as never);
+      render(
+        <MemoryRouter initialEntries={[entry]}>
+          <Routes>
+            <Route path="/settings" element={<AppSettingsShell />}>
+              <Route path="account" element={<p>account body</p>} />
+              <Route path="ai" element={<p>personal ai body</p>} />
+              <Route path="ai-admin" element={<p>system ai body</p>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>,
+      );
+      expect(await screen.findByText(bodyText)).toBeInTheDocument();
+      expect(screen.getByText("My AI Configuration")).toBeInTheDocument();
+      expect(screen.getByText("Instance AI")).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: new RegExp(activeLabel) }),
+      ).toHaveAttribute("aria-current", "page");
+    },
+  );
+
+  it.each([
+    ["/settings/users", "users body"],
+    ["/settings/personas-admin", "instance personas body"],
+    ["/settings/personas-admin/new", "admin persona editor body"],
+    ["/settings/storage", "storage body"],
+  ])(
+    "desktop blocks the web-only direct URL %s and falls back to account",
+    async (entry, hiddenBody) => {
+      desktopEnv.value = true;
+      useAuthStore.setState({
+        user: { id: "u1", email: "a@b.c", full_name: "A", is_admin: true } as never,
+      } as never);
+      render(
+        <MemoryRouter initialEntries={[entry]}>
+          <Routes>
+            <Route path="/settings" element={<AppSettingsShell />}>
+              <Route path="account" element={<p>account body</p>} />
+              <Route path="users" element={<p>users body</p>} />
+              <Route
+                path="personas-admin"
+                element={<p>instance personas body</p>}
+              />
+              <Route
+                path="personas-admin/new"
+                element={<p>admin persona editor body</p>}
+              />
+              <Route path="storage" element={<p>storage body</p>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>,
+      );
+      expect(await screen.findByText("account body")).toBeInTheDocument();
+      expect(screen.queryByText(hiddenBody)).not.toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    ["/settings/users", "users body"],
+    ["/settings/personas-admin", "instance personas body"],
+    ["/settings/storage", "storage body"],
+  ])(
+    "web admin still reaches %s directly",
+    async (entry, bodyText) => {
+      desktopEnv.value = false;
+      useAuthStore.setState({
+        user: { id: "u1", email: "a@b.c", full_name: "A", is_admin: true } as never,
+      } as never);
+      render(
+        <MemoryRouter initialEntries={[entry]}>
+          <Routes>
+            <Route path="/settings" element={<AppSettingsShell />}>
+              <Route path="account" element={<p>account body</p>} />
+              <Route path="users" element={<p>users body</p>} />
+              <Route
+                path="personas-admin"
+                element={<p>instance personas body</p>}
+              />
+              <Route path="storage" element={<p>storage body</p>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>,
+      );
+      expect(await screen.findByText(bodyText)).toBeInTheDocument();
+      expect(screen.queryByText("account body")).not.toBeInTheDocument();
+    },
+  );
 });
 
 describe("useSettingsDraft", () => {
