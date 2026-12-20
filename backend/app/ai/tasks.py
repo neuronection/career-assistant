@@ -32,7 +32,7 @@ class TaskDef:
     description: str
     requires: str
     tier: str
-    scope_policy: str = TaskScopePolicy.USER_OVERRIDABLE.value
+    scope_policy: str
     audit_only: bool = False
 
 
@@ -42,18 +42,21 @@ TASK_DEFS: list[TaskDef] = [
         "Assessment question generation",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.TEMPLATE_DESIGN.value,
         "Assessment template drafting",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.PROFILE_ANALYZE.value,
         "Profile analysis into structured insights",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.JOB_GENERATE.value,
@@ -95,36 +98,42 @@ TASK_DEFS: list[TaskDef] = [
         "Per-user job match score with rationale + prerequisites",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.UNIVERSITY_PARSE.value,
         "University catalog / admission-baseline parsing",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.CHAT.value,
         "Catalog-grounded chatbot",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.ASSIST.value,
         "Contextual Ask-AI popup answers",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.PATH_SUGGEST.value,
         "Career path suggestions from the catalog graph",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.PATH_DRAFT.value,
         "Chat career-path draft flow (grounded, review-first)",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.POSTING_MAP.value,
@@ -166,36 +175,42 @@ TASK_DEFS: list[TaskDef] = [
         "Express target-mode archetype resolution",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.CV_OCR.value,
         "CV page OCR into text (vision)",
         AICapability.VISION.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.CV_PARSE.value,
         "CV field extraction with evidence quotes",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.CV_TEMPLATE_DESIGN.value,
         "CV template block drafting",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.CV_TEMPLATE_REVIEW.value,
         "CV visual review critique",
         AICapability.VISION.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.CV_TEMPLATE_PICK.value,
         "Rank template candidates for a new CV with one-line reasons",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.CV_BUILD_REVIEW.value,
@@ -203,36 +218,42 @@ TASK_DEFS: list[TaskDef] = [
         "of the rendered draft with suggested builder ops",
         AICapability.VISION.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.CV_SUGGEST.value,
         "CV writing proposals (summary, bullets, compaction, tailoring)",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.CV_COVER_LETTER.value,
         "Cover-letter drafting grounded in the evidence allowlist",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.CV_BUILDER_CHAT.value,
         "CV builder copilot: structured builder operations from chat",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.CV_DRAFT.value,
         "One-shot CV drafting: section plan + grounded section texts",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.CV_SYNTH.value,
         "Synthesized CV variants: grounded summarize/detail/restyle/postings/translations",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.CATALOG_ENRICH.value,
@@ -246,42 +267,49 @@ TASK_DEFS: list[TaskDef] = [
         "Chat session title from the first message",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.CHAT_OPS.value,
         "Grounded profile-op drafting for chat edit requests (plan 99)",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.AUTOPILOT_RUN.value,
         "Autopilot search planning/curation for a career goal",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.TRANSCRIBE.value,
         "Dictation audio transcription",
         AICapability.STT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.INTERVIEW_PLAN.value,
         "Mock-interview question plan from a posting extract or archetype",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.INTERVIEW_TURN.value,
         "Interview practice turn: answer feedback + next question",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.INTERVIEW_DEBRIEF.value,
         "Interview debrief narrative over the rubric aggregate",
         AICapability.TEXT.value,
         AITaskTier.STRONG.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.EMBED.value,
@@ -333,24 +361,28 @@ TASK_DEFS: list[TaskDef] = [
         "Decision model slot: tool dispatch",
         AICapability.DECISION.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.DECISION_BOOLEAN_GATE.value,
         "Decision model slot: boolean gate",
         AICapability.DECISION.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.DECISION_CHOICE.value,
         "Decision model slot: choice",
         AICapability.DECISION.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.DECISION_SCORE.value,
         "Decision model slot: score",
         AICapability.DECISION.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     # ADR-0036: the decision default slot — one model serving all kinds
     # unless a kind overrides it.
@@ -359,12 +391,14 @@ TASK_DEFS: list[TaskDef] = [
         "One decision model serving every decision kind.",
         AICapability.DECISION.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
     TaskDef(
         AITaskType.PERSONA_LOCALIZE.value,
         "Draft localized persona metadata (name, description, language notes)",
         AICapability.TEXT.value,
         AITaskTier.FAST.value,
+        scope_policy=TaskScopePolicy.USER_OVERRIDABLE.value,
     ),
 ]
 

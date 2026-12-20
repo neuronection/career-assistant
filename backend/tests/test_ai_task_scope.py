@@ -1,5 +1,6 @@
 """Task-scope policy (plan 260 T4): system-only vs user-overridable tasks."""
 
+from dataclasses import MISSING, fields
 from uuid import UUID
 
 import pytest
@@ -8,19 +9,23 @@ from sqlalchemy import select
 
 from app.ai import mock_chat  # noqa: F401 - registers deterministic fixtures
 from app.ai.agents.posting_mapper import PostingSkillExtract
-from app.ai.gateway import ainvoke_structured
+from app.ai.agents.smart_search import SmartSearchSpec, build_smart_search_prompt
+from app.ai.gateway import _effective_user_id, ainvoke_structured, embed_texts
 from app.ai.providers import setup as byok_setup
 from app.ai.providers.resolution import known_task_types, resolve_task_model
+from app.ai.schemas import ChatReply
 from app.ai.tasks import (
     TASK_DEFS,
     TASKS_BY_NAME,
+    TaskDef,
     TaskScopePolicy,
     is_assignable_task,
     task_audit_only,
     task_scope_policy,
 )
 from app.core.encryption import encrypt_secret
-from app.models.ai_model import AIGeneration
+from app.core.errors import DomainError
+from app.models.ai_model import AIBudget, AIGeneration
 from app.models.ai_provider_model import AIModel, AIProvider, AITaskAssignment
 from app.models.enums import AITaskType
 from app.models.user_model import User
@@ -119,6 +124,15 @@ def test_task_registry_declares_scope_policy_table() -> None:
     assert {t.task for t in TASK_DEFS} == {t.value for t in AITaskType}
     for task_def in TASK_DEFS:
         assert task_def.scope_policy in allowed
+        assert task_def.scope_policy in {
+            TaskScopePolicy.SYSTEM_ONLY.value,
+            TaskScopePolicy.USER_OVERRIDABLE.value,
+        }
+    scope_field = next(field for field in fields(TaskDef) if field.name == "scope_policy")
+    assert scope_field.default is MISSING
+    assert scope_field.default_factory is MISSING
+    with pytest.raises(TypeError):
+        TaskDef("unscoped", "no policy", "text", "fast")  # type: ignore[call-arg]
     assert {t.task for t in TASK_DEFS if t.scope_policy == "system_only"} == SYSTEM_ONLY_TASKS
     assert {t.task for t in TASK_DEFS if t.audit_only} == AUDIT_ONLY_TASKS
     assert AUDIT_ONLY_TASKS <= SYSTEM_ONLY_TASKS
@@ -134,6 +148,16 @@ def test_task_registry_declares_scope_policy_table() -> None:
     for slot in ("text", "vision", "stt", "tts"):
         assert task_scope_policy(slot) == "user_overridable"
         assert is_assignable_task(slot) is True
+
+
+def test_effective_user_id_follows_registry_scope_policy() -> None:
+    user_id = UUID(int=7)
+    for task_def in TASK_DEFS:
+        expected = None if task_def.scope_policy == TaskScopePolicy.SYSTEM_ONLY.value else user_id
+        assert _effective_user_id(task_def.task, user_id) == expected
+    assert _effective_user_id("embeddings", user_id) is None
+    for slot in ("text", "vision", "stt", "tts"):
+        assert _effective_user_id(slot, user_id) == user_id
 
 
 def test_known_task_types_expose_and_filter_scope() -> None:
@@ -258,7 +282,32 @@ async def test_user_overridable_task_still_uses_personal_override(db) -> None:
     assert resolved.source == "user:match_score"
 
 
-async def test_gateway_system_only_task_keeps_system_resolution(db) -> None:
+async def test_direct_record_audit_only_tasks_drop_caller_account(db) -> None:
+    from app.ai.gateway import _record
+
+    user = await _mk_user(db, "scope-audit-record@example.com")
+    for task in sorted(AUDIT_ONLY_TASKS):
+        row = await _record(
+            db,
+            user.id,
+            AITaskType(task),
+            "provider",
+            f"prompt-{task}",
+            None,
+            None,
+            None,
+            1.0,
+            "ok",
+        )
+        assert row.user_id is None
+
+
+async def test_gateway_system_only_task_keeps_system_resolution(
+    db, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.config import settings
+    from app.middleware import RATE_LIMIT_POLICY
+
     user = await _mk_user(db, "scope-gateway@example.com")
     sys_provider, sys_model = await _mk_provider_model(
         db, scope="system", user=None, provider_name="System", model_name="system-map"
@@ -272,6 +321,33 @@ async def test_gateway_system_only_task_keeps_system_resolution(db) -> None:
     )
     await _assign(db, sys_provider, sys_model, task_type="posting_map", scope="system")
     await _assign(db, user_provider, user_model, task_type="posting_map", scope="user", user=user)
+    # Defense in depth: even a caller that passes user_id gets no per-user
+    # rate bucket, user budget or audit attribution on a system-only task.
+    monkeypatch.setattr(settings, "ratelimit_ai", 1)
+    assert await RATE_LIMIT_POLICY.hit(f"ai:user:{user.id}", limit=1) is None
+    db.add(
+        AIGeneration(
+            user_id=user.id,
+            task_type="assist",
+            provider="openai_compatible",
+            model="user-map",
+            prompt="seed",
+            output={"answer": "x"},
+            tokens_in=1000,
+            tokens_out=0,
+            latency_ms=1.0,
+            status="ok",
+        )
+    )
+    db.add(
+        AIBudget(
+            name="user-only cap",
+            task_type=None,
+            user_id=user.id,
+            window="day",
+            max_tokens=10,
+        )
+    )
     await db.commit()
 
     await ainvoke_structured(
@@ -295,6 +371,203 @@ async def test_gateway_system_only_task_keeps_system_resolution(db) -> None:
     )
     assert row is not None
     assert row.model == "system-map"
+    assert row.user_id is None
+
+    # The shared (account-less) task budget still applies.
+    db.add(
+        AIGeneration(
+            user_id=None,
+            task_type=AITaskType.POSTING_MAP.value,
+            provider="mock",
+            model="system-map",
+            prompt="seed",
+            output={"skill_keys": []},
+            tokens_in=10,
+            tokens_out=0,
+            latency_ms=1.0,
+            status="ok",
+        )
+    )
+    db.add(
+        AIBudget(
+            name="shared posting cap",
+            task_type=AITaskType.POSTING_MAP.value,
+            user_id=None,
+            window="day",
+            max_tokens=1,
+        )
+    )
+    await db.commit()
+    with pytest.raises(DomainError, match="shared posting cap"):
+        await ainvoke_structured(
+            db,
+            AITaskType.POSTING_MAP,
+            PostingSkillExtract,
+            system="s",
+            user='CONTEXT_JSON: {"title": "x", "posting_text": "", "skill_taxonomy": []}',
+            user_id=user.id,
+        )
+
+
+async def test_gateway_smart_search_and_embed_ignore_caller_account(
+    db, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.config import settings
+    from app.middleware import RATE_LIMIT_POLICY
+
+    user = await _mk_user(db, "scope-smart-embed@example.com")
+    sys_provider, sys_model = await _mk_provider_model(
+        db,
+        scope="system",
+        user=None,
+        provider_name="System",
+        model_name="system-any",
+        caps=["text", "embeddings"],
+    )
+    await _assign(db, sys_provider, sys_model, task_type="smart_search", scope="system")
+    await _assign(db, sys_provider, sys_model, task_type="embed", scope="system")
+    monkeypatch.setattr(settings, "ratelimit_ai", 1)
+    assert await RATE_LIMIT_POLICY.hit(f"ai:user:{user.id}", limit=1) is None
+    db.add(
+        AIGeneration(
+            user_id=user.id,
+            task_type="assist",
+            provider="openai_compatible",
+            model="user-map",
+            prompt="seed",
+            output={"answer": "x"},
+            tokens_in=1000,
+            tokens_out=0,
+            latency_ms=1.0,
+            status="ok",
+        )
+    )
+    db.add(
+        AIBudget(
+            name="user-smart-embed cap",
+            task_type=None,
+            user_id=user.id,
+            window="day",
+            max_tokens=10,
+        )
+    )
+    await db.commit()
+
+    await ainvoke_structured(
+        db,
+        AITaskType.SMART_SEARCH,
+        SmartSearchSpec,
+        system="s",
+        user=build_smart_search_prompt("remote junior python roles"),
+        user_id=user.id,
+    )
+    vectors = await embed_texts(db, ["embed me"], user.id)
+    assert vectors
+    rows = (
+        (
+            await db.execute(
+                select(AIGeneration)
+                .where(
+                    AIGeneration.task_type.in_(
+                        (AITaskType.SMART_SEARCH.value, AITaskType.EMBED.value)
+                    )
+                )
+                .order_by(AIGeneration.created_at.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert {row.task_type for row in rows} == {
+        AITaskType.SMART_SEARCH.value,
+        AITaskType.EMBED.value,
+    }
+    assert all(row.user_id is None for row in rows)
+
+
+async def test_user_overridable_task_keeps_user_account(
+    db, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.config import settings
+    from app.middleware import RATE_LIMIT_POLICY
+
+    user = await _mk_user(db, "scope-user-account@example.com")
+    sys_provider, sys_model = await _mk_provider_model(
+        db, scope="system", user=None, provider_name="System", model_name="system-chat"
+    )
+    await _assign(db, sys_provider, sys_model, task_type="assist", scope="system")
+    await db.commit()
+
+    monkeypatch.setattr(settings, "ratelimit_ai", 1)
+    assert await RATE_LIMIT_POLICY.hit(f"ai:user:{user.id}", limit=1) is None
+    with pytest.raises(DomainError, match="rate limit"):
+        await ainvoke_structured(
+            db,
+            AITaskType.ASSIST,
+            ChatReply,
+            system="s",
+            user="CONTEXT_JSON: {}",
+            user_id=user.id,
+        )
+
+    monkeypatch.setattr(settings, "ratelimit_ai", 0)
+    db.add(
+        AIGeneration(
+            user_id=user.id,
+            task_type="assist",
+            provider="openai_compatible",
+            model="system-chat",
+            prompt="seed",
+            output={"answer": "x"},
+            tokens_in=1000,
+            tokens_out=0,
+            latency_ms=1.0,
+            status="ok",
+        )
+    )
+    budget = AIBudget(
+        name="user assist cap",
+        task_type="assist",
+        user_id=user.id,
+        window="day",
+        max_tokens=10,
+    )
+    db.add(budget)
+    await db.commit()
+    with pytest.raises(DomainError, match="user assist cap"):
+        await ainvoke_structured(
+            db,
+            AITaskType.ASSIST,
+            ChatReply,
+            system="s",
+            user="CONTEXT_JSON: {}",
+            user_id=user.id,
+        )
+
+    await db.delete(budget)
+    await db.commit()
+    result = await ainvoke_structured(
+        db,
+        AITaskType.ASSIST,
+        ChatReply,
+        system="s",
+        user="CONTEXT_JSON: {}",
+        user_id=user.id,
+    )
+    assert isinstance(result, ChatReply)
+    row = (
+        (
+            await db.execute(
+                select(AIGeneration).where(
+                    AIGeneration.task_type == AITaskType.ASSIST.value,
+                    AIGeneration.prompt == "CONTEXT_JSON: {}",
+                )
+            )
+        )
+        .scalars()
+        .first()
+    )
+    assert row is not None
     assert row.user_id == user.id
 
 
@@ -583,6 +856,27 @@ async def test_system_callers_pass_no_user_owner(db, monkeypatch: pytest.MonkeyP
     translated = await TranslationService(db).translate_keys("de", {"k": "Key"})
     assert seen["translate"] is None
     assert translated == {"k": "v"}
+
+    from app.services.postings import smart_search_service
+    from app.services.vector_index_service import gateway_embedder
+
+    async def fake_smart_search(db_arg, task, schema, system, user, **kwargs):
+        seen["smart_search"] = (task, kwargs.get("user_id"))
+        return SmartSearchSpec()
+
+    monkeypatch.setattr("app.ai.gateway.ainvoke_structured", fake_smart_search)
+    await smart_search_service.run_smart_search(
+        db, UUID("00000000-0000-0000-0000-000000000260"), "unique uncached system query"
+    )
+    assert seen["smart_search"] == (AITaskType.SMART_SEARCH, None)
+
+    async def fake_embed(db_arg, texts, **kwargs):
+        seen["embed"] = kwargs.get("user_id")
+        return [[0.0] for _ in texts]
+
+    monkeypatch.setattr("app.ai.gateway.embed_texts", fake_embed)
+    await gateway_embedder(db)(["embed text"])
+    assert seen["embed"] is None
 
 
 async def test_persona_localize_admin_path_ignores_personal_override(

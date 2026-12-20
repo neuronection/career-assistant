@@ -94,8 +94,14 @@ class RunRef(BaseModel):
     fallback_to: str | None = None
 
 
-def _gateway_user_id(task_value: str, user_id):
-    """Resolution/pack owner for a task (``None`` for system-only tasks)."""
+def _effective_user_id(task_value: str, user_id):
+    """Effective account for a task (``None`` for system-only tasks).
+
+    System-only tasks have no account: no per-user rate bucket, no user
+    budget and no ``ai_generations.user_id`` attribution. The gateway
+    normalizes the caller-supplied id before any of those seams so a stray
+    caller id can never leak into them.
+    """
     from app.ai.tasks import TaskScopePolicy, task_scope_policy
 
     try:
@@ -412,6 +418,7 @@ async def _record(
     from app.ai.tasks import task_tier
     from app.models.ai_model import AIPriceOverride
 
+    user_id = _effective_user_id(task.value, user_id)
     provider_key = None
     is_local = False
     if resolved is not None:
@@ -586,6 +593,7 @@ async def ainvoke_structured[T: BaseModel](
     """
     from app.ai.providers.resolution import resolve_task_model
 
+    user_id = _effective_user_id(task.value, user_id)
     if user_id is not None and settings.ratelimit_ai > 0:
         from app.core.errors import DomainError
         from app.middleware import RATE_LIMIT_POLICY
@@ -596,8 +604,7 @@ async def ainvoke_structured[T: BaseModel](
         if retry_after is not None:
             raise DomainError(f"AI rate limit reached; retry in {retry_after}s")
 
-    resolution_user_id = _gateway_user_id(task.value, user_id)
-    resolved = await resolve_task_model(db, task.value, resolution_user_id)
+    resolved = await resolve_task_model(db, task.value, user_id)
     run_id = run.id if run is not None else None
     run_stage = run.stage if run is not None else None
     attribution = _attribution(run)
@@ -659,7 +666,7 @@ async def ainvoke_structured[T: BaseModel](
     from app.ai.prompt_versions import prompt_version
     from app.ai.tracing import sink
 
-    pack = await resolve_pack(db, task.value, user_id=resolution_user_id)
+    pack = await resolve_pack(db, task.value, user_id=user_id)
     effective_system = compose_system(system, pack)
     attempts = 3 if resolved.provider_type != "mock" else 1
     last_error = ""
@@ -843,6 +850,7 @@ async def ainvoke_agent(
     """
     from app.ai.providers.resolution import resolve_task_model
 
+    user_id = _effective_user_id(task.value, user_id)
     if user_id is not None and settings.ratelimit_ai > 0:
         from app.core.errors import DomainError
         from app.middleware import RATE_LIMIT_POLICY
@@ -853,8 +861,7 @@ async def ainvoke_agent(
         if retry_after is not None:
             raise DomainError(f"AI rate limit reached; retry in {retry_after}s")
 
-    resolution_user_id = _gateway_user_id(task.value, user_id)
-    resolved = await resolve_task_model(db, task.value, resolution_user_id)
+    resolved = await resolve_task_model(db, task.value, user_id)
     run_id = run.id if run is not None else None
     run_stage = run.stage if run is not None else None
     attribution = _attribution(run)
@@ -913,7 +920,7 @@ async def ainvoke_agent(
     await enforce_budgets(db, task, user_id)
     from app.ai.packs import compose_system, resolve_pack
 
-    pack = await resolve_pack(db, task.value, user_id=resolution_user_id)
+    pack = await resolve_pack(db, task.value, user_id=user_id)
     effective_system = compose_system(system, pack)
     attempts = 3 if resolved.provider_type != "mock" else 1
     last_error = ""
@@ -1059,6 +1066,7 @@ class StructuredStream:
     ):
         from app.ai.providers.resolution import resolve_task_model
 
+        user_id = _effective_user_id(task.value, user_id)
         if user_id is not None and settings.ratelimit_ai > 0:
             from app.core.errors import DomainError
             from app.middleware import RATE_LIMIT_POLICY
@@ -1070,8 +1078,7 @@ class StructuredStream:
             if retry_after is not None:
                 raise DomainError(f"AI rate limit reached; retry in {retry_after}s")
 
-        resolution_user_id = _gateway_user_id(task.value, user_id)
-        resolved = await resolve_task_model(db, task.value, resolution_user_id)
+        resolved = await resolve_task_model(db, task.value, user_id)
         run_id = run.id if run is not None else None
         run_stage = run.stage if run is not None else None
         attribution = _attribution(run)
@@ -1093,9 +1100,7 @@ class StructuredStream:
         await enforce_budgets(db, task, user_id)
         from app.ai.packs import compose_system, resolve_pack
 
-        pack = (
-            await resolve_pack(db, task.value, user_id=resolution_user_id) if include_pack else None
-        )
+        pack = await resolve_pack(db, task.value, user_id=user_id) if include_pack else None
         effective_system = compose_system(system, pack)
 
         model = None
@@ -1360,6 +1365,7 @@ async def embed_batches(
         return outcomes
     effective = _auto_embed_concurrency(db) if concurrency is None else max(int(concurrency), 1)
 
+    user_id = _effective_user_id(AITaskType.EMBED.value, user_id)
     if user_id is not None and settings.ratelimit_ai > 0:
         from app.core.errors import DomainError
         from app.middleware import RATE_LIMIT_POLICY
@@ -1372,8 +1378,7 @@ async def embed_batches(
         if retry_after is not None:
             raise DomainError(f"AI rate limit reached; retry in {retry_after}s")
 
-    resolution_user_id = _gateway_user_id(AITaskType.EMBED.value, user_id)
-    resolved = await resolve_task_model(db, AITaskType.EMBED.value, resolution_user_id)
+    resolved = await resolve_task_model(db, AITaskType.EMBED.value, user_id)
     run_id = run.id if run is not None else None
     run_stage = run.stage if run is not None else None
     total_texts = sum(len(batch.texts) for batch in batches)
@@ -1587,6 +1592,7 @@ async def transcribe_audio(
     from app.ai.providers.resolution import resolve_task_model
     from app.ai.transcribe import transcribe_with
 
+    user_id = _effective_user_id(AITaskType.TRANSCRIBE.value, user_id)
     if user_id is not None and settings.ratelimit_ai > 0:
         from app.core.errors import DomainError
         from app.middleware import RATE_LIMIT_POLICY
@@ -1597,8 +1603,7 @@ async def transcribe_audio(
         if retry_after is not None:
             raise DomainError(f"AI rate limit reached; retry in {retry_after}s")
 
-    resolution_user_id = _gateway_user_id(AITaskType.TRANSCRIBE.value, user_id)
-    resolved = await resolve_task_model(db, AITaskType.TRANSCRIBE.value, resolution_user_id)
+    resolved = await resolve_task_model(db, AITaskType.TRANSCRIBE.value, user_id)
     started = time.perf_counter()
     if resolved is None:
         raise AINotConfiguredError(

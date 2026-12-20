@@ -1329,7 +1329,6 @@ async def _run_vector_index(
     service = VectorIndexService(
         db,
         space_name=str(payload.get("space") or CONTENT_SPACE),
-        user_id=job.user_id,
         run=RunRef(id=job.id, stage="vector_index"),
     )
     outcome = await service.index_document(

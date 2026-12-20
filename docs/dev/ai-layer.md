@@ -31,28 +31,34 @@ the caller's personal provider or an instance provider is configured.
 
 ### Task-scope policy
 
-Every `TaskDef` in `app/ai/tasks.py` declares a `scope_policy`:
-`system_only` or `user_overridable`. `system_only` tasks (posting
-extraction/mapping, taxonomy and relation/catalog/enrichment batches,
-job-type proposals, job generation, smart search, query curation,
-translation, catalog embeddings and audit-only tool/MCP/sandbox rows) resolve
-against **system assignments only** — stray personal task rows, personal
-capability-slot defaults and personal tier models are ignored, and the
-gateway resolves them without a user owner (callers that still need a
-per-user rate limit or audit attribution may pass the caller id; resolution
-and skill-pack lookup stay system-scoped). Their personal API listing omits
-them, personal assignment writes reject them, and system admin settings still
-configure them. Audit-only tasks (`mcp_tool_call`, `sandbox_capability_call`,
-`tool_run`) are never assignable. `user_overridable` tasks keep the personal
-override > instance fallback chain.
+Every `TaskDef` in `app/ai/tasks.py` explicitly declares a `scope_policy`
+(`system_only` or `user_overridable`; the field has no default).
+`system_only` tasks (posting extraction/mapping, taxonomy and
+relation/catalog/enrichment batches, job-type proposals, job generation,
+smart search, query curation, translation, catalog embeddings and audit-only
+tool/MCP/sandbox rows) resolve against **system assignments only** — stray
+personal task rows, personal capability-slot defaults and personal tier
+models are ignored — and run with **no account**: callers pass `user_id=None`
+and the gateway normalizes the effective account to `None` before rate
+limiting, budgets, skill-pack lookup and audit, so `system_only` calls never
+use a per-user rate bucket, a user budget or `ai_generations.user_id`
+attribution (shared task/global budgets still apply). Their personal API
+listing omits them, personal assignment writes reject them, and system admin
+settings still configure them. Audit-only tasks (`mcp_tool_call`,
+`sandbox_capability_call`, `tool_run`) are never assignable.
+`user_overridable` tasks keep the personal override > instance fallback chain,
+per-user rate limiting, user budgets and audit attribution. NL smart search is
+system-only at the gateway but keeps its per-user miss limiter in the endpoint
+service outside the gateway (cache hits bypass it).
 
 Embeddings are **system-only family-wide**: the `embed` task and the
-`embeddings` slot resolve from system configuration only, personal setup
-rejects `bind_embeddings` (and filters embeddings models from personal
-catalogs), and personal assignment/model APIs hide or reject user embeddings.
-Shared vector spaces stay unchanged. `persona_localize` is user-overridable
-for personal personas; the admin/system persona path resolves with no user
-owner so it never picks a personal override.
+`embeddings` slot resolve from system configuration only, vector index and
+retrieval callers pass no account, personal setup rejects `bind_embeddings`
+(and filters embeddings models from personal catalogs), and personal
+assignment/model APIs hide or reject user embeddings. Shared vector spaces
+stay unchanged. `persona_localize` is user-overridable for personal personas;
+the admin/system persona path resolves with no user owner so it never picks a
+personal override.
 
 ### BYOK setup (§15, family contract)
 
@@ -815,8 +821,9 @@ overrides do not apply outside a goal).
 
 NL smart search (`POST /postings/smart-search`): normalize (casefold +
 whitespace collapse) → sha256 → cache hit returns the stored spec with
-zero AI; a miss goes through the gateway funnel (fast tier, per-user
-limiter, budgets, audit) into the closed `SmartSearchSpec`
+zero AI; a miss hits the endpoint's per-user AI limiter, then a system-only
+gateway call (fast tier, shared task/global budget, no account attribution)
+into the closed `SmartSearchSpec`
 (`app/ai/agents/smart_search.py`, `extra="forbid"` over the explore
 vocabulary, prompt version v1 + golden case in `app/ai/evals/`), then a
 deterministic resolver maps `skill_labels` onto `skills.key`/`aliases`
@@ -834,7 +841,8 @@ flowchart LR
     end
     B --> EX["explore sort=smart<br/>cursor (smart_key, id)"]
     subgraph NL["Smart search (1 cached call / unique query)"]
-        BOX["smart search box"] --> GW["SMART_SEARCH task<br/>fast tier · limiter · budget"]
+        BOX["smart search box"] --> LIM["endpoint per-user miss limiter"]
+        LIM --> GW["SMART_SEARCH task<br/>fast tier · shared budget · no account"]
         GW --> RES["deterministic resolver<br/>labels → taxonomy keys"]
         RES --> CACHE[("smart_query_cache<br/>cross-user · TTL 7d")]
         CACHE --> SPEC["SmartSearchSpec"]

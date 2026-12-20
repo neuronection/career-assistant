@@ -60,7 +60,7 @@ async def triage_candidates(
             TriageRanking,
             _SYSTEM,
             "\n".join(lines),
-            user_id=user_id,
+            user_id=None,
         )
     except Exception:
         return None

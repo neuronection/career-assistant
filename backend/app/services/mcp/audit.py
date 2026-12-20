@@ -345,7 +345,7 @@ async def record_tool_call(
     try:
         await _record(
             db,
-            user_id,
+            None,
             AITaskType.MCP_TOOL_CALL,
             "http",
             f"mcp-server:{token_label or 'unbound'}:{tool_key}",

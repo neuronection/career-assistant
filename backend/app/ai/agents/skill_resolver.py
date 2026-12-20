@@ -228,7 +228,7 @@ async def resolve_skills(
             SkillResolution,
             _SYSTEM,
             build_labels_prompt(labels),
-            user_id=user_id,
+            user_id=None,
             run=run,
         )
     except AINotConfiguredError:

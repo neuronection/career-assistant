@@ -163,7 +163,7 @@ async def generate_jobs(
             profile_snapshot or {},
             existing_codes or [],
         ),
-        user_id=user_id,
+        user_id=None,
     )
     wanted = max(1, min(count, 20))
     result.drafts = result.drafts[:wanted]

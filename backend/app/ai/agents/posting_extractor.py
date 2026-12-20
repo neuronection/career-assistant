@@ -706,7 +706,7 @@ async def extract_posting(
                 }
             )
         ),
-        user_id=user_id,
+        user_id=None,
         run=run,
         with_audit_ref=True,
     )

@@ -50,7 +50,7 @@ async def extract_skill_keys(
                 "skill_taxonomy": skill_taxonomy_keys,
             }
         ),
-        user_id=user_id,
+        user_id=None,
     )
     known = {k.lower() for k in skill_taxonomy_keys}
     return [key for key in result.skill_keys if key.lower() in known]

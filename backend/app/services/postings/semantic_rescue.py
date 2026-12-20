@@ -259,7 +259,7 @@ async def semantic_catalog_signal(
         return SemanticSignal(threshold=threshold, degraded=str(degraded))
 
     if retriever is None:
-        retriever = VectorRetrievalService(db, user_id=None)
+        retriever = VectorRetrievalService(db)
     try:
         result = await retriever.match_documents(
             source_kind="posting",

@@ -406,9 +406,7 @@ async def test_profile_kind_indexes_user_scoped_documents(db, engine, profile_re
     from app.models.user_model import User
 
     user = (await db.execute(select(User).limit(1))).scalars().one()
-    outcome = await _service(db, engine, user_id=user.id).index_document(
-        kind="profile", source_id=str(user.id)
-    )
+    outcome = await _service(db, engine).index_document(kind="profile", source_id=str(user.id))
     assert outcome.degraded is None
     assert outcome.scanned > 0
     with Session(engine) as session:

@@ -1000,7 +1000,6 @@ async def invoke_mcp_tool(
         server_id,
         str(payload.get("tool") or ""),
         payload.get("arguments") or {},
-        user_id=user.id,
     )
     return result
 

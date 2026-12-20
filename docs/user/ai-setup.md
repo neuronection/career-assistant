@@ -32,7 +32,8 @@ exposes:
    **Advanced — per-task overrides**, collapsed until you need them.
    Personal task settings show only tasks you can override — shared catalog,
    posting, translation, smart-search and embedding tasks stay
-   instance-managed and are configured by an admin. If no default could be
+   instance-managed, are configured by an admin, and run with no per-user
+   attribution or user budget. If no default could be
    set, the step asks for at least a chat model and offers **Open models**;
    you can finish later.
 

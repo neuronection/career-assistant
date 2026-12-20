@@ -63,6 +63,8 @@ variables**. On a fresh install the app leads you to the
   and related system-only tasks are managed by an administrator and are not
   offered on the personal surface. **Embeddings** are system-only too — they
   are configured on the instance surface and shared by every user.
+  System-only calls carry no per-user attribution or user budget (smart
+  search keeps its own per-user miss throttle on the endpoint).
 - **Setup order** — adding a provider walks provider → choose defaults →
   (assign models only if no default could be set) → task assignments. The
   finish action opens the Tasks tab for the same scope.

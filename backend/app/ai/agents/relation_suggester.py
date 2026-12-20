@@ -52,7 +52,7 @@ async def suggest_relations(
         RelationSuggestionSet,
         system="Suggest useful typed relations between the given jobs.",
         user=_build_user_prompt(jobs, max_suggestions),
-        user_id=user_id,
+        user_id=None,
     )
     codes = {j["code"] for j in jobs}
     return [

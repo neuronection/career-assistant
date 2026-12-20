@@ -170,7 +170,6 @@ class VectorRetrievalService:
         space_name: str = CONTENT_SPACE,
         space_id: str | uuid.UUID | None = None,
         embedder: Embedder | None = None,
-        user_id: uuid.UUID | None = None,
         run: Any = None,
     ) -> None:
         if store is None:
@@ -185,7 +184,6 @@ class VectorRetrievalService:
         self.space_id = str(space_id) if space_id is not None else None
         self._embedder = embedder
         self._tags: dict[str, Any] = {}
-        self._user_id = user_id
         self._run = run
 
     # ------------------------------------------------------------ public API
@@ -548,7 +546,7 @@ class VectorRetrievalService:
                 vectors = await embed_texts(
                     self.db,
                     [text],
-                    user_id=self._user_id,
+                    user_id=None,
                     run=self._run,
                     metadata=self._tags,
                     tokens_in=await self._query_tokens(text),
