@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Briefcase,
@@ -59,6 +59,7 @@ const STRINGS = {
   scopeEmpty: "aiSettings.tasks.scopeEmpty",
   clearLabel: "aiSettings.tasks.clearLabel",
   nonAdminNote: "aiSettings.tasks.nonAdminNote",
+  systemOnly: "aiSettings.tasks.systemOnly",
 };
 
 const SLOT_ICONS: Record<string, LucideIcon> = {
@@ -188,6 +189,14 @@ const DECISION_TASK_PREFIX = "decision_";
 
 type Scope = "system" | "user";
 
+function isTaskVisibleInScope(task: aiApi.AITaskInfo, scope: Scope): boolean {
+  if (scope === "system") return true;
+  const policy = task.scope_policy ?? task.scope;
+  if (policy === "system_only") return false;
+  if (task.value === "embeddings" || task.requires === "embeddings") return false;
+  return true;
+}
+
 interface TasksTabProps {
   canManageGlobal: boolean;
   onChanged: () => void;
@@ -233,26 +242,29 @@ export function TasksTab({
   })();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const refreshSeq = useRef(0);
 
   useEffect(() => {
     setScope(initialScope ?? (canManageGlobal ? "system" : "user"));
   }, [canManageGlobal, initialScope]);
 
   const refresh = async () => {
+    const requestId = ++refreshSeq.current;
     setError("");
     try {
-      const [taskRows, modelRows, assignmentRows, presetRows] = await Promise.all([
-        aiApi.fetchTasks(),
+      const [fetchedTasks, modelRows, assignmentRows, presetRows] = await Promise.all([
+        aiApi.fetchTasks(scope),
         aiApi.fetchAllModels(),
         aiApi.fetchAssignments(scope).catch(() => [] as aiApi.StoredAssignment[]),
         aiApi.fetchProviderPresets().catch(() => ({})),
       ]);
+      if (requestId !== refreshSeq.current) return;
       setPresets(presetRows);
-      setTaskRows(taskRows);
+      setTaskRows(fetchedTasks.filter((task) => isTaskVisibleInScope(task, scope)));
       setAllModels(modelRows);
       setAssignments(assignmentRows);
     } catch (err) {
-      setError(apiDetail(err));
+      if (requestId === refreshSeq.current) setError(apiDetail(err));
     }
   };
 
@@ -276,7 +288,15 @@ export function TasksTab({
   };
 
   const modelsForScope = useMemo(
-    () => allModels.filter((m) => m.provider_scope === scope),
+    () =>
+      allModels.filter((m) => {
+        if (m.provider_scope !== scope) return false;
+        if (scope === "user") {
+          const caps = m.caps ?? guessCaps(m.model_name);
+          if (caps.includes("embeddings")) return false;
+        }
+        return true;
+      }),
     [allModels, scope],
   );
 
@@ -409,7 +429,26 @@ export function TasksTab({
       assignmentFor(task.value) !== undefined
   ).length;
 
+  const taskRowFor = (taskId: string) => taskRows.find((task) => task.value === taskId);
+
   const renderMeta = (task: { id: string }) => {
+    const taskRow = taskRowFor(task.id);
+    const scopePolicy = taskRow?.scope_policy ?? taskRow?.scope;
+    if (scope === "system" && scopePolicy === "system_only") {
+      return (
+        <div className="space-y-1">
+          <p
+            className="text-[11px] text-slate-500"
+            data-testid={`task-system-only-${task.id}`}
+          >
+            {t(STRINGS.systemOnly)}
+          </p>
+          {!value[task.id] ? (
+            <p className="text-[11px] text-slate-400">{t(STRINGS.unassignedMeta)}</p>
+          ) : null}
+        </div>
+      );
+    }
     const inherited = inheritedFor(task.id);
     if (!value[task.id] && inherited) {
       return (

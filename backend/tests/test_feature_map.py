@@ -73,13 +73,10 @@ async def test_prompt_is_generated_from_the_map_and_audited(db, auth_headers, se
 
     from app.ai.agents.posting_extractor import extract_posting
     from app.models.ai_model import AIGeneration
-    from tests.conftest import decode_session_token
 
-    token = auth_headers["Authorization"].split(" ", 1)[1]
-    user_id = decode_session_token(token)[0]
     await extract_posting(
         db,
-        user_id,
+        None,
         title="Engineer",
         description="Build things. Full-time.",
         skills_raw=[],

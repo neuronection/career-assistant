@@ -94,6 +94,24 @@ class RunRef(BaseModel):
     fallback_to: str | None = None
 
 
+def _effective_user_id(task_value: str, user_id):
+    """Effective account for a task (``None`` for system-only tasks).
+
+    System-only tasks have no account: no per-user rate bucket, no user
+    budget and no ``ai_generations.user_id`` attribution. The gateway
+    normalizes the caller-supplied id before any of those seams so a stray
+    caller id can never leak into them.
+    """
+    from app.ai.tasks import TaskScopePolicy, task_scope_policy
+
+    try:
+        if task_scope_policy(task_value) == TaskScopePolicy.SYSTEM_ONLY.value:
+            return None
+    except KeyError:
+        return user_id
+    return user_id
+
+
 def _attribution(run: RunRef | None) -> dict[str, Any] | None:
     """The persona attribution columns ``_record`` writes for one call."""
     if run is None:
@@ -400,6 +418,7 @@ async def _record(
     from app.ai.tasks import task_tier
     from app.models.ai_model import AIPriceOverride
 
+    user_id = _effective_user_id(task.value, user_id)
     provider_key = None
     is_local = False
     if resolved is not None:
@@ -574,6 +593,7 @@ async def ainvoke_structured[T: BaseModel](
     """
     from app.ai.providers.resolution import resolve_task_model
 
+    user_id = _effective_user_id(task.value, user_id)
     if user_id is not None and settings.ratelimit_ai > 0:
         from app.core.errors import DomainError
         from app.middleware import RATE_LIMIT_POLICY
@@ -830,6 +850,7 @@ async def ainvoke_agent(
     """
     from app.ai.providers.resolution import resolve_task_model
 
+    user_id = _effective_user_id(task.value, user_id)
     if user_id is not None and settings.ratelimit_ai > 0:
         from app.core.errors import DomainError
         from app.middleware import RATE_LIMIT_POLICY
@@ -1045,6 +1066,7 @@ class StructuredStream:
     ):
         from app.ai.providers.resolution import resolve_task_model
 
+        user_id = _effective_user_id(task.value, user_id)
         if user_id is not None and settings.ratelimit_ai > 0:
             from app.core.errors import DomainError
             from app.middleware import RATE_LIMIT_POLICY
@@ -1343,6 +1365,7 @@ async def embed_batches(
         return outcomes
     effective = _auto_embed_concurrency(db) if concurrency is None else max(int(concurrency), 1)
 
+    user_id = _effective_user_id(AITaskType.EMBED.value, user_id)
     if user_id is not None and settings.ratelimit_ai > 0:
         from app.core.errors import DomainError
         from app.middleware import RATE_LIMIT_POLICY
@@ -1569,6 +1592,7 @@ async def transcribe_audio(
     from app.ai.providers.resolution import resolve_task_model
     from app.ai.transcribe import transcribe_with
 
+    user_id = _effective_user_id(AITaskType.TRANSCRIBE.value, user_id)
     if user_id is not None and settings.ratelimit_ai > 0:
         from app.core.errors import DomainError
         from app.middleware import RATE_LIMIT_POLICY

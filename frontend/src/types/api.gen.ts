@@ -5857,7 +5857,7 @@ export interface paths {
         };
         /**
          * Tasks
-         * @description Assignable task types.
+         * @description Assignable task types for a scope (personal tasks omit system-only).
          */
         get: operations["tasks_api_v1_ai_tasks_get"];
         put?: never;
@@ -12653,10 +12653,10 @@ export interface paths {
         /**
          * Postings Smart Search
          * @description Natural-language search (plan 179): the sentence maps onto the
-         *     explore filter vocabulary through one small cached AI call (per-user
-         *     limiter and budget apply on misses; cache hits cost zero). The
-         *     client then runs the normal explore query with the returned
-         *     filters — facets stay live.
+         *     explore filter vocabulary through one small cached AI call (the route
+         *     owns the per-user miss limiter; cache hits cost zero; the system-only
+         *     gateway call carries no account attribution). The client then runs the
+         *     normal explore query with the returned filters — facets stay live.
          */
         post: operations["postings_smart_search_api_v1_postings_smart_search_post"];
         delete?: never;
@@ -38245,7 +38245,9 @@ export interface operations {
     };
     tasks_api_v1_ai_tasks_get: {
         parameters: {
-            query?: never;
+            query?: {
+                scope?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -38261,6 +38263,15 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

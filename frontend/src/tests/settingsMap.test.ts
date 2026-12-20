@@ -283,4 +283,30 @@ describe("settings-map contract", () => {
     const automations = declared.find((tab) => tab.id === "automations");
     expect(automations?.group).toBe("automations");
   });
+
+  // Plan 260 / ADR-0069: the class-D desktop implicit owner sees both AI
+  // surfaces; web-only admin pages stay hidden (nav + route guard).
+  it("pins desktop-hidden web admin surfaces and keeps desktop-local/owner tabs", () => {
+    const hiddenOnDesktop = settingsNav
+      .filter((item) => item.desktopHidden)
+      .map((item) => item.to);
+    expect(hiddenOnDesktop).toEqual([
+      "/settings/personas-admin",
+      "/settings/users",
+      "/settings/storage",
+    ]);
+    for (const visible of [
+      "/settings/ai",
+      "/settings/ai-admin",
+      "/settings/tools",
+      "/settings/taxonomy",
+      "/settings/companies",
+      "/settings/audit",
+    ]) {
+      expect(
+        settingsNav.find((item) => item.to === visible)?.desktopHidden,
+        `${visible} stays reachable on desktop`,
+      ).toBeFalsy();
+    }
+  });
 });

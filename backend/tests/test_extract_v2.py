@@ -15,7 +15,7 @@ from app.ai.agents.posting_extractor import (
 )
 from app.services.postings.extract_service import EXTRACT_VERSION, apply_extract
 from app.services.postings.posting_fit_service import lifestyle_gates
-from tests.conftest import _make_posting, _uid
+from tests.conftest import _make_posting
 
 # ------------------------------------------------------------- schema v2
 
@@ -238,7 +238,7 @@ async def test_lifestyle_gate_rules(db, source):
 async def test_mock_extracts_v2_cues(db, auth_headers, seeded_catalog):
     result, _audit = await extract_posting(
         db,
-        _uid(auth_headers),
+        None,
         title="Support Engineer",
         description=(
             "This is a full-time contract position with rotating shift "

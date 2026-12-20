@@ -70,6 +70,7 @@ const presets = {
     steps: ["Create a key", "Paste it below"],
     curated_models: ["gpt-5.6-terra"],
     stt_model: null,
+    embeddings_model: "text-embedding-3-small",
     decision_models: null,
     decision_default: null,
     provisional: null,
@@ -263,6 +264,51 @@ describe("AIConfig (settings > AI)", () => {
     expect(within(dialog).getByText(/Delete model gpt-4o-mini\?/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete model" }));
     await waitFor(() => expect(mocked.deleteModel).toHaveBeenCalledWith("m1"));
+  });
+
+  it("models tab: personal scope filters embedding models and hides the embeddings kind", async () => {
+    mocked.fetchModels.mockResolvedValue([
+      model,
+      {
+        ...model,
+        id: "m-embed",
+        name: "Embed",
+        model_name: "text-embedding-3-small",
+        caps: ["embeddings"],
+      },
+    ]);
+    renderPage(["/settings/ai?tab=models"]);
+    fireEvent.click(await screen.findByRole("button", { name: /Org OpenAI/ }));
+    await waitFor(() => expect(screen.getByText("gpt-4o-mini")).toBeInTheDocument());
+    expect(screen.queryByText("text-embedding-3-small")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add model" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByRole("button", { name: "Text" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Embeddings" })).not.toBeInTheDocument();
+  });
+
+  it("models tab: instance scope lists embedding models and offers the embeddings kind", async () => {
+    mocked.fetchProviders.mockResolvedValue([systemProvider]);
+    mocked.fetchModels.mockResolvedValue([
+      {
+        ...model,
+        id: "m-embed",
+        provider_id: "sp1",
+        name: "Embed",
+        model_name: "text-embedding-3-small",
+        caps: ["embeddings"],
+      },
+    ]);
+    renderPage(["/settings/ai-admin?tab=models"], "system");
+    fireEvent.click(await screen.findByRole("button", { name: /Instance OpenAI/ }));
+    await waitFor(() =>
+      expect(screen.getByText("text-embedding-3-small")).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add model" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      await within(dialog).findByRole("button", { name: "Embeddings" }),
+    ).toBeInTheDocument();
   });
 
   it("models tab: hides instance providers on the personal page", async () => {
@@ -472,6 +518,25 @@ describe("AIConfig (settings > AI)", () => {
     expect(screen.queryByText(/Unassigned — inherits/)).not.toBeInTheDocument();
   });
 
+  it("tasks tab: requests personal tasks and omits system-only and embeddings rows", async () => {
+    mocked.fetchTasks.mockResolvedValue([
+      { value: "text", label: "default (text models)", is_slot: true, scope_policy: "user_overridable" },
+      { value: "embeddings", label: "default (embedding models)", is_slot: true, scope_policy: "system_only" },
+      { value: "chat", label: "chat", requires: "text", scope_policy: "user_overridable" },
+      { value: "posting_map", label: "posting map", requires: "text", scope_policy: "system_only" },
+      { value: "embed", label: "embed", requires: "embeddings", scope_policy: "system_only" },
+    ]);
+    mocked.fetchAllModels.mockResolvedValue([]);
+    renderPage(["/settings/ai?tab=tasks"]);
+    await waitFor(() => expect(mocked.fetchTasks).toHaveBeenCalledWith("user"));
+    expect(await screen.findByText("Default models")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Advanced — per-task overrides"));
+    expect(screen.getByText("Career Assistant Chat")).toBeInTheDocument();
+    expect(screen.queryByText(/posting map/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Embeddings")).not.toBeInTheDocument();
+    expect(screen.queryByText("Embed")).not.toBeInTheDocument();
+  });
+
   it("tasks tab: clears an assignment with the row button", async () => {
     mocked.fetchTasks.mockResolvedValue([
       { value: "text", label: "default (text models)", is_slot: true },
@@ -566,6 +631,24 @@ describe("AIConfig (instance scope)", () => {
         expect.objectContaining({ name: "Personal Provider", scope: "user" })
       )
     );
+  });
+
+  it("instance tasks tab lists system-only tasks and embeddings with a label", async () => {
+    mocked.fetchTasks.mockResolvedValue([
+      { value: "text", label: "default (text models)", is_slot: true, scope_policy: "user_overridable" },
+      { value: "embeddings", label: "default (embedding models)", is_slot: true, scope_policy: "system_only" },
+      { value: "posting_map", label: "posting map", requires: "text", scope_policy: "system_only" },
+      { value: "chat", label: "chat", requires: "text", scope_policy: "user_overridable" },
+    ]);
+    mocked.fetchAllModels.mockResolvedValue([]);
+    renderPage(["/settings/ai-admin?tab=tasks"], "system");
+    await waitFor(() => expect(mocked.fetchTasks).toHaveBeenCalledWith("system"));
+    expect(await screen.findByTestId("task-system-only-embeddings")).toHaveTextContent(
+      "Instance only — cannot be overridden per user",
+    );
+    fireEvent.click(screen.getByText("Advanced — per-task overrides"));
+    expect(screen.getByTestId("task-system-only-posting_map")).toBeInTheDocument();
+    expect(screen.getByText("Career Assistant Chat")).toBeInTheDocument();
   });
 
   it("redirects a non-admin away from the instance surface", async () => {
@@ -683,6 +766,83 @@ describe("AIConfig providers: preset catalog + hosting + country", () => {
     expect(await within(dialog).findByText(/is ready/)).toBeInTheDocument();
   });
 
+  it("setup: personal review hides embeddings and never binds them", async () => {
+    mocked.setupProviderPreset.mockResolvedValue({
+      ok: true,
+      provider,
+      catalog_count: 2,
+      curated_missed: false,
+      assigned_chat_model: null,
+      assigned_vision_model: null,
+      assigned_stt_model: null,
+      assigned_embeddings_model: null,
+      assigned_decision_slots: null,
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Add provider/i }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(await within(dialog).findByText("OpenAI"));
+    fireEvent.change(await within(dialog).findByLabelText(/API key/i), {
+      target: { value: "sk-live-key" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Set up automatically/i }));
+    expect(await within(dialog).findByText("Default assignments")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Embeddings")).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply setup" }));
+    await waitFor(() =>
+      expect(mocked.setupProviderPreset).toHaveBeenLastCalledWith(
+        "openai",
+        expect.objectContaining({
+          scope: "user",
+          options: expect.objectContaining({ bind_embeddings: false }),
+        }),
+      ),
+    );
+  });
+
+  it("setup: instance review pins the system scope and offers embeddings", async () => {
+    mocked.fetchProviders.mockResolvedValue([systemProvider]);
+    mocked.setupProviderPreset.mockResolvedValue({
+      ok: true,
+      provider: { ...systemProvider, preset_key: "openai" },
+      catalog_count: 2,
+      curated_missed: false,
+      assigned_chat_model: null,
+      assigned_vision_model: null,
+      assigned_stt_model: null,
+      assigned_embeddings_model: "text-embedding-3-small",
+      assigned_decision_slots: null,
+    });
+    renderPage(["/settings/ai-admin"], "system");
+    fireEvent.click(await screen.findByRole("button", { name: /Add provider/i }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(await within(dialog).findByText("OpenAI"));
+    fireEvent.change(await within(dialog).findByLabelText(/API key/i), {
+      target: { value: "sk-live-key" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Set up automatically/i }));
+    await waitFor(() =>
+      expect(mocked.setupProviderPreset).toHaveBeenCalledWith(
+        "openai",
+        expect.objectContaining({
+          scope: "system",
+          options: expect.objectContaining({ bind_embeddings: false }),
+        }),
+      ),
+    );
+    expect(await within(dialog).findByText("Embeddings")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply setup" }));
+    await waitFor(() =>
+      expect(mocked.setupProviderPreset).toHaveBeenLastCalledWith(
+        "openai",
+        expect.objectContaining({
+          scope: "system",
+          options: expect.objectContaining({ bind_embeddings: true }),
+        }),
+      ),
+    );
+  });
+
   it("setup: review offers the decision default for decision-capable presets", async () => {
     mocked.setupProviderPreset.mockResolvedValue({
       ok: true,
@@ -790,6 +950,9 @@ describe("AIConfig providers: preset catalog + hosting + country", () => {
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText(/stored key/i)).toBeInTheDocument();
     expect(within(dialog).getByText("Set the default decision model")).toBeInTheDocument();
+    expect(
+      within(dialog).queryByText("Fill the embeddings default if empty"),
+    ).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Apply setup" }));
     await waitFor(() =>
       expect(mocked.setupProviderPreset).toHaveBeenCalledWith(
@@ -801,10 +964,47 @@ describe("AIConfig providers: preset catalog + hosting + country", () => {
             bind_chat: true,
             bind_vision: true,
             bind_stt: true,
+            bind_embeddings: false,
             bind_decision: true,
           }),
         })
       )
+    );
+  });
+
+  it("setup: instance re-run offers the embeddings default switch", async () => {
+    mocked.setupProviderPreset.mockResolvedValue({
+      ok: true,
+      provider: { ...systemProvider, preset_key: "openai" },
+      catalog_count: 2,
+      curated_missed: false,
+      assigned_chat_model: null,
+      assigned_vision_model: null,
+      assigned_stt_model: null,
+      assigned_embeddings_model: "text-embedding-3-small",
+      assigned_decision_slots: null,
+    });
+    mocked.fetchProviderPresets.mockResolvedValue(presets);
+    mocked.fetchProviders.mockResolvedValue([{ ...systemProvider, preset_key: "openai" }]);
+    renderPage(["/settings/ai-admin"], "system");
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Actions for Instance OpenAI" }),
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Set up automatically" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      await within(dialog).findByText("Fill the embeddings default if empty"),
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply setup" }));
+    await waitFor(() =>
+      expect(mocked.setupProviderPreset).toHaveBeenCalledWith(
+        "openai",
+        expect.objectContaining({
+          scope: "system",
+          options: expect.objectContaining({ bind_embeddings: true }),
+        }),
+      ),
     );
   });
 

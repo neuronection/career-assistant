@@ -51641,8 +51641,27 @@
     },
     "/api/v1/ai/tasks": {
       "get": {
-        "description": "Assignable task types.",
+        "description": "Assignable task types for a scope (personal tasks omit system-only).",
         "operationId": "tasks_api_v1_ai_tasks_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^(user|system)$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -51658,6 +51677,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Tasks",
@@ -70403,7 +70432,7 @@
     },
     "/api/v1/postings/smart-search": {
       "post": {
-        "description": "Natural-language search (plan 179): the sentence maps onto the\nexplore filter vocabulary through one small cached AI call (per-user\nlimiter and budget apply on misses; cache hits cost zero). The\nclient then runs the normal explore query with the returned\nfilters \u2014 facets stay live.",
+        "description": "Natural-language search (plan 179): the sentence maps onto the\nexplore filter vocabulary through one small cached AI call (the route\nowns the per-user miss limiter; cache hits cost zero; the system-only\ngateway call carries no account attribution). The client then runs the\nnormal explore query with the returned filters \u2014 facets stay live.",
         "operationId": "postings_smart_search_api_v1_postings_smart_search_post",
         "requestBody": {
           "content": {

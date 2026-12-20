@@ -2329,6 +2329,7 @@
       "scopeEmpty": "Noch keine Modelle sind in diesem Bereich registriert — fügen Sie eines im Bereich 'Modelle' hinzu und weisen Sie es hier zu.",
       "clearLabel": "Zuweisung löschen",
       "nonAdminNote": "Globale Zuweisungen werden von einem Administrator verwaltet; legen Sie persönliche Überschreibungen fest, um Ihre eigenen KI-Modelle anzupassen.",
+      "systemOnly": "Nur Instanz — nicht pro Benutzer überschreibbar",
       "suggestedDecisionDefault": "Empfohlen: {{model}} ({{provider}})",
       "decisionKindsTitle": "Entscheidungstypen",
       "advancedTitle": "Erweitert — Überschreibungen pro Aufgabe",
@@ -2402,6 +2403,7 @@
         "fillText": "Chat-Standard füllen, falls leer",
         "fillVision": "Vision-Standard füllen, falls leer",
         "fillStt": "Transkriptions-Standard füllen, falls leer",
+        "fillEmbeddings": "Embeddings-Standard füllen, falls leer",
         "fillDecision": "Standard-Entscheidungsmodell festlegen",
         "apply": "Setup anwenden"
       },

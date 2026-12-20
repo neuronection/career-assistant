@@ -4632,6 +4632,7 @@
       "scopeEmpty": "Aucun modèle n’est encore enregistré dans cet espace. Ajoutez-en un dans l’onglet Modèles, puis attribuez-le ici.",
       "clearLabel": "Effacer l’attribution",
       "nonAdminNote": "Les attributions globales sont gérées par un administrateur. Définissez des substitutions personnelles pour choisir vos propres modèles d’IA.",
+      "systemOnly": "Instance uniquement — non remplaçable par utilisateur",
       "suggestedDecisionDefault": "Suggestion : {{model}} ({{provider}})",
       "decisionKindsTitle": "Types de décision",
       "advancedTitle": "Avancé — substitutions par tâche",
@@ -4694,6 +4695,7 @@
         "fillText": "Définir le modèle de chat par défaut s’il n’y en a pas",
         "fillVision": "Définir le modèle de vision par défaut s’il n’y en a pas",
         "fillStt": "Définir le modèle de transcription par défaut s’il n’y en a pas",
+        "fillEmbeddings": "Définir le modèle d’embeddings par défaut s’il n’y en a pas",
         "fillDecision": "Définir le modèle de décision par défaut",
         "apply": "Appliquer la configuration"
       },

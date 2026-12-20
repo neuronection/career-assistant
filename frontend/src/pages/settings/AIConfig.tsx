@@ -174,6 +174,7 @@ function AIConfigPage({ scope }: { scope: AIScope }) {
       )}
       {activeTab === "models" && (
         <ModelsTab
+          scope={scope}
           providers={pageProviders}
           canManageGlobal={canManageGlobal}
           onChanged={() => void refresh()}

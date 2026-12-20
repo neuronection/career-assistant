@@ -2329,6 +2329,7 @@
       "scopeEmpty": "No models are registered in this scope yet — add one on the Models tab, then assign it here.",
       "clearLabel": "Clear assignment",
       "nonAdminNote": "Global assignments are managed by an administrator; set personal overrides to customize your own AI models.",
+      "systemOnly": "Instance only — cannot be overridden per user",
       "suggestedDecisionDefault": "Suggested: {{model}} ({{provider}})",
       "decisionKindsTitle": "Decision kinds",
       "advancedTitle": "Advanced — per-task overrides",
@@ -2402,6 +2403,7 @@
         "fillText": "Fill the chat default if empty",
         "fillVision": "Fill the vision default if empty",
         "fillStt": "Fill the transcription default if empty",
+        "fillEmbeddings": "Fill the embeddings default if empty",
         "fillDecision": "Set the default decision model",
         "apply": "Apply setup"
       },

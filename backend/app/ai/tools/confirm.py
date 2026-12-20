@@ -189,7 +189,7 @@ async def _audit(
     try:
         await _record(
             db,
-            proposal.user_id,
+            None,
             AITaskType.TOOL_RUN,
             "tool",
             f"tool:{tool_key}",

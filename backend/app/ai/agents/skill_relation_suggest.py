@@ -141,7 +141,7 @@ async def suggest_skill_edges(
             SkillEdgeVerdictSet,
             _SYSTEM,
             build_pair_prompt(pairs),
-            user_id=user_id,
+            user_id=None,
             run=run,
         )
     except AINotConfiguredError:

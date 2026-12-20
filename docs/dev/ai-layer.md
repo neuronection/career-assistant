@@ -24,10 +24,41 @@ Providers, models and per-task assignments live exclusively in the database
 (`ai_providers`, `ai_models`, `ai_task_assignments`) and are managed in
 **Settings → My AI Configuration** (personal, user scope) and
 **Settings → Instance AI Configuration** (admin, system scope). Each surface
-manages only its own scope; personal rows override the instance defaults.
-There are deliberately **no `AI_*`** environment variables. Production starts
-unconfigured — AI endpoints answer `503` until the caller's personal provider
-or an instance provider is configured.
+manages only its own scope; personal rows override the instance defaults for
+`user_overridable` tasks. There are deliberately **no `AI_*`** environment
+variables. Production starts unconfigured — AI endpoints answer `503` until
+the caller's personal provider or an instance provider is configured.
+
+### Task-scope policy
+
+Every `TaskDef` in `app/ai/tasks.py` explicitly declares a `scope_policy`
+(`system_only` or `user_overridable`; the field has no default).
+`system_only` tasks (posting extraction/mapping, taxonomy and
+relation/catalog/enrichment batches, job-type proposals, job generation,
+smart search, query curation, translation, catalog embeddings and audit-only
+tool/MCP/sandbox rows) resolve against **system assignments only** — stray
+personal task rows, personal capability-slot defaults and personal tier
+models are ignored — and run with **no account**: callers pass `user_id=None`
+and the gateway normalizes the effective account to `None` before rate
+limiting, budgets, skill-pack lookup and audit, so `system_only` calls never
+use a per-user rate bucket, a user budget or `ai_generations.user_id`
+attribution (shared task/global budgets still apply). Their personal API
+listing omits them, personal assignment writes reject them, and system admin
+settings still configure them. Audit-only tasks (`mcp_tool_call`,
+`sandbox_capability_call`, `tool_run`) are never assignable.
+`user_overridable` tasks keep the personal override > instance fallback chain,
+per-user rate limiting, user budgets and audit attribution. NL smart search is
+system-only at the gateway but keeps its per-user miss limiter in the endpoint
+service outside the gateway (cache hits bypass it).
+
+Embeddings are **system-only family-wide**: the `embed` task and the
+`embeddings` slot resolve from system configuration only, vector index and
+retrieval callers pass no account, personal setup rejects `bind_embeddings`
+(and filters embeddings models from personal catalogs), and personal
+assignment/model APIs hide or reject user embeddings. Shared vector spaces
+stay unchanged. `persona_localize` is user-overridable for personal personas;
+the admin/system persona path resolves with no user owner so it never picks a
+personal override.
 
 ### BYOK setup (§15, family contract)
 
@@ -46,10 +77,12 @@ cross.
 
 The four §15 slots (`text` / `vision` / `stt` / `tts`) plus `embeddings`
 (career's embed task needs its own slot — a recorded §15 delta) live as
-plain assignments keyed on the capability. Resolution order: per-task
-explicit binding (user > system) → per-task tier → the task's capability
-slot (user > system) → slot tier. The legacy global `default` pseudo-task
-is gone end-to-end. Capabilities are the §15 split vocabulary
+plain assignments keyed on the capability. Resolution order for
+`user_overridable` tasks: per-task explicit binding (user > system) →
+per-task tier → the task's capability slot (user > system) → slot tier.
+`system_only` tasks and the `embeddings` slot scan the system scope only
+before any task/slot fallback. The legacy global `default` pseudo-task is
+gone end-to-end. Capabilities are the §15 split vocabulary
 (`text|vision|tools|stt|tts|embeddings|decision`) — `decision` is
 explicit-only, never name-inferred.
 
@@ -64,9 +97,12 @@ resolution; production refuses mock results regardless.
 `app/ai/tasks.py` holds the task registry (`TaskDef`); the task vocabulary is
 `AITaskType` in `app/models/enums.py`. A task declares the **capabilities** it
 needs (`AICapability`: `text`, `vision`, `tools`, `embeddings`, `stt`,
-`tts`, `decision`) and a tier (`AITaskTier`), and a model is only assigned
-to tasks it can serve (slot separation is enforced both directions —
-decision-capable models only satisfy the `decision_*` slots).
+`tts`, `decision`), a tier (`AITaskTier`) and a scope policy
+(`TaskScopePolicy`: `system_only` | `user_overridable`, plus an
+`audit_only` marker), and a model is only assigned to tasks it can serve
+(slot separation is enforced both directions — decision-capable models only
+satisfy the `decision_*` slots). `known_task_types(scope=...)` exposes the
+policy to the settings UI and filters personal listings.
 
 Representative tasks: `job_generate`, `relation_suggest`, `match_score`,
 `university_parse`, `path_suggest`, `profile_analyze`, `posting_map`,
@@ -785,8 +821,9 @@ overrides do not apply outside a goal).
 
 NL smart search (`POST /postings/smart-search`): normalize (casefold +
 whitespace collapse) → sha256 → cache hit returns the stored spec with
-zero AI; a miss goes through the gateway funnel (fast tier, per-user
-limiter, budgets, audit) into the closed `SmartSearchSpec`
+zero AI; a miss hits the endpoint's per-user AI limiter, then a system-only
+gateway call (fast tier, shared task/global budget, no account attribution)
+into the closed `SmartSearchSpec`
 (`app/ai/agents/smart_search.py`, `extra="forbid"` over the explore
 vocabulary, prompt version v1 + golden case in `app/ai/evals/`), then a
 deterministic resolver maps `skill_labels` onto `skills.key`/`aliases`
@@ -804,7 +841,8 @@ flowchart LR
     end
     B --> EX["explore sort=smart<br/>cursor (smart_key, id)"]
     subgraph NL["Smart search (1 cached call / unique query)"]
-        BOX["smart search box"] --> GW["SMART_SEARCH task<br/>fast tier · limiter · budget"]
+        BOX["smart search box"] --> LIM["endpoint per-user miss limiter"]
+        LIM --> GW["SMART_SEARCH task<br/>fast tier · shared budget · no account"]
         GW --> RES["deterministic resolver<br/>labels → taxonomy keys"]
         RES --> CACHE[("smart_query_cache<br/>cross-user · TTL 7d")]
         CACHE --> SPEC["SmartSearchSpec"]

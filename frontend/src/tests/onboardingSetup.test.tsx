@@ -207,6 +207,7 @@ describe("OnboardingSetup", () => {
     await waitFor(() => expect(aiApi.testConnection).toHaveBeenCalledWith("p-new", "m1"));
     expect(await screen.findByText("Connected")).toBeInTheDocument();
     expect(await screen.findByTestId("tasks-tab")).toBeInTheDocument();
+    await waitFor(() => expect(aiApi.fetchTasks).toHaveBeenCalledWith("user"));
     await waitFor(() => expect(stagesApi.fetchBootstrap).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByTestId("ai-setup-finish")).toBeEnabled());
   });

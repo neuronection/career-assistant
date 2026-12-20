@@ -4,6 +4,7 @@ import { Navigate } from "react-router-dom";
 
 import { SettingsPage } from "@/components/settings/SettingsPage";
 import { StorageStatusCard } from "@/components/settings/StorageStatusCard";
+import { DESKTOP_SETTINGS_FALLBACK } from "@/config/settingsNav";
 import { isDesktop } from "@/lib/desktop";
 import { useAuthStore } from "@/stores/authStore";
 
@@ -16,7 +17,7 @@ export function Storage() {
   // instance-admin only: neither the nav nor a hand-written deep link may
   // mount it.
   if (isDesktop() || !user?.is_admin) {
-    return <Navigate to="/settings/account" replace />;
+    return <Navigate to={DESKTOP_SETTINGS_FALLBACK} replace />;
   }
 
   return (

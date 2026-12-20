@@ -232,7 +232,7 @@ async def semantic_rerank_signal(
     )
 
     if retriever is None:
-        retriever = VectorRetrievalService(db, user_id=None)
+        retriever = VectorRetrievalService(db)
     try:
         result = await retriever.match_documents(
             source_kind="posting",

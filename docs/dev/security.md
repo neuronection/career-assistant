@@ -237,8 +237,10 @@ configurable per minute (`CAREER_RATELIMIT_AUTH`,
 `CAREER_RATELIMIT_MCP`, `CAREER_RATELIMIT_DEFAULT`; `0` disables a
 bucket) and everything stops with `CAREER_RATELIMIT_ENABLED=false`
 (dev/test only — the counter degrades open on backend failure by
-family rule). Note the gateway's per-user AI limiter is keyed on the
-`AI` bucket ceiling, not on the enable flag. Client identity trusts
+family rule). Note the gateway's per-user AI limiter (only for
+`user_overridable` calls — system-only tasks run with no account) is keyed
+on the `AI` bucket ceiling, not on the enable flag; NL smart search keeps
+its own per-user miss limiter at the endpoint. Client identity trusts
 only explicitly forwarded hops (`CAREER_TRUSTED_PROXY_COUNT`, default 0
 — set 1 behind a reverse proxy; the kit's auth limiters use the same
 knob). Ceilings are read per request from Settings, so `.env` and OS

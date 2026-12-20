@@ -116,7 +116,7 @@ async def suggest_job_relations(
     peers, _, _ = await service.list_jobs(family_key=job.family.key, page_size=12)
     candidates = [j for j in peers if j.id != job.id][:11]
     snapshots = [service.job_snapshot(j) for j in [job, *candidates]]
-    suggestions = await suggest_relations(db, user.id, snapshots, max_suggestions=8)
+    suggestions = await suggest_relations(db, None, snapshots, max_suggestions=8)
     from app.models.job_model import JobRelation
 
     created = []

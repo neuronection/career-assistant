@@ -98,9 +98,10 @@ def spec_to_explore_params(spec, resolved_skills: list[str]) -> dict:
 
 
 async def run_smart_search(db: AsyncSession, user_id, query: str) -> dict:
-    """The endpoint body: cache hit → zero AI; miss → gateway call
-    (per-user limiter + budget apply there) → resolve → store → return
-    ``{spec, interpreted, cached, filters}``."""
+    """The endpoint body: cache hit → zero AI; miss → route-level per-user
+    AI limiter → system-only gateway call (no account: no per-user budget
+    or attribution; the shared task/global budget applies) → resolve →
+    store → return ``{spec, interpreted, cached, filters}``."""
     from app.ai.agents.smart_search import (
         MAX_QUERY_CHARS,
         SMART_SEARCH_SYSTEM,
@@ -127,13 +128,26 @@ async def run_smart_search(db: AsyncSession, user_id, query: str) -> dict:
         spec = SmartSearchSpec.model_validate(row.spec)
     else:
         cached = False
+        from app.core.config import settings
+
+        if user_id is not None and settings.ratelimit_ai > 0:
+            from app.core.errors import DomainError
+            from app.middleware import RATE_LIMIT_POLICY
+
+            # The gateway limiter only covers user-scoped calls; smart search
+            # is system-only, so the endpoint owns the per-user miss throttle.
+            retry_after = await RATE_LIMIT_POLICY.hit(
+                f"ai:user:{user_id}", limit=settings.ratelimit_ai
+            )
+            if retry_after is not None:
+                raise DomainError(f"AI rate limit reached; retry in {retry_after}s")
         spec = await ainvoke_structured(
             db,
             AITaskType.SMART_SEARCH,
             SmartSearchSpec,
             SMART_SEARCH_SYSTEM,
             build_smart_search_prompt(query.strip()[:MAX_QUERY_CHARS]),
-            user_id=user_id,
+            user_id=None,
         )
         db.add(SmartQueryCache(query_hash=digest, spec=spec.model_dump(mode="json")))
         await db.flush()

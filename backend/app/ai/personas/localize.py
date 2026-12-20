@@ -126,14 +126,16 @@ def build_localize_user_prompt(
     return context_json(payload)
 
 
-async def localize_availability(db: AsyncSession, user_id: uuid.UUID) -> LocalizeAvailability:
-    """Feature flag + explicit task assignment availability for one user."""
+async def localize_availability(
+    db: AsyncSession, user_id: uuid.UUID, *, admin: bool = False
+) -> LocalizeAvailability:
+    """Feature flag + explicit task assignment availability for one caller."""
     if not await persona_localize_enabled(db):
         return LocalizeAvailability(False, "disabled")
     resolved = await resolve_explicit_task_model(
         db,
         AITaskType.PERSONA_LOCALIZE.value,
-        user_id,
+        None if admin else user_id,
         allow_dev_bootstrap=False,
     )
     if resolved is None:
@@ -349,7 +351,8 @@ async def localize_persona_metadata(
 ) -> PersonaLocalizeOut:
     """Generate validated machine-draft localizations without persisting state."""
     scope = "system" if admin else "user"
-    availability = await localize_availability(db, user.id)
+    model_user_id = None if admin else user.id
+    availability = await localize_availability(db, user.id, admin=admin)
     if not availability.available:
         if availability.disabled_reason == "unassigned":
             raise LocalizeError(
@@ -440,7 +443,7 @@ async def localize_persona_metadata(
                         target_locales=targets,
                         repair_codes=repair_codes,
                     ),
-                    user_id=user.id,
+                    user_id=model_user_id,
                     run=run,
                     with_audit_ref=True,
                     redact_audit_text=True,

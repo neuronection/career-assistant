@@ -121,6 +121,9 @@ export interface AIModel {
   decision_transport?: string | null;
 }
 
+export type AITaskScope = "user" | "system";
+export type AITaskScopePolicy = "system_only" | "user_overridable";
+
 export interface AITaskInfo {
   value: string;
   label: string;
@@ -128,6 +131,8 @@ export interface AITaskInfo {
   requires?: string;
   tier?: string;
   is_slot?: boolean;
+  scope_policy?: AITaskScopePolicy;
+  scope?: AITaskScopePolicy;
 }
 
 export interface EffectiveAssignment {
@@ -213,8 +218,10 @@ export async function fetchConfigSummary(): Promise<ConfigSummary> {
   return data;
 }
 
-export async function fetchTasks(): Promise<AITaskInfo[]> {
-  const { data } = await api.get<AITaskInfo[]>("/ai/tasks");
+export async function fetchTasks(scope?: AITaskScope): Promise<AITaskInfo[]> {
+  const { data } = await api.get<AITaskInfo[]>("/ai/tasks", {
+    params: scope ? { scope } : undefined,
+  });
   return data;
 }
 

@@ -211,7 +211,7 @@ class MCPBridgeService:
         except Exception as exc:
             await _record(
                 self.db,
-                user_id,
+                None,
                 AITaskType.MCP_TOOL_CALL,
                 row.transport,
                 f"mcp:{row.name}:{tool_name}",
@@ -230,7 +230,7 @@ class MCPBridgeService:
 
         await _record(
             self.db,
-            user_id,
+            None,
             AITaskType.MCP_TOOL_CALL,
             row.transport,
             f"mcp:{row.name}:{tool_name}",

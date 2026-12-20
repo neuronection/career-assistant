@@ -4454,6 +4454,7 @@
     "tasks": {
       "clearLabel": "清除分配",
       "nonAdminNote": "全局分配由管理员管理；您可以设置个人覆盖项，自定义个人 AI 模型。",
+      "systemOnly": "仅实例 — 不可按用户覆盖",
       "suggestedDecisionDefault": "建议：{{model}}（{{provider}}）",
       "decisionKindsTitle": "决策类型",
       "advancedTitle": "高级设置：按任务单独覆盖",
@@ -4539,6 +4540,7 @@
         "fillText": "如果为空，则填入默认聊天模型",
         "fillVision": "如果为空，则填入默认视觉模型",
         "fillStt": "如果为空，则填入默认语音转写模型",
+        "fillEmbeddings": "如果为空，则填入默认嵌入向量模型",
         "fillDecision": "设为默认决策模型",
         "apply": "应用配置"
       },

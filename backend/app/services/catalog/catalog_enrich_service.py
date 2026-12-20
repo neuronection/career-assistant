@@ -93,7 +93,7 @@ class CatalogEnrichService:
 
         return await propose_enrichment(
             self.db,
-            job.created_by,
+            None,
             title=job.title,
             description=job.short_description,
             attributes=job.attributes or {},

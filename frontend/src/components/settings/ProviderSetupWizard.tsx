@@ -283,7 +283,7 @@ function SuccessDefaults({
           },
         ]
       : []),
-    ...(hasCap("embeddings") || result.assigned_embeddings_model
+    ...(scope === "system" && (hasCap("embeddings") || result.assigned_embeddings_model)
       ? [
           {
             taskType: "embeddings",
@@ -525,7 +525,7 @@ export function ProviderSetupWizard({
     setAdvancedBase(presets[key]?.base_url ?? "");
     setIsLocal(presets[key]?.local ?? false);
     setCountry("");
-    setScope("user");
+    setScope(initialScope ?? "user");
     setError(null);
     setPlainError(null);
     setPhase("form");
@@ -631,7 +631,7 @@ export function ProviderSetupWizard({
           bind_chat: reviewOptions.bindChat,
           bind_vision: reviewOptions.bindVision,
           bind_stt: reviewOptions.bindStt,
-          bind_embeddings: bindEmbeddings,
+          bind_embeddings: scope === "system" && bindEmbeddings,
           bind_decision: reviewOptions.bindDecision && decisionDeclared,
         },
       });
@@ -727,7 +727,7 @@ export function ProviderSetupWizard({
                   },
                 ]
               : []),
-            ...(preset.embeddings_model
+            ...(scope === "system" && preset.embeddings_model
               ? [
                   {
                     id: "embeddings",

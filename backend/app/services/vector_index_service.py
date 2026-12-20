@@ -312,12 +312,12 @@ async def count_sources(
 def gateway_embedder(
     db: AsyncSession,
     *,
-    user_id: uuid.UUID | None = None,
     run: Any = None,
     tags: dict[str, Any] | None = None,
 ) -> Embedder:
     """The production embedder: every batch through the gateway ``embed`` task.
 
+    The ``embed`` task is system-only, so the gateway call carries no account.
     ``tags`` is a live dictionary the caller mutates as it learns the
     retrieval dimensions (space/kind/view/chunk index); the gateway stores
     whatever is present at call time — it never invents a tag (plan 51 Q1a).
@@ -329,7 +329,7 @@ def gateway_embedder(
         return await embed_texts(
             db,
             list(texts),
-            user_id=user_id,
+            user_id=None,
             run=run,
             metadata=tags,
             tokens_in=tokens,
@@ -517,7 +517,6 @@ class VectorIndexService:
         embedder: Embedder | None = None,
         profile: EmbeddingProfile | None = None,
         provision_backend: str | None = None,
-        user_id: uuid.UUID | None = None,
         run: Any = None,
     ) -> None:
         if store is None:
@@ -535,10 +534,9 @@ class VectorIndexService:
         # (plan 51 Q1a): the pipeline fills them in as it learns the space
         # and the batch's view; the gateway never derives them.
         self._tags: dict[str, Any] = {}
-        self._embedder = embedder or gateway_embedder(db, user_id=user_id, run=run, tags=self._tags)
+        self._embedder = embedder or gateway_embedder(db, run=run, tags=self._tags)
         self._profile = profile
         self._provision_backend = provision_backend
-        self._user_id = user_id
         self._run = run
         self._verified_spaces: set[str] = set()
         self._embed_calls = 0
@@ -952,7 +950,7 @@ class VectorIndexService:
                 outcomes = await embed_batches(
                     self.db,
                     gateway_batches,
-                    user_id=self._user_id,
+                    user_id=None,
                     run=self._run,
                 )
             else:
@@ -1168,7 +1166,7 @@ class VectorIndexService:
             return self._profile
         from app.ai.providers.resolution import resolve_task_model
 
-        resolved = await resolve_task_model(self.db, "embed", self._user_id)
+        resolved = await resolve_task_model(self.db, "embed", None)
         if resolved is None:
             return None
         return await self._effective_profile(resolved.provider_type, resolved.model_name)
@@ -1332,7 +1330,7 @@ class VectorIndexService:
                         EmbedBatch(tuple(texts), tokens, dict(self._tags))
                         for texts, tokens in zip(batch_texts, batch_tokens, strict=True)
                     ],
-                    user_id=self._user_id,
+                    user_id=None,
                     run=self._run,
                 )
                 for texts, outcome in zip(batch_texts, outcomes, strict=True):

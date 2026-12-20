@@ -371,10 +371,10 @@ async def postings_smart_search(
     db: AsyncSession = Depends(get_db),
 ) -> SmartSearchOut:
     """Natural-language search (plan 179): the sentence maps onto the
-    explore filter vocabulary through one small cached AI call (per-user
-    limiter and budget apply on misses; cache hits cost zero). The
-    client then runs the normal explore query with the returned
-    filters — facets stay live."""
+    explore filter vocabulary through one small cached AI call (the route
+    owns the per-user miss limiter; cache hits cost zero; the system-only
+    gateway call carries no account attribution). The client then runs the
+    normal explore query with the returned filters — facets stay live."""
     from app.services.postings.smart_search_service import run_smart_search
 
     result = await run_smart_search(db, user.id, data.query)

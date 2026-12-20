@@ -424,11 +424,14 @@ class AIProviderService:
 
     async def list_models(self, provider_id: UUID, user: User) -> list[AIModel]:
         """Models of a provider the caller can see."""
-        await self.get_provider(provider_id, user)
+        provider = await self.get_provider(provider_id, user)
         rows = await self.db.execute(
             select(AIModel).where(AIModel.provider_id == provider_id).order_by(AIModel.name)
         )
-        return list(rows.scalars().all())
+        models = list(rows.scalars().all())
+        if provider.scope == "user":
+            models = [model for model in models if "embeddings" not in (model.caps or [])]
+        return models
 
     async def add_model(
         self,
@@ -460,6 +463,10 @@ class AIProviderService:
         )
         if conflict is not None:
             raise conflict
+        if provider.scope == "user" and caps is not None and "embeddings" in caps:
+            raise ValidationError(
+                "embeddings models are system-only and cannot be added personally"
+            )
         decision_cap = (caps is not None and "decision" in caps) or (
             provider.provider_type == "decision"
         )
@@ -528,6 +535,10 @@ class AIProviderService:
         provider = await self.get_provider(model.provider_id, user)
         if provider.scope == "system" and not user.is_admin:
             raise PermissionDeniedError("Only admins can edit global models")
+        if set_caps and provider.scope == "user" and caps is not None and "embeddings" in caps:
+            raise ValidationError(
+                "embeddings models are system-only and cannot be added personally"
+            )
         if name is not None:
             name = name.strip()
             if not name:
@@ -620,13 +631,24 @@ class AIProviderService:
         scope = normalize_scope(scope)
         if scope == "system" and not user.is_admin:
             raise PermissionDeniedError("Only admins can change global task assignments")
-        from app.ai.tasks import TASKS_BY_NAME
+        from app.ai.tasks import (
+            SLOT_TASKS,
+            TASKS_BY_NAME,
+            is_assignable_task,
+            is_user_overridable_task,
+        )
 
         task_requires = None
+        if not is_assignable_task(task_type):
+            raise ValidationError(f"Unknown or non-assignable task type: {task_type}")
         if task_type in TASKS_BY_NAME:
             task_requires = TASKS_BY_NAME[task_type].requires
-        elif task_type not in ("text", "vision", "stt", "tts", "embeddings"):
+        elif task_type not in SLOT_TASKS:
             raise ValidationError(f"Unknown task type: {task_type}")
+        if scope == "user" and not is_user_overridable_task(task_type):
+            raise ValidationError(
+                f"Task '{task_type}' is system-only and cannot be assigned at user scope"
+            )
         tier = _validate_tier(tier)
         provider_id = None
         if model_id is not None:
@@ -676,11 +698,16 @@ class AIProviderService:
 
     async def list_assignments(self, user: User, scope: str) -> list[AITaskAssignment]:
         """Assignments at one scope visible to the caller."""
+        from app.ai.tasks import is_user_overridable_task, task_audit_only
+
         query = select(AITaskAssignment).where(AITaskAssignment.scope == scope)
         if scope == "user":
             query = query.where(AITaskAssignment.user_id == user.id)
         rows = await self.db.execute(query)
-        return list(rows.scalars().all())
+        assignments = [row for row in rows.scalars().all() if not task_audit_only(row.task_type)]
+        if scope == "user":
+            assignments = [row for row in assignments if is_user_overridable_task(row.task_type)]
+        return assignments
 
     async def fetch_external_models(
         self,
@@ -727,6 +754,12 @@ class AIProviderService:
             for item in data.get("data", [])
             if item.get("id")
         ]
+        if provider.scope == "user":
+            models = [
+                model
+                for model in models
+                if "embeddings" not in infer_caps(str(model.get("id") or ""))
+            ]
         models.sort(key=lambda m: m["name"])
         return models
 
@@ -749,7 +782,11 @@ class AIProviderService:
             )
             .order_by(AIProvider.name, AIModel.name)
         )
-        return [(model, provider) for model, provider in rows.all()]
+        return [
+            (model, provider)
+            for model, provider in rows.all()
+            if not (provider.scope == "user" and "embeddings" in (model.caps or []))
+        ]
 
     async def run_test(
         self,

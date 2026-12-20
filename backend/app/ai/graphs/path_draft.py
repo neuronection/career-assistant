@@ -92,7 +92,7 @@ def build_path_draft_graph(db: AsyncSession, checkpointer: Any | None = None):
             skill_keys = [skill.key for skill in await TaxonomyService(db).skills(status="active")]
             draft_set = await generate_jobs(
                 db,
-                user_id,
+                None,
                 mode="prompt",
                 prompt=request,
                 count=1,

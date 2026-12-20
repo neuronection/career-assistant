@@ -123,7 +123,7 @@ async def propose_enrichment(
                 "attributes": attributes,
             }
         ),
-        user_id=user_id,
+        user_id=None,
     )
 
 

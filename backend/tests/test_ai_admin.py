@@ -1124,13 +1124,13 @@ def test_google_sdk_model_field_contract():
 async def test_duplicate_provider_and_model_names_return_typed_conflicts(client, auth_headers):
     first = await client.post(
         "/api/v1/ai/providers",
-        json={"name": "Duplicate Co", "provider_type": "mock", "scope": "user"},
+        json={"name": "Duplicate Co", "provider_type": "mock", "scope": "system"},
         headers=auth_headers,
     )
     assert first.status_code == 201, first.text
     duplicate = await client.post(
         "/api/v1/ai/providers",
-        json={"name": "  duplicate co  ", "provider_type": "mock", "scope": "user"},
+        json={"name": "  duplicate co  ", "provider_type": "mock", "scope": "system"},
         headers=auth_headers,
     )
     assert duplicate.status_code == 409, duplicate.text
@@ -1162,7 +1162,7 @@ async def test_duplicate_provider_and_model_names_return_typed_conflicts(client,
 async def test_embeddings_slot_accepts_embeddings_models(client, auth_headers):
     provider = await client.post(
         "/api/v1/ai/providers",
-        json={"name": "Embeddings Co", "provider_type": "mock", "scope": "user"},
+        json={"name": "Embeddings Co", "provider_type": "mock", "scope": "system"},
         headers=auth_headers,
     )
     assert provider.status_code == 201, provider.text
@@ -1181,7 +1181,7 @@ async def test_embeddings_slot_accepts_embeddings_models(client, auth_headers):
 
     assigned = await client.put(
         "/api/v1/ai/assignments/embeddings",
-        json={"scope": "user", "model_id": embedding_id},
+        json={"scope": "system", "model_id": embedding_id},
         headers=auth_headers,
     )
     assert assigned.status_code == 200, assigned.text
@@ -1200,7 +1200,7 @@ async def test_embeddings_slot_accepts_embeddings_models(client, auth_headers):
     assert with_modalities.status_code == 201, with_modalities.text
     rejected = await client.put(
         "/api/v1/ai/assignments/text",
-        json={"scope": "user", "model_id": with_modalities.json()["id"]},
+        json={"scope": "system", "model_id": with_modalities.json()["id"]},
         headers=auth_headers,
     )
     assert rejected.status_code == 400, rejected.text
@@ -1209,7 +1209,7 @@ async def test_embeddings_slot_accepts_embeddings_models(client, auth_headers):
 
     accepted_multimodal = await client.put(
         "/api/v1/ai/assignments/embeddings",
-        json={"scope": "user", "model_id": with_modalities.json()["id"]},
+        json={"scope": "system", "model_id": with_modalities.json()["id"]},
         headers=auth_headers,
     )
     assert accepted_multimodal.status_code == 200, accepted_multimodal.text
