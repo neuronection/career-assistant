@@ -145,7 +145,7 @@ and the `metric_category_anchors` table, and backfills only embedded literal
 keys/prompts/categories — the migration imports no `app.seeds.*` module, so
 it stays runnable now that the bank cutover has removed those modules from
 code. `0023` adds the nullable session device facts (`ip`, `user_agent`,
-`last_seen_at`) the auth kit v0.7.0 records; existing rows read back NULL.
+`last_seen_at`) the auth kit v0.8.0 records; existing rows read back NULL.
 `0024` folds pre-229 CV version snapshots into the restorable payload and
 `0025` normalizes pre-gate CV document state (one-way; see below). The
 `0021`/`0022` downgrades are runnable (`0021` maps retired paths back to

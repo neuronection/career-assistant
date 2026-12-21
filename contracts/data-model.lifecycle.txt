@@ -6,8 +6,9 @@
 # in the same commit.
 # plan 86d.1: auth_sessions carries device facts (ip, user_agent,
 # last_seen_at) with a session lifetime — the kit clears ip/user_agent on
-# revoke and the row is prunable once the family is dead. Transient, never
-# a retained record.
+# revoke (keeping last_seen_at on the revoked row), career clears all three
+# when listing an expiring unrevoked family, and the row is prunable once
+# the family is dead. Transient, never a retained record.
 auth_sessions :: transient
 geo_regions :: record
 geo_region_aliases :: operational

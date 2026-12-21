@@ -1,6 +1,6 @@
 """Auth session device facts (plan 86d.1).
 
-The family auth kit (v0.7.0) now records `ip`, `user_agent` and
+The family auth kit (v0.8.0) records `ip`, `user_agent` and
 `last_seen_at` on each refresh family and exposes them in
 `GET /api/v1/me/sessions`. Career owns its `auth_sessions` table (never
 the kit's ORM classes), so this revision adds the three columns the kit's

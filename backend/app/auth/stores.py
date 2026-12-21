@@ -547,13 +547,36 @@ class CareerSessionStore:
             return len(rows)
 
     def list_for_user(self, user_id: str) -> list[SessionRecord]:
+        now = datetime.now(UTC)
         with self._factory() as session:
             rows = session.scalars(
                 select(AuthSessionRow)
                 .where(AuthSessionRow.user_id == uuid.UUID(str(user_id)))
                 .order_by(AuthSessionRow.created_at.desc(), AuthSessionRow.id.desc())
             ).all()
-            return [_session(row) for row in rows]
+            dirty = False
+            for row in rows:
+                if row.revoked_at is not None:
+                    continue
+                expires_at = ensure_aware(row.expires_at)
+                absolute_expires_at = ensure_aware(row.absolute_expires_at)
+                expired = (expires_at is not None and expires_at <= now) or (
+                    absolute_expires_at is not None and absolute_expires_at <= now
+                )
+                if expired and (
+                    row.ip is not None or row.user_agent is not None or row.last_seen_at is not None
+                ):
+                    # Retention (identity-auth §5): device facts live for the
+                    # session's lifetime only — natural expiry drops all three
+                    # on the caller's next read.
+                    row.ip = None
+                    row.user_agent = None
+                    row.last_seen_at = None
+                    dirty = True
+            records = [_session(row) for row in rows]
+            if dirty:
+                session.commit()
+            return records
 
 
 class CareerStepUpStore:

@@ -9,7 +9,7 @@ error. Instance modes / DIM / shell-secret gate live in
 """
 
 from dataclasses import replace
-from datetime import UTC
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -709,6 +709,96 @@ async def test_revoke_clears_device_facts(client):
         assert row.revoked_at is not None
 
 
+@pytest.mark.parametrize("expiry_column", ["expires_at", "absolute_expires_at"])
+async def test_session_list_clears_expired_unrevoked_device_facts(client, expiry_column):
+    """Retention (§5): listing clears and persists all device facts on an
+    unrevoked family past either expiry, leaving active families intact."""
+    import uuid
+
+    from sqlalchemy import select
+
+    from app.core.database import AuthSessionLocal
+    from app.models.identity_model import AuthSession
+
+    email = f"expired-{expiry_column.replace('_', '-')}@example.com"
+    headers = await register_user(client, email, PASSWORD)
+    user_id = uuid.UUID(user_id_from_headers(headers))
+    family_id = auth_kit().sessions.list_for_user(str(user_id))[0].id
+
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": PASSWORD},
+        headers={"User-Agent": "ActiveDevice/1.0"},
+    )
+    assert login.status_code == 200
+
+    with AuthSessionLocal() as session:
+        rows = session.scalars(select(AuthSession).where(AuthSession.user_id == user_id)).all()
+        assert len(rows) == 2
+        expired_row = next(row for row in rows if str(row.id) == family_id)
+        active_row = next(row for row in rows if str(row.id) != family_id)
+        assert active_row.user_agent == "ActiveDevice/1.0"
+        assert active_row.ip is not None and active_row.last_seen_at is not None
+        assert expired_row.ip is not None and expired_row.user_agent is not None
+        assert expired_row.last_seen_at is not None
+        setattr(expired_row, expiry_column, datetime.now(UTC) - timedelta(minutes=1))
+        active_id = str(active_row.id)
+        session.commit()
+
+    records = {record.id: record for record in auth_kit().sessions.list_for_user(str(user_id))}
+    expired_record = records[family_id]
+    assert expired_record.revoked_at is None
+    assert (expired_record.ip, expired_record.user_agent, expired_record.last_seen_at) == (
+        None,
+        None,
+        None,
+    )
+    active_record = records[active_id]
+    assert active_record.ip is not None
+    assert active_record.user_agent == "ActiveDevice/1.0"
+    assert active_record.last_seen_at is not None
+
+    with AuthSessionLocal() as session:
+        persisted = session.get(AuthSession, uuid.UUID(family_id))
+        assert (persisted.ip, persisted.user_agent, persisted.last_seen_at) == (None, None, None)
+        assert persisted.revoked_at is None
+        kept = session.get(AuthSession, uuid.UUID(active_id))
+        assert kept.ip is not None
+        assert kept.user_agent == "ActiveDevice/1.0"
+        assert kept.last_seen_at is not None
+
+
+async def test_session_list_keeps_revoked_last_seen_at(client):
+    """A revoked family keeps last_seen_at even after expiry; list only
+    clears device facts on unrevoked expiries."""
+    import uuid
+
+    from app.core.database import AuthSessionLocal
+    from app.models.identity_model import AuthSession
+
+    headers = await register_user(client, "revoked-expired@example.com", PASSWORD)
+    user_id = uuid.UUID(user_id_from_headers(headers))
+    family_id = auth_kit().sessions.list_for_user(str(user_id))[0].id
+
+    past = datetime.now(UTC) - timedelta(days=1)
+    with AuthSessionLocal() as session:
+        row = session.get(AuthSession, uuid.UUID(family_id))
+        row.expires_at = past
+        row.absolute_expires_at = past
+        session.commit()
+
+    auth_kit().sessions.revoke(family_id)
+    records = auth_kit().sessions.list_for_user(str(user_id))
+    assert len(records) == 1
+    assert records[0].revoked_at is not None
+    assert (records[0].ip, records[0].user_agent) == (None, None)
+    assert records[0].last_seen_at is not None
+
+    with AuthSessionLocal() as session:
+        row = session.get(AuthSession, uuid.UUID(family_id))
+        assert row.last_seen_at is not None
+
+
 async def test_password_change_keeps_caller_and_kills_other_sessions(client):
     headers = await register_user(client, "pw@example.com", PASSWORD)
     second = mint_session_headers(email="pw@example.com")
@@ -736,7 +826,7 @@ async def test_delete_me_requires_password_and_cascades(client, db):
     from app.models.identity_model import AuthSession
     from app.models.user_model import Profile, User
 
-    # The kit (v0.7.0, 86d.1 pin) refuses the last admin's self-deletion;
+    # The kit (v0.8.0, 86d.1 pin) refuses the last admin's self-deletion;
     # register a separate admin so "bye" is a regular user.
     await register_user(client, "delete-admin@example.com", PASSWORD)
     headers = await register_user(client, "bye@example.com", PASSWORD)

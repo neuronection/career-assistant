@@ -85,7 +85,7 @@ async def test_export_download_is_private(client, db, auth_headers):
 
 
 async def test_delete_account_cascades_and_requires_password(client, db):
-    # The kit (v0.7.0, 86d.1 pin) refuses the last admin's self-deletion;
+    # The kit (v0.8.0, 86d.1 pin) refuses the last admin's self-deletion;
     # register a separate admin so "deleteme" is a regular user.
     await _register(client, "dp-delete-admin@example.com")
     headers = await _register(client, "deleteme@example.com")
@@ -118,7 +118,7 @@ async def test_delete_account_cascades_and_requires_password(client, db):
 async def test_last_admin_self_delete_is_refused(client, db):
     """§12 `DELETE /api/v1/me` is password-confirmed cascade delete, but
     the instance never loses its last admin: the kit refuses the sole
-    admin's self-deletion (v0.7.0, 86d.1 pin). The row survives."""
+    admin's self-deletion (v0.8.0, 86d.1 pin). The row survives."""
     admin = await _register(client, "dp-admin@example.com")
     await _register(client, "second@example.com")
     me = (await client.get("/api/v1/auth/me", headers=admin)).json()
