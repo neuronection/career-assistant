@@ -385,6 +385,17 @@ body {
   min-width: 0;
 }
 
+/* Plan 86c follow-up: the KindMatrix table has min-w-[32rem]; on a 360px
+   viewport a plain overflow-x-auto wrapper still let Chromium count the
+   table in document.scrollWidth (504px). Paint containment + relative on
+   the scroll box clips it to the wrapper so the page stays 360 wide while
+   the table scrolls horizontally inside. */
+.ca-kind-matrix-scroll {
+  position: relative;
+  overflow-x: auto;
+  contain: paint;
+}
+
 @container (min-width: 62rem) {
   .ca-settings-layout {
     grid-template-columns: minmax(0, 1fr) 180px;

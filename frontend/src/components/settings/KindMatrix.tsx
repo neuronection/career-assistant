@@ -69,7 +69,10 @@ export function KindMatrix({
           {t("notifications.matrixSummary", { count: shown, groups: groups.length })}
         </span>
       </div>
-      <div className="overflow-x-auto rounded-lg border border-[var(--as-border)]">
+      <div
+        className="ca-kind-matrix-scroll relative overflow-x-auto rounded-lg border border-[var(--as-border)]"
+        data-testid="kind-matrix-scroll"
+      >
         <table className="w-full min-w-[32rem] border-collapse text-sm">
           <thead>
             <tr className="border-b border-[var(--as-border)] bg-[var(--as-muted)]">
