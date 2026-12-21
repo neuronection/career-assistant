@@ -387,11 +387,13 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
       setError(null);
       setMessage(t("account.logoutOthersSuccess"));
       await load();
-    } catch (err) {
+    } catch {
       logoutOthersOutcome.current = "error";
       setPendingLogoutOthers(false);
       setMessage(null);
-      setError(errorText(err, t("account.errorWrongPassword"), t("account.errorGeneric")));
+      // Never surface raw server/proxy detail or password copy here: this
+      // action has no password step, so every failure gets the safe generic.
+      setError(t("account.errorGeneric"));
     } finally {
       setBusy(false);
     }

@@ -261,18 +261,56 @@ describe("Account (§12 account self-service, plan 148)", () => {
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
-  it("sign-out-other-sessions failure surfaces the error and keeps the caller signed in", async () => {
+  it("sign-out-other-sessions failure hides raw server detail and uses the safe generic error", async () => {
     mocked.revokeOtherSessions.mockRejectedValue(axiosFailure(500, "Could not revoke."));
     render(<Account />);
     fireEvent.click(await screen.findByTestId("logout-others"));
     const modal = screen.getByRole("dialog", { name: "Sign out other devices?" });
     fireEvent.click(within(modal).getByRole("button", { name: "Sign out other devices" }));
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Could not revoke.");
+    expect(alert).toHaveTextContent("Something went wrong — try again.");
+    expect(alert).not.toHaveTextContent("Could not revoke.");
+    expect(alert).not.toHaveTextContent("That password is not correct.");
     expect(screen.queryByTestId("sessions-message")).toBeNull();
     expect(mocked.listMySessions).toHaveBeenCalledTimes(1);
     expect(useAuthStore.getState().status).toBe("authenticated");
     expect(screen.getByTestId("logout-others")).toBeEnabled();
+  });
+
+  it("sign-out-other-sessions 403 uses the safe error, never wrong-password copy", async () => {
+    mocked.revokeOtherSessions.mockRejectedValue(axiosFailure(403, "Invalid password"));
+    render(<Account />);
+    fireEvent.click(await screen.findByTestId("logout-others"));
+    const modal = screen.getByRole("dialog", { name: "Sign out other devices?" });
+    fireEvent.click(within(modal).getByRole("button", { name: "Sign out other devices" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Something went wrong — try again.");
+    expect(alert).not.toHaveTextContent("That password is not correct.");
+    expect(alert).not.toHaveTextContent("Invalid password");
+    expect(useAuthStore.getState().status).toBe("authenticated");
+    expect(screen.getByTestId("logout-others")).toBeEnabled();
+  });
+
+  it("sign-out-other-sessions network failure shows the generic error and allows retry", async () => {
+    mocked.revokeOtherSessions
+      .mockRejectedValueOnce(new Error("Network Error"))
+      .mockResolvedValueOnce({ revoked: 1 });
+    render(<Account />);
+    fireEvent.click(await screen.findByTestId("logout-others"));
+    let modal = screen.getByRole("dialog", { name: "Sign out other devices?" });
+    fireEvent.click(within(modal).getByRole("button", { name: "Sign out other devices" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Something went wrong — try again.",
+    );
+    expect(screen.getByTestId("logout-others")).toBeEnabled();
+    fireEvent.click(screen.getByTestId("logout-others"));
+    modal = screen.getByRole("dialog", { name: "Sign out other devices?" });
+    fireEvent.click(within(modal).getByRole("button", { name: "Sign out other devices" }));
+    await waitFor(() => expect(mocked.revokeOtherSessions).toHaveBeenCalledTimes(2));
+    expect(await screen.findByTestId("sessions-message")).toHaveTextContent(
+      "Other devices signed out.",
+    );
+    expect(useAuthStore.getState().status).toBe("authenticated");
   });
 
   it("password change gates at 10 chars and keeps the caller signed in", async () => {
