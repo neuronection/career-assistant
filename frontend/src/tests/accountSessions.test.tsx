@@ -14,6 +14,7 @@ vi.mock("@/api/admin", async (importOriginal) => {
     ...actual,
     listMySessions: vi.fn(),
     revokeMySession: vi.fn(),
+    revokeOtherSessions: vi.fn(),
     changeMyPassword: vi.fn(),
     deleteMyAccount: vi.fn(),
     logoutAllDevices: vi.fn(),
@@ -46,7 +47,7 @@ const SESSIONS: adminApi.UserSession[] = [
     user_agent: "Mozilla/5.0 (X11; Linux x86_64) Firefox/128.0",
     last_seen_at: "2026-09-05T10:00:00Z",
     created_at: "2026-09-01T10:00:00Z",
-    expires_at: "2026-10-01T10:00:00Z",
+    expires_at: "2099-10-01T10:00:00Z",
     revoked_at: null,
     current: true,
   },
@@ -57,7 +58,7 @@ const SESSIONS: adminApi.UserSession[] = [
     user_agent: null,
     last_seen_at: null,
     created_at: null,
-    expires_at: "2026-10-01T10:00:00Z",
+    expires_at: "2099-10-01T10:00:00Z",
     revoked_at: null,
     current: false,
   },
@@ -89,6 +90,7 @@ describe("Account sessions device facts (rc.3)", () => {
     } as never);
     mocked.listMySessions.mockResolvedValue(SESSIONS);
     mocked.revokeMySession.mockResolvedValue(undefined);
+    mocked.revokeOtherSessions.mockResolvedValue({ revoked: 1 });
     mocked.changeMyPassword.mockResolvedValue(ME);
     mocked.deleteMyAccount.mockResolvedValue(undefined);
     mocked.logoutAllDevices.mockResolvedValue(undefined);
@@ -127,5 +129,124 @@ describe("Account sessions device facts (rc.3)", () => {
     const modal = screen.getByRole("dialog", { name: "Sign out on every device?" });
     fireEvent.click(within(modal).getByRole("button", { name: "Sign out everywhere" }));
     await waitFor(() => expect(mocked.logoutAllDevices).toHaveBeenCalled());
+    expect(mocked.revokeOtherSessions).not.toHaveBeenCalled();
+  });
+
+  it("revokes other sessions through the dedicated endpoint and keeps this device signed in", async () => {
+    const after = SESSIONS.map((session) =>
+      session.current
+        ? session
+        : { ...session, revoked_at: "2026-09-06T10:00:00Z" },
+    );
+    mocked.listMySessions
+      .mockResolvedValueOnce(SESSIONS)
+      .mockResolvedValueOnce(after);
+    render(<Account />);
+    const trigger = await screen.findByTestId("logout-others");
+    expect(trigger).toBeEnabled();
+    fireEvent.click(trigger);
+    const modal = screen.getByRole("dialog", { name: "Sign out other devices?" });
+    expect(mocked.revokeOtherSessions).not.toHaveBeenCalled();
+    fireEvent.click(within(modal).getByRole("button", { name: "Sign out other devices" }));
+    await waitFor(() => expect(mocked.revokeOtherSessions).toHaveBeenCalledTimes(1));
+    expect(mocked.logoutAllDevices).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocked.listMySessions).toHaveBeenCalledTimes(2));
+    expect(useAuthStore.getState().status).toBe("authenticated");
+    const message = await screen.findByTestId("sessions-message");
+    expect(message).toHaveTextContent("Other devices signed out.");
+    expect(message).toHaveAttribute("role", "status");
+    expect(message).toHaveFocus();
+    const rows = document.querySelectorAll('[data-as="account-session-row"]');
+    expect(rows[0]).toHaveAttribute("data-current", "true");
+    expect(rows[0]).not.toHaveAttribute("data-revoked");
+    expect(rows[1]).toHaveAttribute("data-revoked", "true");
+    expect(screen.getByTestId("logout-others")).toBeDisabled();
+    expect(screen.getByTestId("sessions-no-others")).toHaveTextContent(
+      "No other active devices to sign out.",
+    );
+  });
+
+  it("disables sign-out-other-sessions when only this device is signed in", async () => {
+    mocked.listMySessions.mockResolvedValue([SESSIONS[0]]);
+    render(<Account />);
+    await screen.findByText("Firefox on Linux");
+    const button = screen.getByTestId("logout-others");
+    expect(button).toBeDisabled();
+    const hint = screen.getByTestId("sessions-no-others");
+    expect(hint).toHaveTextContent("No other active devices to sign out.");
+    expect(button).toHaveAttribute("aria-describedby", hint.id);
+    expect(screen.getByTestId("logout-all")).toBeEnabled();
+  });
+
+  it("disables sign-out-other-sessions for expired-unrevoked and revoked-only others", async () => {
+    mocked.listMySessions.mockResolvedValue([
+      SESSIONS[0],
+      {
+        ...SESSIONS[1],
+        id: "fam-expired",
+        client_label: "Expired phone",
+        expires_at: "2020-01-01T00:00:00Z",
+      },
+      {
+        ...SESSIONS[1],
+        id: "fam-revoked",
+        client_label: "Revoked tablet",
+        revoked_at: "2026-09-06T10:00:00Z",
+      },
+    ]);
+    render(<Account />);
+    await screen.findByText("Expired phone");
+    const button = screen.getByTestId("logout-others");
+    expect(button).toBeDisabled();
+    expect(screen.getByTestId("sessions-no-others")).toHaveTextContent(
+      "No other active devices to sign out.",
+    );
+    expect(button).toHaveAttribute(
+      "aria-describedby",
+      screen.getByTestId("sessions-no-others").id,
+    );
+  });
+
+  it("fails closed when another session has a missing or invalid expiry", async () => {
+    mocked.listMySessions.mockResolvedValue([
+      SESSIONS[0],
+      {
+        ...SESSIONS[1],
+        id: "fam-missing-expiry",
+        client_label: "Missing expiry",
+        expires_at: null as unknown as string,
+      },
+      {
+        ...SESSIONS[1],
+        id: "fam-invalid-expiry",
+        client_label: "Invalid expiry",
+        expires_at: "not-a-date",
+      },
+    ]);
+    render(<Account />);
+    await screen.findByText("Missing expiry");
+    expect(screen.getByTestId("logout-others")).toBeDisabled();
+    expect(screen.getByTestId("sessions-no-others")).toHaveTextContent(
+      "No other active devices to sign out.",
+    );
+  });
+
+  it("honors absolute_expires_at when the server exposes it", async () => {
+    mocked.listMySessions.mockResolvedValue([
+      SESSIONS[0],
+      {
+        ...SESSIONS[1],
+        id: "fam-absolute-expired",
+        client_label: "Absolute expired",
+        expires_at: "2099-10-01T10:00:00Z",
+        absolute_expires_at: "2020-01-01T00:00:00Z",
+      },
+    ]);
+    render(<Account />);
+    await screen.findByText("Absolute expired");
+    expect(screen.getByTestId("logout-others")).toBeDisabled();
+    expect(screen.getByTestId("sessions-no-others")).toHaveTextContent(
+      "No other active devices to sign out.",
+    );
   });
 });

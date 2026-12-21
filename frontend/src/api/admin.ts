@@ -38,6 +38,8 @@ export interface UserSession {
   last_seen_at: string | null;
   created_at: string | null;
   expires_at: string;
+  /** Optional absolute family expiry, tolerated if the server exposes it. */
+  absolute_expires_at?: string | null;
   revoked_at: string | null;
   current: boolean;
 }
@@ -143,6 +145,16 @@ export async function listMySessions(): Promise<UserSession[]> {
 
 export async function revokeMySession(familyId: string): Promise<void> {
   await api.delete(`/me/sessions/${familyId}`);
+}
+
+/** Sign out every session family except the caller's. Unlike
+ * `/auth/logout-all` this keeps the current session active and does not
+ * bump `users.token_version`. */
+export async function revokeOtherSessions(): Promise<{ revoked: number }> {
+  const { data } = await api.post<Record<string, number>>(
+    "/me/sessions/revoke-others",
+  );
+  return { revoked: data.revoked ?? 0 };
 }
 
 /** Identity-auth §12: revoke every session row + `ver` bump — the

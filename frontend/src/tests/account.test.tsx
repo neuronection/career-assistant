@@ -15,6 +15,7 @@ vi.mock("@/api/admin", async (importOriginal) => {
     ...actual,
     listMySessions: vi.fn(),
     revokeMySession: vi.fn(),
+    revokeOtherSessions: vi.fn(),
     changeMyPassword: vi.fn(),
     deleteMyAccount: vi.fn(),
     logoutAllDevices: vi.fn(),
@@ -64,7 +65,7 @@ const SESSIONS: adminApi.UserSession[] = [
     user_agent: null,
     last_seen_at: null,
     created_at: "2026-09-01T10:00:00Z",
-    expires_at: "2026-10-01T10:00:00Z",
+    expires_at: "2099-10-01T10:00:00Z",
     revoked_at: null,
     current: true,
   },
@@ -75,7 +76,7 @@ const SESSIONS: adminApi.UserSession[] = [
     user_agent: null,
     last_seen_at: null,
     created_at: null,
-    expires_at: "2026-10-01T10:00:00Z",
+    expires_at: "2099-10-01T10:00:00Z",
     revoked_at: null,
     current: false,
   },
@@ -112,6 +113,7 @@ describe("Account (§12 account self-service, plan 148)", () => {
     useProfilesStore.setState({ profiles: PROFILES, currentId: "p-1", epoch: 1 } as never);
     mocked.listMySessions.mockResolvedValue(SESSIONS);
     mocked.revokeMySession.mockResolvedValue(undefined);
+    mocked.revokeOtherSessions.mockResolvedValue({ revoked: 1 });
     mocked.changeMyPassword.mockResolvedValue(ME);
     mocked.deleteMyAccount.mockResolvedValue(undefined);
     mocked.logoutAllDevices.mockResolvedValue(undefined);
@@ -243,7 +245,129 @@ describe("Account (§12 account self-service, plan 148)", () => {
     const modal = screen.getByRole("dialog", { name: "Sign out on every device?" });
     fireEvent.click(within(modal).getByRole("button", { name: "Sign out everywhere" }));
     await waitFor(() => expect(mocked.logoutAllDevices).toHaveBeenCalled());
+    expect(mocked.revokeOtherSessions).not.toHaveBeenCalled();
     await waitFor(() => expect(useAuthStore.getState().status).toBe("anonymous"));
+  });
+
+  it("cancelling sign-out-other-sessions leaves sessions alone and returns focus", async () => {
+    render(<Account />);
+    const trigger = await screen.findByTestId("logout-others");
+    fireEvent.click(trigger);
+    const modal = screen.getByRole("dialog", { name: "Sign out other devices?" });
+    fireEvent.click(within(modal).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Sign out other devices?" })).toBeNull();
+    expect(mocked.revokeOtherSessions).not.toHaveBeenCalled();
+    expect(mocked.logoutAllDevices).not.toHaveBeenCalled();
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("sign-out-other-sessions announces zero revoked honestly and refetches coherently", async () => {
+    const after = SESSIONS.map((session) =>
+      session.current
+        ? session
+        : { ...session, revoked_at: "2026-09-06T10:00:00Z" },
+    );
+    mocked.listMySessions
+      .mockResolvedValueOnce(SESSIONS)
+      .mockResolvedValueOnce(after);
+    mocked.revokeOtherSessions.mockResolvedValue({ revoked: 0 });
+    render(<Account />);
+    fireEvent.click(await screen.findByTestId("logout-others"));
+    const modal = screen.getByRole("dialog", { name: "Sign out other devices?" });
+    fireEvent.click(within(modal).getByRole("button", { name: "Sign out other devices" }));
+    await waitFor(() => expect(mocked.revokeOtherSessions).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocked.listMySessions).toHaveBeenCalledTimes(2));
+    const message = await screen.findByTestId("sessions-message");
+    expect(message).toHaveTextContent("No other devices were signed out.");
+    expect(message).not.toHaveTextContent("Other devices signed out.");
+    expect(message).toHaveAttribute("role", "status");
+    expect(message).toHaveFocus();
+    expect(useAuthStore.getState().status).toBe("authenticated");
+    expect(screen.getByTestId("logout-others")).toBeDisabled();
+    expect(screen.getByTestId("sessions-no-others")).toHaveTextContent(
+      "No other active devices to sign out.",
+    );
+  });
+
+  it("counts only active other sessions: an expired other plus an active other stays enabled", async () => {
+    const expiredOther: adminApi.UserSession = {
+      ...SESSIONS[1],
+      id: "fam-expired",
+      client_label: "Expired phone",
+      expires_at: "2020-01-01T00:00:00Z",
+    };
+    const activeOther: adminApi.UserSession = {
+      ...SESSIONS[1],
+      id: "fam-active",
+      client_label: "Tablet",
+      expires_at: "2099-11-01T00:00:00Z",
+    };
+    mocked.listMySessions.mockResolvedValue([SESSIONS[0], expiredOther, activeOther]);
+    render(<Account />);
+    await screen.findByText("Tablet");
+    const trigger = screen.getByTestId("logout-others");
+    expect(trigger).toBeEnabled();
+    expect(trigger).not.toHaveAttribute("aria-describedby");
+    expect(screen.queryByTestId("sessions-no-others")).toBeNull();
+    fireEvent.click(trigger);
+    const modal = screen.getByRole("dialog", { name: "Sign out other devices?" });
+    fireEvent.click(within(modal).getByRole("button", { name: "Sign out other devices" }));
+    await waitFor(() => expect(mocked.revokeOtherSessions).toHaveBeenCalledTimes(1));
+    expect(await screen.findByTestId("sessions-message")).toHaveTextContent(
+      "Other devices signed out.",
+    );
+  });
+
+  it("sign-out-other-sessions failure hides raw server detail and uses the safe generic error", async () => {
+    mocked.revokeOtherSessions.mockRejectedValue(axiosFailure(500, "Could not revoke."));
+    render(<Account />);
+    fireEvent.click(await screen.findByTestId("logout-others"));
+    const modal = screen.getByRole("dialog", { name: "Sign out other devices?" });
+    fireEvent.click(within(modal).getByRole("button", { name: "Sign out other devices" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Something went wrong — try again.");
+    expect(alert).not.toHaveTextContent("Could not revoke.");
+    expect(alert).not.toHaveTextContent("That password is not correct.");
+    expect(screen.queryByTestId("sessions-message")).toBeNull();
+    expect(mocked.listMySessions).toHaveBeenCalledTimes(1);
+    expect(useAuthStore.getState().status).toBe("authenticated");
+    expect(screen.getByTestId("logout-others")).toBeEnabled();
+  });
+
+  it("sign-out-other-sessions 403 uses the safe error, never wrong-password copy", async () => {
+    mocked.revokeOtherSessions.mockRejectedValue(axiosFailure(403, "Invalid password"));
+    render(<Account />);
+    fireEvent.click(await screen.findByTestId("logout-others"));
+    const modal = screen.getByRole("dialog", { name: "Sign out other devices?" });
+    fireEvent.click(within(modal).getByRole("button", { name: "Sign out other devices" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Something went wrong — try again.");
+    expect(alert).not.toHaveTextContent("That password is not correct.");
+    expect(alert).not.toHaveTextContent("Invalid password");
+    expect(useAuthStore.getState().status).toBe("authenticated");
+    expect(screen.getByTestId("logout-others")).toBeEnabled();
+  });
+
+  it("sign-out-other-sessions network failure shows the generic error and allows retry", async () => {
+    mocked.revokeOtherSessions
+      .mockRejectedValueOnce(new Error("Network Error"))
+      .mockResolvedValueOnce({ revoked: 1 });
+    render(<Account />);
+    fireEvent.click(await screen.findByTestId("logout-others"));
+    let modal = screen.getByRole("dialog", { name: "Sign out other devices?" });
+    fireEvent.click(within(modal).getByRole("button", { name: "Sign out other devices" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Something went wrong — try again.",
+    );
+    expect(screen.getByTestId("logout-others")).toBeEnabled();
+    fireEvent.click(screen.getByTestId("logout-others"));
+    modal = screen.getByRole("dialog", { name: "Sign out other devices?" });
+    fireEvent.click(within(modal).getByRole("button", { name: "Sign out other devices" }));
+    await waitFor(() => expect(mocked.revokeOtherSessions).toHaveBeenCalledTimes(2));
+    expect(await screen.findByTestId("sessions-message")).toHaveTextContent(
+      "Other devices signed out.",
+    );
+    expect(useAuthStore.getState().status).toBe("authenticated");
   });
 
   it("password change gates at 10 chars and keeps the caller signed in", async () => {

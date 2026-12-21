@@ -28,11 +28,20 @@ Account self-service — every signed-in user, on any instance mode:
   in the top bar.
 
 - **Signed-in devices** — every login opens one session per device
-  (shown by its device label). Sign out anything you don't recognize;
-  the device you are using is marked, and signing it out returns you to
-  the login screen. **Sign out everywhere** revokes every session at
-  once (this one included). Revoked sessions stay listed with a
-  **Signed out** badge and offer no sign-out action.
+  (shown by its device label, with IP address, user agent and last-seen
+  time when available). Sign out anything you don't recognize; the
+  device you are using is marked, and signing it out returns you to the
+  login screen. **Sign out other devices** revokes every other session
+  while keeping this device signed in; it is disabled with a hint when
+  there are no other active sessions (expired, revoked or unreadable
+  expiry rows do not count). A zero-revoked result says no other devices
+  were signed out. **Sign out everywhere** revokes
+  every session at once (this one included). Revoked sessions stay
+  listed with a **Signed out** badge and offer no sign-out action.
+  Revoking clears the stored IP address and user agent; when an
+  unrevoked session expires, its device facts are cleared on the next
+  list load; a revoked-family record keeps its last-seen time until the
+  transient session row is purged.
 - **Password** — current password plus a new one (10+ chars). You stay
   signed in; every other device is signed out.
 - **Data & privacy** — request a full export of your profile,
