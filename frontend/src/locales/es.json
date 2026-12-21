@@ -4499,6 +4499,7 @@
     "logoutOthersConfirmTitle": "¿Cerrar sesión en los demás dispositivos?",
     "logoutOthersConfirmBody": "Se cerrará la sesión en los demás dispositivos de inmediato. Este dispositivo seguirá conectado.",
     "logoutOthersSuccess": "Se cerró la sesión en los demás dispositivos.",
+    "logoutOthersZero": "No se cerró la sesión en ningún otro dispositivo.",
     "logoutOthersNone": "No hay otros dispositivos activos para cerrar sesión.",
     "dataTitle": "Datos y privacidad",
     "dataDescription": "Exporte todo lo que la aplicación guarda sobre usted en un archivo descargable.",

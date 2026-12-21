@@ -65,7 +65,7 @@ const SESSIONS: adminApi.UserSession[] = [
     user_agent: null,
     last_seen_at: null,
     created_at: "2026-09-01T10:00:00Z",
-    expires_at: "2026-10-01T10:00:00Z",
+    expires_at: "2099-10-01T10:00:00Z",
     revoked_at: null,
     current: true,
   },
@@ -76,7 +76,7 @@ const SESSIONS: adminApi.UserSession[] = [
     user_agent: null,
     last_seen_at: null,
     created_at: null,
-    expires_at: "2026-10-01T10:00:00Z",
+    expires_at: "2099-10-01T10:00:00Z",
     revoked_at: null,
     current: false,
   },
@@ -259,6 +259,63 @@ describe("Account (§12 account self-service, plan 148)", () => {
     expect(mocked.revokeOtherSessions).not.toHaveBeenCalled();
     expect(mocked.logoutAllDevices).not.toHaveBeenCalled();
     await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("sign-out-other-sessions announces zero revoked honestly and refetches coherently", async () => {
+    const after = SESSIONS.map((session) =>
+      session.current
+        ? session
+        : { ...session, revoked_at: "2026-09-06T10:00:00Z" },
+    );
+    mocked.listMySessions
+      .mockResolvedValueOnce(SESSIONS)
+      .mockResolvedValueOnce(after);
+    mocked.revokeOtherSessions.mockResolvedValue({ revoked: 0 });
+    render(<Account />);
+    fireEvent.click(await screen.findByTestId("logout-others"));
+    const modal = screen.getByRole("dialog", { name: "Sign out other devices?" });
+    fireEvent.click(within(modal).getByRole("button", { name: "Sign out other devices" }));
+    await waitFor(() => expect(mocked.revokeOtherSessions).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocked.listMySessions).toHaveBeenCalledTimes(2));
+    const message = await screen.findByTestId("sessions-message");
+    expect(message).toHaveTextContent("No other devices were signed out.");
+    expect(message).not.toHaveTextContent("Other devices signed out.");
+    expect(message).toHaveAttribute("role", "status");
+    expect(message).toHaveFocus();
+    expect(useAuthStore.getState().status).toBe("authenticated");
+    expect(screen.getByTestId("logout-others")).toBeDisabled();
+    expect(screen.getByTestId("sessions-no-others")).toHaveTextContent(
+      "No other active devices to sign out.",
+    );
+  });
+
+  it("counts only active other sessions: an expired other plus an active other stays enabled", async () => {
+    const expiredOther: adminApi.UserSession = {
+      ...SESSIONS[1],
+      id: "fam-expired",
+      client_label: "Expired phone",
+      expires_at: "2020-01-01T00:00:00Z",
+    };
+    const activeOther: adminApi.UserSession = {
+      ...SESSIONS[1],
+      id: "fam-active",
+      client_label: "Tablet",
+      expires_at: "2099-11-01T00:00:00Z",
+    };
+    mocked.listMySessions.mockResolvedValue([SESSIONS[0], expiredOther, activeOther]);
+    render(<Account />);
+    await screen.findByText("Tablet");
+    const trigger = screen.getByTestId("logout-others");
+    expect(trigger).toBeEnabled();
+    expect(trigger).not.toHaveAttribute("aria-describedby");
+    expect(screen.queryByTestId("sessions-no-others")).toBeNull();
+    fireEvent.click(trigger);
+    const modal = screen.getByRole("dialog", { name: "Sign out other devices?" });
+    fireEvent.click(within(modal).getByRole("button", { name: "Sign out other devices" }));
+    await waitFor(() => expect(mocked.revokeOtherSessions).toHaveBeenCalledTimes(1));
+    expect(await screen.findByTestId("sessions-message")).toHaveTextContent(
+      "Other devices signed out.",
+    );
   });
 
   it("sign-out-other-sessions failure hides raw server detail and uses the safe generic error", async () => {

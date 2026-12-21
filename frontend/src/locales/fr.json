@@ -4469,6 +4469,7 @@
     "logoutOthersConfirmTitle": "Déconnecter les autres appareils ?",
     "logoutOthersConfirmBody": "Tous les autres appareils seront déconnectés immédiatement. Celui-ci reste connecté.",
     "logoutOthersSuccess": "Autres appareils déconnectés.",
+    "logoutOthersZero": "Aucun autre appareil n’a été déconnecté.",
     "logoutOthersNone": "Aucun autre appareil actif à déconnecter.",
     "dataTitle": "Données et confidentialité",
     "dataDescription": "Exportez dans une archive téléchargeable toutes les données que l’application détient à votre sujet.",

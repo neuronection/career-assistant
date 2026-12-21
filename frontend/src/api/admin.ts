@@ -38,6 +38,8 @@ export interface UserSession {
   last_seen_at: string | null;
   created_at: string | null;
   expires_at: string;
+  /** Optional absolute family expiry, tolerated if the server exposes it. */
+  absolute_expires_at?: string | null;
   revoked_at: string | null;
   current: boolean;
 }

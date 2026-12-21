@@ -32,7 +32,10 @@ Account self-service — every signed-in user, on any instance mode:
   time when available). Sign out anything you don't recognize; the
   device you are using is marked, and signing it out returns you to the
   login screen. **Sign out other devices** revokes every other session
-  while keeping this device signed in. **Sign out everywhere** revokes
+  while keeping this device signed in; it is disabled with a hint when
+  there are no other active sessions (expired, revoked or unreadable
+  expiry rows do not count). A zero-revoked result says no other devices
+  were signed out. **Sign out everywhere** revokes
   every session at once (this one included). Revoked sessions stay
   listed with a **Signed out** badge and offer no sign-out action.
   Revoking clears the stored IP address and user agent; when an

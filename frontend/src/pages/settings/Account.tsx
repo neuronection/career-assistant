@@ -72,7 +72,28 @@ function errorText(error: unknown, wrongPassword: string, generic: string): stri
 }
 
 function formatDate(iso: string | null): string {
-  return iso ? formatDateTime(iso) : "—";
+  if (!iso) return "—";
+  const parsed = Date.parse(iso);
+  return Number.isFinite(parsed) ? formatDateTime(iso) : "—";
+}
+
+/** Missing/invalid timestamps fail closed (not provably active). */
+function isFutureTimestamp(value: string | null | undefined, now: number): boolean {
+  if (typeof value !== "string" || value.trim().length === 0) return false;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) && parsed > now;
+}
+
+function isActiveOtherSession(session: UserSession, now: number): boolean {
+  if (session.current || session.revoked_at !== null) return false;
+  if (!isFutureTimestamp(session.expires_at, now)) return false;
+  if (
+    session.absolute_expires_at !== undefined &&
+    !isFutureTimestamp(session.absolute_expires_at, now)
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function deviceIcon(label: string) {
@@ -352,9 +373,12 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
     }
   }, [pendingLogoutOthers]);
 
-  const hasOtherActiveSessions = sessions.some(
-    (session) => !session.current && !session.revoked_at,
+  const now = Date.now();
+  const hasOtherActiveSessions = sessions.some((session) =>
+    isActiveOtherSession(session, now),
   );
+  const showNoOtherHint =
+    !loading && sessions.length > 0 && !hasOtherActiveSessions;
 
   const revoke = async () => {
     const target = pendingRevoke;
@@ -381,11 +405,16 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
   const logoutOtherSessions = async () => {
     setBusy(true);
     try {
-      await revokeOtherSessions();
+      const result = await revokeOtherSessions();
+      const revoked = typeof result?.revoked === "number" ? result.revoked : 0;
       logoutOthersOutcome.current = "success";
       setPendingLogoutOthers(false);
       setError(null);
-      setMessage(t("account.logoutOthersSuccess"));
+      setMessage(
+        revoked > 0
+          ? t("account.logoutOthersSuccess")
+          : t("account.logoutOthersZero"),
+      );
       await load();
     } catch {
       logoutOthersOutcome.current = "error";
@@ -436,8 +465,9 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
           {message}
         </p>
       ) : null}
-      {!loading && sessions.length > 0 && !hasOtherActiveSessions ? (
+      {showNoOtherHint ? (
         <p
+          id="sessions-no-others"
           className="mb-2 text-xs text-[var(--as-muted-fg)]"
           data-testid="sessions-no-others"
         >
@@ -494,6 +524,9 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
                 size="sm"
                 variant="outline"
                 disabled={busy || !hasOtherActiveSessions}
+                aria-describedby={
+                  showNoOtherHint ? "sessions-no-others" : undefined
+                }
                 onClick={() => setPendingLogoutOthers(true)}
                 data-testid="logout-others"
               >

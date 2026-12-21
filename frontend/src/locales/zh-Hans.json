@@ -4324,6 +4324,7 @@
     "logoutOthersConfirmTitle": "要退出其他设备吗？",
     "logoutOthersConfirmBody": "其他所有设备将立即退出登录，此设备保持登录状态。",
     "logoutOthersSuccess": "其他设备已退出登录。",
+    "logoutOthersZero": "没有其他设备被退出登录。",
     "logoutOthersNone": "没有其他已登录设备需要退出。",
     "dataTitle": "数据与隐私",
     "dataDescription": "将应用中与您相关的所有数据导出为可下载的归档文件。",

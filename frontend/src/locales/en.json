@@ -1778,6 +1778,7 @@
     "logoutOthersConfirmTitle": "Sign out other devices?",
     "logoutOthersConfirmBody": "Every other device is signed out immediately. This device stays signed in.",
     "logoutOthersSuccess": "Other devices signed out.",
+    "logoutOthersZero": "No other devices were signed out.",
     "logoutOthersNone": "No other active devices to sign out.",
     "dataTitle": "Data & privacy",
     "dataDescription": "Export everything the app holds about you as a downloadable archive.",

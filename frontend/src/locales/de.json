@@ -1778,6 +1778,7 @@
     "logoutOthersConfirmTitle": "Andere Geräte abmelden?",
     "logoutOthersConfirmBody": "Alle anderen Geräte werden sofort abgemeldet. Dieses Gerät bleibt angemeldet.",
     "logoutOthersSuccess": "Andere Geräte abgemeldet.",
+    "logoutOthersZero": "Es wurden keine anderen Geräte abgemeldet.",
     "logoutOthersNone": "Keine weiteren aktiven Geräte zum Abmelden.",
     "dataTitle": "Daten & Datenschutz",
     "dataDescription": "Alles, was die App über dich speichert, als Archiv herunterladen.",
