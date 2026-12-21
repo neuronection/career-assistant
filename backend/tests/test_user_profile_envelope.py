@@ -310,13 +310,55 @@ async def test_no_patch_surface(client, auth_headers):
 
 
 async def test_default_photo_populates_schema_valid_avatar_url(client, auth_headers):
+    import io
+
+    from PIL import Image
+
     doc_id = await _upload_photo(client, auth_headers)
     doc = await _get_envelope(client, auth_headers)
     assert doc["avatarUrl"] == f"/api/v1/me/profile/avatar?v={doc_id[:8]}"
     _validate(doc)
     served = await client.get(doc["avatarUrl"], headers=auth_headers)
     assert served.status_code == 200, served.text
-    assert served.content == _tiny_png()
+    assert served.headers["content-type"] == "image/png"
+    with Image.open(io.BytesIO(served.content)) as image:
+        assert image.format == "PNG"
+
+
+async def test_avatar_url_requires_owned_photo_document(client, auth_headers, db):
+    from uuid import UUID
+
+    from app.models.document_model import Document
+    from app.models.enums import DocumentKind
+    from app.models.user_model import Profile
+    from tests.conftest import user_id_from_headers
+
+    user_id = UUID(user_id_from_headers(auth_headers))
+    profile = await db.get(Profile, UUID(auth_headers["X-Profile-Id"]))
+    wrong_kind = Document(
+        user_id=user_id,
+        kind=DocumentKind.CV.value,
+        filename="cv.pdf",
+        mime="application/pdf",
+        size_bytes=1,
+        status="ready",
+        error="",
+    )
+    db.add(wrong_kind)
+    await db.commit()
+    profile.photo_document_id = wrong_kind.id
+    await db.commit()
+    doc = await _get_envelope(client, auth_headers)
+    assert doc["avatarUrl"] is None
+
+    foreign = await register_user(client, "avatar-envelope-foreign@example.com")
+    foreign_doc_id = await _upload_photo(client, foreign)
+    profile = await db.get(Profile, UUID(auth_headers["X-Profile-Id"]))
+    profile.photo_document_id = UUID(foreign_doc_id)
+    await db.commit()
+    doc = await _get_envelope(client, auth_headers)
+    assert doc["avatarUrl"] is None
+    assert foreign_doc_id[:8] not in json.dumps(doc)
 
 
 async def test_active_profile_photo_does_not_leak_into_default_envelope(client, auth_headers):
@@ -343,4 +385,7 @@ async def test_unset_photo_returns_null_avatar_and_keeps_timestamp(client, auth_
     without = await _get_envelope(client, auth_headers)
     assert without["avatarUrl"] is None
     assert without["details"] == with_photo["details"]
-    datetime.fromisoformat(without["updatedAt"].replace("Z", "+00:00"))
+    before_at = datetime.fromisoformat(with_photo["updatedAt"].replace("Z", "+00:00"))
+    after_at = datetime.fromisoformat(without["updatedAt"].replace("Z", "+00:00"))
+    assert after_at.tzinfo is not None
+    assert after_at >= before_at

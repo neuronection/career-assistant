@@ -1,11 +1,14 @@
 import io
 import re
+import threading
 import warnings
+from collections import OrderedDict
 from datetime import UTC, datetime
 from uuid import UUID
 
+import anyio
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -214,6 +217,14 @@ _AVATAR_MAX_EDGE = 4096
 _AVATAR_MAX_PIXELS = 16_777_216
 _AVATAR_CACHE_CONTROL = "private, max-age=300"
 _PHOTO_CHUNK_SIZE = 64 * 1024
+_AVATAR_CACHE_MAX_ENTRIES = 8
+_AVATAR_CACHE_MAX_BYTES = 16 * 1024 * 1024
+_AVATAR_DECODE_CONCURRENCY = 4
+_AVATAR_JPEG_QUALITY = 90
+_AVATAR_WEBP_QUALITY = 90
+_avatar_cache: OrderedDict[tuple[str, datetime], tuple[str, bytes]] = OrderedDict()
+_avatar_cache_lock = threading.Lock()
+_avatar_decode_semaphore = threading.BoundedSemaphore(_AVATAR_DECODE_CONCURRENCY)
 
 
 def _iso_utc(value: datetime) -> str:
@@ -223,11 +234,11 @@ def _iso_utc(value: datetime) -> str:
     return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
-def _avatar_url(profile) -> str | None:
-    """Same-origin avatar path when the Default profile has a photo document."""
-    if profile is None or profile.photo_document_id is None:
+def _avatar_url(photo_document_id) -> str | None:
+    """Same-origin avatar path for a verified Default-profile photo document."""
+    if photo_document_id is None:
         return None
-    cache = str(profile.photo_document_id).replace("-", "")[:8]
+    cache = str(photo_document_id).replace("-", "")[:8]
     return f"{_AVATAR_PATH}?v={cache}"
 
 
@@ -241,13 +252,36 @@ def _sniff_photo_mime(raw: bytes) -> str | None:
     return None
 
 
-def _validated_photo_mime(raw: bytes) -> str | None:
-    """Sniff + decode-check stored photo bytes; return the sniffed MIME only.
+def _flatten_photo_rgb(image: Image.Image) -> Image.Image:
+    if image.mode == "RGB":
+        return image
+    if image.mode in {"RGBA", "LA", "P"}:
+        canvas = Image.new("RGB", image.size, (255, 255, 255))
+        rgba = image.convert("RGBA")
+        canvas.paste(rgba, mask=rgba.split()[3])
+        return canvas
+    return image.convert("RGB")
+
+
+def _encode_photo(image: Image.Image, mime: str) -> bytes:
+    buffer = io.BytesIO()
+    if mime == "image/png":
+        image.save(buffer, format="PNG", optimize=True)
+    elif mime == "image/jpeg":
+        image.save(buffer, format="JPEG", quality=_AVATAR_JPEG_QUALITY, optimize=True)
+    else:
+        image.save(buffer, format="WEBP", quality=_AVATAR_WEBP_QUALITY, method=4)
+    return buffer.getvalue()
+
+
+def _canonicalize_photo(raw: bytes) -> tuple[str, bytes] | None:
+    """Validate stored photo bytes and re-encode canonical, metadata-free output.
 
     The legacy `/me/photo` upload stored the client `Content-Type` and the
-    original bytes, so serving inline must never trust `documents.mime`:
-    only a real, single-frame PNG/JPEG/WebP within the pixel bounds is
-    eligible. Anything else is hidden behind a 404.
+    original bytes, so serving inline never trusts `documents.mime`: only a
+    real, single-frame PNG/JPEG/WebP within the pixel bounds is eligible.
+    The response is a fresh encode of the sniffed type (EXIF orientation
+    normalized, EXIF/GPS stripped and trailing polyglot bytes dropped).
     """
     mime = _sniff_photo_mime(raw)
     if mime is None:
@@ -281,6 +315,16 @@ def _validated_photo_mime(raw: bytes) -> str | None:
                 if getattr(source, "n_frames", 1) != 1:
                     return None
                 source.load()
+                oriented = ImageOps.exif_transpose(source)
+                clean = oriented.copy()
+                clean.info = {}
+                if (
+                    mime == "image/jpeg"
+                    or (mime == "image/webp" and clean.mode not in {"RGB", "RGBA"})
+                    or (mime == "image/png" and clean.mode not in {"RGB", "RGBA", "P", "L", "LA"})
+                ):
+                    clean = _flatten_photo_rgb(clean)
+                output = _encode_photo(clean, mime)
     except (
         UnidentifiedImageError,
         Image.DecompressionBombError,
@@ -290,7 +334,9 @@ def _validated_photo_mime(raw: bytes) -> str | None:
         ValueError,
     ):
         return None
-    return mime
+    if not output:
+        return None
+    return mime, output
 
 
 def _photo_read_cap() -> int:
@@ -324,25 +370,94 @@ def _if_none_match_matches(header: str | None, etag: str) -> bool:
     return False
 
 
-async def _read_photo_bounded(document, max_bytes: int) -> bytes | None:
+def _avatar_cache_key(document) -> tuple[str, datetime]:
+    updated = document.updated_at
+    if updated.tzinfo is None:
+        updated = updated.replace(tzinfo=UTC)
+    return str(document.id), updated.astimezone(UTC)
+
+
+def _cached_photo(document) -> tuple[str, bytes] | None:
+    key = _avatar_cache_key(document)
+    with _avatar_cache_lock:
+        payload = _avatar_cache.get(key)
+        if payload is not None:
+            _avatar_cache.move_to_end(key)
+        return payload
+
+
+def _cache_photo(document, payload: tuple[str, bytes]) -> None:
+    _mime, data = payload
+    if len(data) > _AVATAR_CACHE_MAX_BYTES:
+        return
+    key = _avatar_cache_key(document)
+    with _avatar_cache_lock:
+        _avatar_cache[key] = payload
+        _avatar_cache.move_to_end(key)
+        while len(_avatar_cache) > _AVATAR_CACHE_MAX_ENTRIES:
+            _avatar_cache.popitem(last=False)
+        while sum(len(value[1]) for value in _avatar_cache.values()) > _AVATAR_CACHE_MAX_BYTES:
+            _avatar_cache.popitem(last=False)
+
+
+def _clear_avatar_cache() -> None:
+    with _avatar_cache_lock:
+        _avatar_cache.clear()
+
+
+def _read_photo_bounded(document, max_bytes: int) -> bytes | None:
     from app.services.profile.document_storage import document_storage
     from app.storage.object_storage import ObjectNotFound
 
     chunk_size = min(_PHOTO_CHUNK_SIZE, max_bytes + 1)
-    stream = document_storage().astream(document, chunk_size=chunk_size)
     buffer = bytearray()
+    stream = None
     try:
-        async for chunk in stream:
+        stream = document_storage().stream(document, chunk_size=chunk_size)
+        for chunk in stream:
             if len(buffer) + len(chunk) > max_bytes:
                 return None
             buffer.extend(chunk)
     except (ObjectNotFound, FileNotFoundError):
         return None
     finally:
-        close = getattr(stream, "aclose", None)
+        close = getattr(stream, "close", None) if stream is not None else None
         if close is not None:
-            await close()
+            close()
     return bytes(buffer) if buffer else None
+
+
+def _decode_photo_payload(document, max_bytes: int) -> tuple[str, bytes] | None:
+    """Worker-thread path: bounded read, sniff, Pillow verify/load/re-encode."""
+    with _avatar_decode_semaphore:
+        cached = _cached_photo(document)
+        if cached is not None:
+            return cached
+        raw = _read_photo_bounded(document, max_bytes)
+        if raw is None:
+            return None
+        payload = _canonicalize_photo(raw)
+        if payload is not None:
+            _cache_photo(document, payload)
+        return payload
+
+
+async def _owned_photo_document(db, user_id, photo_id):
+    from sqlalchemy import select
+
+    from app.models.document_model import Document
+    from app.models.enums import DocumentKind
+
+    if photo_id is None:
+        return None
+    rows = await db.execute(
+        select(Document).where(
+            Document.id == photo_id,
+            Document.user_id == user_id,
+            Document.kind == DocumentKind.PHOTO.value,
+        )
+    )
+    return rows.scalars().first()
 
 
 def _envelope_links(raw_links) -> list[UserProfileLinkOut]:
@@ -371,7 +486,17 @@ def _envelope_links(raw_links) -> list[UserProfileLinkOut]:
     return links
 
 
-def _profile_envelope(user, profile) -> UserProfileEnvelope:
+async def _verified_avatar_url(db, user_id, profile) -> str | None:
+    """Emit `avatarUrl` only for an owned Default-profile photo document."""
+    if profile is None or profile.photo_document_id is None:
+        return None
+    document = await _owned_photo_document(db, user_id, profile.photo_document_id)
+    if document is None:
+        return None
+    return _avatar_url(document.id)
+
+
+def _profile_envelope(user, profile, *, avatar_url: str | None = None) -> UserProfileEnvelope:
     """Map the account + Default profile onto the family envelope (§5.2)."""
     basics = (profile.basics or {}) if profile is not None else {}
     account_name = (user.full_name or "").strip()
@@ -402,7 +527,7 @@ def _profile_envelope(user, profile) -> UserProfileEnvelope:
         display_name=display_name,
         full_name=full_name,
         email=email,
-        avatar_url=_avatar_url(profile),
+        avatar_url=avatar_url,
         bio=str(basics.get("headline") or "")[:2000],
         timezone=timezone,
         links=_envelope_links(basics.get("links")),
@@ -429,30 +554,48 @@ async def get_my_profile(
     from app.services.profile.profiles_service import get_default_profile
 
     profile = await get_default_profile(db, user.id)
+    avatar_url = await _verified_avatar_url(db, user.id, profile)
     response.headers["Cache-Control"] = "private, no-store"
-    return _profile_envelope(user, profile)
+    return _profile_envelope(user, profile, avatar_url=avatar_url)
 
 
-@router.get("/profile/avatar")
+@router.get(
+    "/profile/avatar",
+    response_class=Response,
+    responses={
+        200: {
+            "description": "Canonical avatar image bytes",
+            "content": {
+                "image/png": {"schema": {"type": "string", "format": "binary"}},
+                "image/jpeg": {"schema": {"type": "string", "format": "binary"}},
+                "image/webp": {"schema": {"type": "string", "format": "binary"}},
+            },
+        },
+        304: {"description": "Not Modified"},
+        404: {"description": "Avatar not found"},
+        503: {"description": "Object storage is temporarily unavailable"},
+    },
+)
 async def get_my_profile_avatar(
     request: Request,
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
-    """Inline bytes for the caller's Default-profile photo (plan 86b).
+    """Inline canonical bytes for the caller's Default-profile photo (plan 86b).
 
     The route is session-scoped and takes no user/document/hash parameter:
     `?v=` is a decorative cache-buster and never a lookup key. Only the
     session user's own Default-profile photo document is eligible; every
     missing, foreign, unsupported, corrupt, animated, bomb-sized or
-    oversized case is the same hidden 404. Bytes are served with the sniffed
-    MIME (never the stored/client MIME), `inline`, `nosniff`, the image-only
-    private cache policy, an ETag and conditional 304 support.
+    oversized case is the same hidden 404. `If-None-Match` short-circuits to
+    an empty 304 before any storage read or decode. Uncached reads and
+    Pillow validation/re-encoding run in a worker thread, serialized by a
+    process-wide decode semaphore, and the canonical payload is held in a
+    bounded id/updated_at-keyed cache (8 entries / 16 MB max); there is no
+    dedicated per-user avatar decode limiter beyond the global middleware.
+    Bytes are served with the sniffed MIME (never the stored/client MIME),
+    `inline`, `nosniff`, the image-only private cache policy and an ETag.
     """
-    from sqlalchemy import select
-
-    from app.models.document_model import Document
-    from app.models.enums import DocumentKind
     from app.services.profile.profiles_service import get_default_profile
 
     def hidden_not_found() -> HTTPException:
@@ -462,26 +605,8 @@ async def get_my_profile_avatar(
     photo_id = profile.photo_document_id if profile is not None else None
     if photo_id is None:
         raise hidden_not_found()
-    document = (
-        (
-            await db.execute(
-                select(Document).where(
-                    Document.id == photo_id,
-                    Document.user_id == user.id,
-                    Document.kind == DocumentKind.PHOTO.value,
-                )
-            )
-        )
-        .scalars()
-        .first()
-    )
+    document = await _owned_photo_document(db, user.id, photo_id)
     if document is None:
-        raise hidden_not_found()
-    raw = await _read_photo_bounded(document, _photo_read_cap())
-    if raw is None:
-        raise hidden_not_found()
-    mime = _validated_photo_mime(raw)
-    if mime is None:
         raise hidden_not_found()
     etag = _photo_etag(document)
     headers = {
@@ -493,6 +618,12 @@ async def get_my_profile_avatar(
     }
     if _if_none_match_matches(request.headers.get("if-none-match"), etag):
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    cached = _cached_photo(document)
+    if cached is None:
+        cached = await anyio.to_thread.run_sync(_decode_photo_payload, document, _photo_read_cap())
+        if cached is None:
+            raise hidden_not_found()
+    mime, raw = cached
     return Response(content=raw, media_type=mime, headers=headers)
 
 

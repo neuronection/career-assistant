@@ -3,15 +3,19 @@
 `GET /api/v1/me/profile/avatar` serves only the session user's owned
 **Default**-profile photo document. `/me/photo` stores the original bytes
 with the client-declared MIME, so the read route re-sniffs and decode-checks
-before serving inline with a sniffed type, cache headers, ETag and 304.
-Every unsafe/missing/foreign case is the same hidden 404.
+off the event loop, re-encodes canonical metadata-free bytes, and serves
+inline with a sniffed type, cache headers, ETag and 304. Every
+unsafe/missing/foreign case is the same hidden 404.
 """
 
 from __future__ import annotations
 
 import io
 import struct
+import threading
 import zlib
+from datetime import UTC, datetime
+from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
@@ -30,24 +34,30 @@ from tests.conftest import (
 )
 
 AVATAR_PATH = "/api/v1/me/profile/avatar"
+_IMAGE_FORMAT = {"image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP"}
 
 
-def _png(color: tuple[int, int, int] = (40, 120, 200)) -> bytes:
+def _png(color: tuple[int, int, int] = (40, 120, 200), size=(16, 16)) -> bytes:
     buffer = io.BytesIO()
-    Image.new("RGB", (16, 16), color).save(buffer, format="PNG")
+    Image.new("RGB", size, color).save(buffer, format="PNG")
     return buffer.getvalue()
 
 
-def _image(kind: str = "png", *, color: tuple[int, int, int] = (40, 120, 200)) -> bytes:
+def _image(
+    kind: str = "png",
+    *,
+    color: tuple[int, int, int] = (40, 120, 200),
+    size=(16, 16),
+) -> bytes:
     buffer = io.BytesIO()
     if kind == "jpeg":
-        Image.new("RGB", (16, 16), color).save(buffer, format="JPEG", quality=90)
+        Image.new("RGB", size, color).save(buffer, format="JPEG", quality=90)
     elif kind == "webp":
-        Image.new("RGB", (16, 16), color).save(buffer, format="WEBP", quality=90)
+        Image.new("RGB", size, color).save(buffer, format="WEBP", quality=90)
     elif kind == "gif":
-        Image.new("P", (16, 16), 1).save(buffer, format="GIF")
+        Image.new("P", size, 1).save(buffer, format="GIF")
     else:
-        Image.new("RGB", (16, 16), color).save(buffer, format="PNG")
+        Image.new("RGB", size, color).save(buffer, format="PNG")
     return buffer.getvalue()
 
 
@@ -63,6 +73,47 @@ def _animated_webp() -> bytes:
         loop=0,
     )
     return buffer.getvalue()
+
+
+def _animated_png() -> bytes:
+    images = [Image.new("RGB", (16, 16), color) for color in ((255, 0, 0), (0, 0, 255))]
+    buffer = io.BytesIO()
+    images[0].save(
+        buffer,
+        format="PNG",
+        save_all=True,
+        append_images=images[1:],
+        duration=50,
+        loop=0,
+    )
+    return buffer.getvalue()
+
+
+def _jpeg_with_exif() -> bytes:
+    buffer = io.BytesIO()
+    exif = Image.Exif()
+    exif[0x010F] = "SecretCameraMaker"
+    exif[0x0110] = "SecretCameraModel"
+    Image.new("RGB", (16, 16), (40, 120, 200)).save(
+        buffer, format="JPEG", quality=90, exif=exif.tobytes()
+    )
+    return buffer.getvalue()
+
+
+def _assert_served_image(
+    content: bytes,
+    mime: str,
+    *,
+    size=(16, 16),
+    exif_empty: bool = False,
+) -> None:
+    with Image.open(io.BytesIO(content)) as image:
+        assert image.format == _IMAGE_FORMAT[mime]
+        assert image.size == size
+        if exif_empty:
+            assert len(image.getexif()) == 0
+    with Image.open(io.BytesIO(content)) as image:
+        image.verify()
 
 
 def _png_bomb() -> bytes:
@@ -168,7 +219,8 @@ async def test_valid_formats_serve_sniffed_headers_etag_304_and_ignore_v(client,
         )
         response = await client.get(AVATAR_PATH, headers=auth_headers)
         assert response.status_code == 200, response.text
-        assert response.content == raw
+        _assert_served_image(response.content, expected_mime)
+        assert b"<script" not in response.content
         assert response.headers["content-type"] == expected_mime
         assert response.headers["content-disposition"] == "inline"
         assert response.headers["x-content-type-options"] == "nosniff"
@@ -193,7 +245,7 @@ async def test_valid_formats_serve_sniffed_headers_etag_304_and_ignore_v(client,
 
         cache_busted = await client.get(f"{AVATAR_PATH}?v=deadbeef", headers=auth_headers)
         assert cache_busted.status_code == 200, cache_busted.text
-        assert cache_busted.content == raw
+        assert cache_busted.content == response.content
         assert cache_busted.headers["etag"] == etag
 
         weak_match = await client.get(
@@ -206,7 +258,7 @@ async def test_valid_formats_serve_sniffed_headers_etag_304_and_ignore_v(client,
             AVATAR_PATH, headers={**auth_headers, "If-None-Match": '"stale-etag"'}
         )
         assert mismatch.status_code == 200, mismatch.text
-        assert mismatch.content == raw
+        assert mismatch.content == response.content
 
 
 async def test_avatar_get_is_csrf_exempt_for_cookie_sessions(client, auth_headers):
@@ -215,7 +267,92 @@ async def test_avatar_get_is_csrf_exempt_for_cookie_sessions(client, auth_header
     # Cookie session with no X-CSRF-Token header: safe GET must still work.
     response = await client.get(AVATAR_PATH, headers={"Cookie": auth_headers["Cookie"]})
     assert response.status_code == 200, response.text
-    assert response.content == raw
+    _assert_served_image(response.content, "image/png")
+
+
+async def test_decode_runs_in_worker_thread(client, auth_headers, monkeypatch):
+    from app.api.v1 import me as me_module
+
+    seen: list[threading.Thread] = []
+    real = me_module._canonicalize_photo
+
+    def tracking(raw: bytes):
+        seen.append(threading.current_thread())
+        return real(raw)
+
+    monkeypatch.setattr(me_module, "_canonicalize_photo", tracking)
+    await _upload_ok(client, auth_headers, _png((7, 8, 9)))
+    response = await client.get(AVATAR_PATH, headers=auth_headers)
+    assert response.status_code == 200, response.text
+    assert seen, "the uncached decode must run"
+    assert seen[0] is not threading.current_thread()
+
+
+async def test_repeated_gets_use_cache_without_second_decode(client, auth_headers, monkeypatch):
+    from app.api.v1 import me as me_module
+
+    calls = 0
+    real = me_module._canonicalize_photo
+
+    def counting(raw: bytes):
+        nonlocal calls
+        calls += 1
+        return real(raw)
+
+    monkeypatch.setattr(me_module, "_canonicalize_photo", counting)
+    await _upload_ok(client, auth_headers, _png((20, 30, 40)))
+    first = await client.get(AVATAR_PATH, headers=auth_headers)
+    second = await client.get(AVATAR_PATH, headers=auth_headers)
+    busted = await client.get(f"{AVATAR_PATH}?v=other-cache-buster", headers=auth_headers)
+    assert first.status_code == second.status_code == busted.status_code == 200
+    assert calls == 1, "repeated GETs must reuse the bounded decoded cache"
+    assert first.content == second.content == busted.content
+    assert first.headers["etag"] == second.headers["etag"]
+
+
+async def test_304_skips_cache_lookup_storage_read_and_decode(client, auth_headers, monkeypatch):
+    from app.api.v1 import me as me_module
+
+    await _upload_ok(client, auth_headers, _png((60, 70, 80)))
+    first = await client.get(AVATAR_PATH, headers=auth_headers)
+    etag = first.headers["etag"]
+
+    def unexpected(*_args, **_kwargs):
+        raise AssertionError("304 must not read, cache-lookup or decode the image")
+
+    monkeypatch.setattr(me_module, "_cached_photo", unexpected)
+    monkeypatch.setattr(me_module, "_decode_photo_payload", unexpected)
+    monkeypatch.setattr(me_module, "_read_photo_bounded", unexpected)
+    monkeypatch.setattr(me_module, "_canonicalize_photo", unexpected)
+    response = await client.get(AVATAR_PATH, headers={**auth_headers, "If-None-Match": etag})
+    assert response.status_code == 304, response.text
+    assert response.content == b""
+    assert response.headers["etag"] == etag
+
+
+def test_avatar_cache_is_bounded(monkeypatch):
+    from app.api.v1 import me as me_module
+
+    monkeypatch.setattr(me_module, "_AVATAR_CACHE_MAX_ENTRIES", 2)
+    monkeypatch.setattr(me_module, "_AVATAR_CACHE_MAX_BYTES", 8)
+    me_module._clear_avatar_cache()
+    try:
+        docs = [
+            SimpleNamespace(id=UUID(int=i + 1), updated_at=datetime(2026, 1, 1, tzinfo=UTC))
+            for i in range(4)
+        ]
+        for document in docs:
+            me_module._cache_photo(document, ("image/png", b"1234"))
+        assert len(me_module._avatar_cache) == 2
+        me_module._clear_avatar_cache()
+        me_module._cache_photo(docs[0], ("image/png", b"123456789"))
+        assert not me_module._avatar_cache, "an entry over the byte cap is not cached"
+        me_module._cache_photo(docs[1], ("image/png", b"1234"))
+        me_module._cache_photo(docs[2], ("image/png", b"12345"))
+        assert len(me_module._avatar_cache) == 1
+        assert sum(len(v[1]) for v in me_module._avatar_cache.values()) <= 8
+    finally:
+        me_module._clear_avatar_cache()
 
 
 async def test_avatar_requires_authenticated_session(client, auth_headers):
@@ -266,6 +403,9 @@ async def test_avatar_resolves_default_profile_ignoring_active_and_headers(clien
 
     foreign = await register_user(client, "avatar-foreign-header@example.com")
     foreign_headers = {**auth_headers, "X-Profile-Id": foreign["X-Profile-Id"]}
+    baseline = await client.get(AVATAR_PATH, headers=auth_headers)
+    assert baseline.status_code == 200, baseline.text
+    _assert_served_image(baseline.content, "image/png")
     for headers in (
         auth_headers,
         active_headers,
@@ -274,7 +414,7 @@ async def test_avatar_resolves_default_profile_ignoring_active_and_headers(clien
     ):
         response = await client.get(AVATAR_PATH, headers=headers)
         assert response.status_code == 200, response.text
-        assert response.content == default_bytes
+        assert response.content == baseline.content
 
     # Query parameters are decorative and never select a document/profile/user.
     foreign_user_id = user_id_from_headers(auth_headers)
@@ -284,7 +424,7 @@ async def test_avatar_resolves_default_profile_ignoring_active_and_headers(clien
     )
     tuned = await client.get(AVATAR_PATH + params, headers=active_headers)
     assert tuned.status_code == 200, tuned.text
-    assert tuned.content == default_bytes
+    assert tuned.content == baseline.content
 
 
 async def test_avatar_without_default_photo_is_hidden_404_even_with_active_photo(
@@ -303,7 +443,7 @@ async def test_avatar_without_default_photo_is_hidden_404_even_with_active_photo
 
 @pytest.mark.parametrize(
     "case",
-    ["text", "svg", "gif", "corrupt", "bomb", "animated-webp", "empty"],
+    ["text", "svg", "gif", "corrupt", "bomb", "animated-webp", "apng", "empty"],
 )
 async def test_invalid_stored_photo_bytes_are_hidden_404(client, auth_headers, case):
     payloads = {
@@ -317,9 +457,13 @@ async def test_invalid_stored_photo_bytes_are_hidden_404(client, auth_headers, c
         "corrupt": (b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, "image/png", "x.png"),
         "bomb": (_png_bomb(), "image/png", "bomb.png"),
         "animated-webp": (_animated_webp(), "image/webp", "animated.webp"),
+        "apng": (_animated_png(), "image/png", "animated.png"),
         "empty": (b"", "image/png", "empty.png"),
     }
     raw, content_type, filename = payloads[case]
+    if case == "apng":
+        with Image.open(io.BytesIO(raw)) as probe:
+            assert getattr(probe, "n_frames", 1) > 1, "test precondition: APNG frames"
     await _upload_ok(client, auth_headers, raw, filename=filename, content_type=content_type)
     response = await client.get(AVATAR_PATH, headers=auth_headers)
     assert response.status_code == 404, (case, response.text)
@@ -327,6 +471,41 @@ async def test_invalid_stored_photo_bytes_are_hidden_404(client, auth_headers, c
     assert "image/" not in response.headers.get("content-type", "")
     if case == "svg":
         assert b"<svg" not in response.content
+
+
+async def test_dimension_edge_valid_4096_served_and_4097_rejected(client, auth_headers):
+    await _upload_ok(client, auth_headers, _png(size=(4096, 1)), filename="edge.png")
+    served = await client.get(AVATAR_PATH, headers=auth_headers)
+    assert served.status_code == 200, served.text
+    _assert_served_image(served.content, "image/png", size=(4096, 1))
+
+    await _upload_ok(client, auth_headers, _png(size=(4097, 1)), filename="over.png")
+    rejected = await client.get(AVATAR_PATH, headers=auth_headers)
+    assert rejected.status_code == 404, rejected.text
+    assert rejected.json() == {"detail": "Avatar not found"}
+
+
+async def test_polyglot_trailing_content_and_exif_are_canonicalized(client, auth_headers):
+    cases = (
+        ("png", "image/png", "poly.png", _image("png")),
+        ("jpeg", "image/jpeg", "poly.jpg", _jpeg_with_exif()),
+        ("webp", "image/webp", "poly.webp", _image("webp")),
+    )
+    for kind, mime, filename, base in cases:
+        trailing = f"<script>alert('{kind}')</script><html>trailing-payload</html>"
+        await _upload_ok(
+            client,
+            auth_headers,
+            base + trailing.encode(),
+            filename=filename,
+            content_type=mime,
+        )
+        response = await client.get(AVATAR_PATH, headers=auth_headers)
+        assert response.status_code == 200, response.text
+        assert b"<script" not in response.content
+        assert b"trailing-payload" not in response.content
+        assert response.content != base + trailing.encode()
+        _assert_served_image(response.content, mime, exif_empty=kind == "jpeg")
 
 
 async def test_oversized_stored_photo_is_hidden_404_without_unbounded_read(
@@ -391,9 +570,12 @@ async def test_foreign_photo_is_isolated_and_never_resolved_from_params(client, 
     foreign_doc = await _upload_ok(client, foreign, foreign_bytes)
 
     own = await client.get(AVATAR_PATH, headers=auth_headers)
-    assert own.status_code == 200 and own.content == owner_bytes
+    assert own.status_code == 200
+    _assert_served_image(own.content, "image/png")
     theirs = await client.get(AVATAR_PATH, headers=foreign)
-    assert theirs.status_code == 200 and theirs.content == foreign_bytes
+    assert theirs.status_code == 200
+    _assert_served_image(theirs.content, "image/png")
+    assert own.content != theirs.content
 
     # Pointing the Default profile at another user's photo document is hidden.
     profile = await _default_profile(db, auth_headers)
@@ -452,18 +634,13 @@ async def test_avatar_after_photo_and_profile_deletion(client, auth_headers):
 async def test_avatar_storage_failure_maps_to_clean_503(client, auth_headers, monkeypatch):
     await _upload_ok(client, auth_headers, _png())
 
-    def broken_astream(_self, _document, chunk_size=64 * 1024):
+    def broken_stream(_self, _document, chunk_size=64 * 1024):
         del chunk_size
+        from app.storage.object_storage import StorageUnavailable
 
-        async def _generate():
-            from app.storage.object_storage import StorageUnavailable
+        raise StorageUnavailable("secret-provider-get-detail")
 
-            raise StorageUnavailable("secret-provider-get-detail")
-            yield b""
-
-        return _generate()
-
-    monkeypatch.setattr(DocumentStorage, "astream", broken_astream)
+    monkeypatch.setattr(DocumentStorage, "stream", broken_stream)
     response = await client.get(AVATAR_PATH, headers=auth_headers)
     assert response.status_code == 503, response.text
     assert response.json()["detail"] == "Object storage is temporarily unavailable"

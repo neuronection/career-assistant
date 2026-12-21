@@ -174,6 +174,12 @@ inline=False)` which redirects to the provider for a short TTL.
   `Content-Disposition: attachment` and `Cache-Control: no-store`.
 - **Inline is an explicit image-only opt-in.** Set `inline=True` only for
   the image MIME types the host allows; never for HTML, SVG or XML.
+- **Image-only avatar inline-cache exception.** Study's authenticated avatar
+  image route is the one narrow exception to `no-store`: it serves a
+  server-owned decoded image with `Cache-Control: private, max-age=300`,
+  `Vary: Cookie` and a content `ETag` (conditional `If-None-Match` answers
+  `304`); never reuse this for user documents, HTML/SVG/XML or any
+  tenant-shared response. Public object downloads stay attachment/no-store.
 - **`nosniff` always.** Streaming and redirected responses both carry
   `X-Content-Type-Options: nosniff`.
 - **A vanished object is a 404.** A database row whose object is gone
@@ -182,21 +188,6 @@ inline=False)` which redirects to the provider for a short TTL.
   SAS; a SAS credential can access but not presign. In both cases the
   contract raises `UnsupportedOperation` and the host streams through the
   app instead of minting a broken URL.
-
-**Career avatar inline exception (plan 86b).** `GET /api/v1/me/profile/avatar`
-streams only the session user's Default-profile photo document through the
-app (no presigned URL, no redirect). It reads through
-`DocumentStorage.astream` with a bounded cap of `min(2 MB, max_upload_mb)` and
-re-sniffs/decode-checks the stored bytes before going inline: because
-`/me/photo` stored the client-declared MIME and original bytes, only actual
-single-frame PNG/JPEG/WebP within the pixel bounds is served, with the sniffed
-`Content-Type`; unsupported, SVG/GIF, corrupt, animated, bomb, oversized,
-missing-object and foreign cases are the same hidden `404`. Responses carry
-`Content-Disposition: inline`, `X-Content-Type-Options: nosniff`,
-`Cache-Control: private, max-age=300`, `Vary: Cookie`, and an `ETag` derived
-from the document id/`updated_at`; `If-None-Match` answers `304` with no body.
-The existing `StorageError` handlers still map provider failures to a clean
-`503` without detail leaks.
 
 ## Cloud deployment checklist
 
@@ -439,6 +430,24 @@ space and memory for one object per concurrent process.
 
 <!-- END family-object-storage -->
 
+**Career avatar inline exception.** `GET /api/v1/me/profile/avatar` serves only
+the session user's owned **Default**-profile photo document through the app (no
+presigned URL, no redirect). Its bounded read (`min(2 MB, max_upload_mb)`) uses
+the worker-thread `stream` path behind `astream` and then re-sniffs and
+decode-checks with Pillow: `/me/photo` stores the client-declared MIME and
+original bytes, so only single-frame PNG/JPEG/WebP within the pixel bounds is
+accepted. The response is a fresh canonical encode of the sniffed type (EXIF
+orientation normalized, EXIF/GPS and trailing bytes stripped), cached in a
+bounded process-wide id/`updated_at` cache (8 entries / 16 MB) with uncached
+decode serialized by a global 4-worker semaphore; no dedicated per-user decode
+limiter sits beyond the request middleware. `If-None-Match` returns an empty
+`304` before any read/decode. Responses carry `Content-Disposition: inline`,
+`X-Content-Type-Options: nosniff`, `Cache-Control: private, max-age=300`,
+`Vary: Cookie`, and an `ETag` from document id/`updated_at`.
+Unsupported/SVG/GIF/corrupt/animated/bomb/oversized/missing-object/foreign
+cases are the same hidden `404`; existing `StorageError` handlers map provider
+failures to a clean `503` without detail leaks.
+
 ## Migrate objects (runbook)
 
 `backend/scripts/migrate_objects.py` copies the pre-contract upload tree into
@@ -647,12 +656,16 @@ null — never a local path — and `DocumentOut` scrubs any unmigrated value.
 | CV pipeline | source `aread`, pages `put_page`, `read_page` on the route |
 | document download / page image | `astream` / `aread_page` (no `FileResponse` path) |
 | profile photo (data URI, gallery delete) | `aread` / `adelete` |
+| account avatar inline (`GET /api/v1/me/profile/avatar`) | bounded `stream` in a worker thread (the path behind `astream`) + canonical re-encode (sniffed PNG/JPEG/WebP only) |
 | user data export | `aread` per document, ZIP uploaded with `put_export` |
 | account/profile delete | `adelete` before the row cascade |
 
 Downloads send `Content-Disposition: attachment`, `Cache-Control: no-store`
-and `X-Content-Type-Options: nosniff`; page images are the only inline
-response and are still `no-store` + `nosniff`.
+and `X-Content-Type-Options: nosniff`. Page images and account avatars are the
+only inline responses: page images are still `no-store` + `nosniff`; account
+avatars are canonical re-encoded PNG/JPEG/WebP bytes with `Content-Disposition:
+inline`, `Cache-Control: private, max-age=300`, `Vary: Cookie`, `ETag` and
+`nosniff`.
 
 ## Exports and backups
 

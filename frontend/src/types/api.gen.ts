@@ -10952,15 +10952,20 @@ export interface paths {
         };
         /**
          * Get My Profile Avatar
-         * @description Inline bytes for the caller's Default-profile photo (plan 86b).
+         * @description Inline canonical bytes for the caller's Default-profile photo (plan 86b).
          *
          *     The route is session-scoped and takes no user/document/hash parameter:
          *     `?v=` is a decorative cache-buster and never a lookup key. Only the
          *     session user's own Default-profile photo document is eligible; every
          *     missing, foreign, unsupported, corrupt, animated, bomb-sized or
-         *     oversized case is the same hidden 404. Bytes are served with the sniffed
-         *     MIME (never the stored/client MIME), `inline`, `nosniff`, the image-only
-         *     private cache policy, an ETag and conditional 304 support.
+         *     oversized case is the same hidden 404. `If-None-Match` short-circuits to
+         *     an empty 304 before any storage read or decode. Uncached reads and
+         *     Pillow validation/re-encoding run in a worker thread, serialized by a
+         *     process-wide decode semaphore, and the canonical payload is held in a
+         *     bounded id/updated_at-keyed cache (8 entries / 16 MB max); there is no
+         *     dedicated per-user avatar decode limiter beyond the global middleware.
+         *     Bytes are served with the sniffed MIME (never the stored/client MIME),
+         *     `inline`, `nosniff`, the image-only private cache policy and an ETag.
          */
         get: operations["get_my_profile_avatar_api_v1_me_profile_avatar_get"];
         put?: never;
@@ -47525,14 +47530,37 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description Canonical avatar image bytes */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
                 };
+            };
+            /** @description Not Modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Avatar not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Object storage is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
