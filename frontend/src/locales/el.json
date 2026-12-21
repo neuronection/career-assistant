@@ -1727,6 +1727,8 @@
     "sessionsDescription": "Κάθε σύνδεση ανοίγει μια νέα συνεδρία ανά συσκευή. Κλείστε τις που δεν αναγνωρίζετε.",
     "sessionsLoading": "Φόρτωση συνεδριών…",
     "sessionsEmpty": "Δεν υπάρχουν συνεδρίες.",
+    "sessionsLoadError": "Δεν ήταν δυνατή η φόρτωση των συσκευών σας. Δοκιμάστε ξανά.",
+    "sessionsRetry": "Δοκιμή ξανά",
     "sessionCurrent": "αυτή η συσκευή",
     "sessionCreated": "Είστε συνδεδεμένοι {{when}}",
     "sessionExpires": "λήγει {{when}}",

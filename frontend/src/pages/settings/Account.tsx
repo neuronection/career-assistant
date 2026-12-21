@@ -328,6 +328,7 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
   const { t } = useTranslation();
   const [sessions, setSessions] = useState<UserSession[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingRevoke, setPendingRevoke] = useState<UserSession | null>(null);
@@ -342,12 +343,21 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
   const load = useCallback(async () => {
     try {
       setSessions(await listMySessions());
+      setLoadError(false);
     } catch {
-      // keep the last known list; the actions report their own errors
+      // Keep any last known list, but never masquerade a load failure as an
+      // empty list. The specific server detail is not surfaced.
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const retryLoad = () => {
+    setLoadError(false);
+    setLoading(true);
+    void load();
+  };
 
   useEffect(() => {
     void load();
@@ -378,7 +388,7 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
     isActiveOtherSession(session, now),
   );
   const showNoOtherHint =
-    !loading && sessions.length > 0 && !hasOtherActiveSessions;
+    !loading && !loadError && sessions.length > 0 && !hasOtherActiveSessions;
 
   const revoke = async () => {
     const target = pendingRevoke;
@@ -441,6 +451,31 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
     }
   };
 
+  const sessionActions = (
+    <>
+      <Button
+        ref={logoutOthersTriggerRef}
+        size="sm"
+        variant="outline"
+        disabled={busy || loadError || !hasOtherActiveSessions}
+        aria-describedby={showNoOtherHint ? "sessions-no-others" : undefined}
+        onClick={() => setPendingLogoutOthers(true)}
+        data-testid="logout-others"
+      >
+        {t("account.signOutOtherSessions")}
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={busy}
+        onClick={() => setPendingLogoutAll(true)}
+        data-testid="logout-all"
+      >
+        {t("account.signOutEverywhere")}
+      </Button>
+    </>
+  );
+
   return (
     <SettingsSectionCard
       name="sessions"
@@ -465,6 +500,25 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
           {message}
         </p>
       ) : null}
+      {loadError && !loading ? (
+        <div
+          className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-[var(--as-radius)] border border-[var(--as-danger)] px-3 py-2"
+          role="alert"
+          data-testid="sessions-load-error"
+        >
+          <p className="text-xs text-[var(--as-danger)]">
+            {t("account.sessionsLoadError")}
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={retryLoad}
+            data-testid="sessions-retry"
+          >
+            {t("account.sessionsRetry")}
+          </Button>
+        </div>
+      ) : null}
       {showNoOtherHint ? (
         <p
           id="sessions-no-others"
@@ -476,6 +530,15 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
       ) : null}
       {loading ? (
         <p className="py-2 text-xs text-[var(--as-muted-fg)]">{t("account.sessionsLoading")}</p>
+      ) : loadError && sessions.length === 0 ? (
+        <div data-as="account-session-list" className="flex w-full flex-col gap-2">
+          <div
+            data-as="account-session-list-header"
+            className="flex flex-wrap items-center justify-end gap-2"
+          >
+            {sessionActions}
+          </div>
+        </div>
       ) : (
         <AccountSessionList
           rows={sessions.map((session) => {
@@ -517,32 +580,7 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
             revoked: t("account.sessionRevoked"),
             empty: t("account.sessionsEmpty"),
           }}
-          headerAction={
-            <>
-              <Button
-                ref={logoutOthersTriggerRef}
-                size="sm"
-                variant="outline"
-                disabled={busy || !hasOtherActiveSessions}
-                aria-describedby={
-                  showNoOtherHint ? "sessions-no-others" : undefined
-                }
-                onClick={() => setPendingLogoutOthers(true)}
-                data-testid="logout-others"
-              >
-                {t("account.signOutOtherSessions")}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busy}
-                onClick={() => setPendingLogoutAll(true)}
-                data-testid="logout-all"
-              >
-                {t("account.signOutEverywhere")}
-              </Button>
-            </>
-          }
+          headerAction={sessionActions}
         />
       )}
 

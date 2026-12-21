@@ -123,6 +123,26 @@ describe("Account sessions device facts (rc.3)", () => {
     expect(row.getByText("Client Unknown")).toBeInTheDocument();
   });
 
+  it("shows a generic alert with retry when sessions fail to load, never the empty state", async () => {
+    mocked.listMySessions
+      .mockRejectedValueOnce(new Error("GET /api/v1/me/sessions 500: database exploded"))
+      .mockResolvedValueOnce(SESSIONS);
+    render(<Account />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Couldn't load your signed-in devices. Try again.",
+    );
+    expect(alert).not.toHaveTextContent("database exploded");
+    expect(screen.queryByText("No sessions.")).toBeNull();
+    expect(screen.getByTestId("logout-others")).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByText("Firefox on Linux");
+    expect(mocked.listMySessions).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByTestId("logout-others")).toBeEnabled();
+  });
+
   it("sign-out-everywhere still targets the API", async () => {
     render(<Account />);
     fireEvent.click(await screen.findByTestId("logout-all"));

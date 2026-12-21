@@ -4294,6 +4294,8 @@
     "sessionsDescription": "每次登录都会为每台设备创建一个会话。请退出您不认识的设备。",
     "sessionsLoading": "正在加载会话……",
     "sessionsEmpty": "没有会话。",
+    "sessionsLoadError": "无法加载已登录的设备。请重试。",
+    "sessionsRetry": "重试",
     "sessionCurrent": "此设备",
     "sessionCreated": "登录时间：{{when}}",
     "sessionExpires": "到期时间：{{when}}",
