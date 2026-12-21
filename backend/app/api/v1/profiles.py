@@ -89,6 +89,12 @@ async def remove_profile(
 ) -> None:
     """Delete an owned profile (identity-auth §12): profile-scoped rows
     cascade; deleting the last profile re-provisions Default."""
-    if await profiles_service.delete_profile(db, user.id, profile_id) is None:
+    deleted = await profiles_service.delete_profile(db, user.id, profile_id)
+    if deleted is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "profile not found")
+    photo_id = deleted[1]
     await db.commit()
+    if photo_id is not None:
+        from app.api.v1.me import invalidate_avatar_cache
+
+        invalidate_avatar_cache(photo_id)

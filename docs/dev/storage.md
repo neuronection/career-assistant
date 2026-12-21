@@ -442,8 +442,9 @@ stripped, palette/RGB transparency preserved), cached in a bounded
 process-wide id/`updated_at` cache (8 entries / 16 MB) with uncached decode
 bounded before dispatch by a per-event-loop 4-token anyio capacity limiter (at
 most 4 worker threads consumed); no dedicated per-user decode limiter sits
-beyond the request middleware, and cache entries are invalidated on photo
-unset/delete, gallery/document delete, profile delete and account erasure.
+beyond the request middleware, and cache entries are invalidated after the DB
+commit succeeds on photo unset/delete, gallery/document delete, profile delete
+and account erasure.
 `If-None-Match` returns an empty `304` before any read/decode. Responses carry
 `Content-Disposition: inline`, `X-Content-Type-Options: nosniff`,
 `Cache-Control: private, max-age=300`, `Vary: Cookie`, and an `ETag` from

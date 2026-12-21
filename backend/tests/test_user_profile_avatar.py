@@ -764,6 +764,156 @@ async def test_document_delete_invalidates_avatar_cache(client, auth_headers):
     assert response.json() == {"detail": "Avatar not found"}
 
 
+async def test_profile_delete_invalidates_cache_only_after_commit(
+    client, auth_headers, monkeypatch
+):
+    import sys
+
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from app.api.v1 import me as me_module
+
+    document_id = await _upload_ok(client, auth_headers, _png((120, 121, 122)))
+    assert (await client.get(AVATAR_PATH, headers=auth_headers)).status_code == 200
+    events: list[tuple] = []
+    real_invalidate = me_module.invalidate_avatar_cache
+
+    def spy_invalidate(photo_id):
+        events.append(("invalidate", str(photo_id)))
+        real_invalidate(photo_id)
+
+    original_commit = AsyncSession.commit
+
+    async def recording_commit(self):
+        if sys._getframe(1).f_code.co_name == "remove_profile":
+            events.append(("commit", None))
+        return await original_commit(self)
+
+    monkeypatch.setattr(me_module, "invalidate_avatar_cache", spy_invalidate)
+    monkeypatch.setattr(AsyncSession, "commit", recording_commit)
+    profile_id = auth_headers["X-Profile-Id"]
+    deleted = await client.delete(f"/api/v1/profiles/{profile_id}", headers=auth_headers)
+    assert deleted.status_code == 204, deleted.text
+    assert events == [("commit", None), ("invalidate", document_id)]
+    assert document_id not in _cached_document_ids()
+
+
+async def test_profile_delete_commit_failure_skips_cache_invalidation(
+    client, auth_headers, monkeypatch
+):
+    import sys
+
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from app.api.v1 import me as me_module
+
+    document_id = await _upload_ok(client, auth_headers, _png((123, 124, 125)))
+    assert (await client.get(AVATAR_PATH, headers=auth_headers)).status_code == 200
+    invalidated: list = []
+    original_commit = AsyncSession.commit
+
+    async def failing_commit(self):
+        if sys._getframe(1).f_code.co_name == "remove_profile":
+            raise RuntimeError("commit failed")
+        return await original_commit(self)
+
+    monkeypatch.setattr(
+        me_module, "invalidate_avatar_cache", lambda photo_id: invalidated.append(photo_id)
+    )
+    monkeypatch.setattr(AsyncSession, "commit", failing_commit)
+    profile_id = auth_headers["X-Profile-Id"]
+    with pytest.raises(RuntimeError, match="commit failed"):
+        await client.delete(f"/api/v1/profiles/{profile_id}", headers=auth_headers)
+    assert invalidated == []
+    assert document_id in _cached_document_ids()
+
+
+def test_user_store_delete_invalidates_cache_only_after_commit(monkeypatch):
+    from app.api.v1 import me as me_module
+    from app.auth.stores import CareerUserStore
+
+    document_id = UUID(int=9001)
+    events: list[tuple] = []
+
+    class FakeSession:
+        committed = False
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def get(self, _model, user_id):
+            return SimpleNamespace(id=user_id)
+
+        def delete(self, _row):
+            events.append(("delete", None))
+
+        def commit(self):
+            self.committed = True
+            events.append(("commit", None))
+
+    fake = FakeSession()
+    store = CareerUserStore(lambda: fake)
+    monkeypatch.setattr(
+        store,
+        "_delete_uploaded_files",
+        lambda _session, _user_id: [document_id],
+    )
+    monkeypatch.setattr(
+        me_module,
+        "invalidate_avatar_cache",
+        lambda photo_id: events.append(("invalidate", str(photo_id), fake.committed)),
+    )
+    store.delete(str(UUID(int=9002)))
+    assert events == [
+        ("delete", None),
+        ("commit", None),
+        ("invalidate", str(document_id), True),
+    ]
+
+
+def test_user_store_delete_commit_failure_skips_cache_invalidation(monkeypatch):
+    from app.api.v1 import me as me_module
+    from app.auth.stores import CareerUserStore
+
+    document_id = UUID(int=9003)
+    events: list[tuple] = []
+
+    class FailingSession:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def get(self, _model, user_id):
+            return SimpleNamespace(id=user_id)
+
+        def delete(self, _row):
+            events.append(("delete", None))
+
+        def commit(self):
+            events.append(("commit", None))
+            raise RuntimeError("commit failed")
+
+    store = CareerUserStore(lambda: FailingSession())
+    monkeypatch.setattr(
+        store,
+        "_delete_uploaded_files",
+        lambda _session, _user_id: [document_id],
+    )
+    monkeypatch.setattr(
+        me_module,
+        "invalidate_avatar_cache",
+        lambda photo_id: events.append(("invalidate", str(photo_id))),
+    )
+    with pytest.raises(RuntimeError, match="commit failed"):
+        store.delete(str(UUID(int=9004)))
+    assert events == [("delete", None), ("commit", None)]
+
+
 async def test_avatar_storage_failure_maps_to_clean_503(client, auth_headers, monkeypatch):
     await _upload_ok(client, auth_headers, _png())
 
