@@ -10943,6 +10943,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/profile/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get My Profile Avatar
+         * @description Inline bytes for the caller's Default-profile photo (plan 86b).
+         *
+         *     The route is session-scoped and takes no user/document/hash parameter:
+         *     `?v=` is a decorative cache-buster and never a lookup key. Only the
+         *     session user's own Default-profile photo document is eligible; every
+         *     missing, foreign, unsupported, corrupt, animated, bomb-sized or
+         *     oversized case is the same hidden 404. Bytes are served with the sniffed
+         *     MIME (never the stored/client MIME), `inline`, `nosniff`, the image-only
+         *     private cache policy, an ETag and conditional 304 support.
+         */
+        get: operations["get_my_profile_avatar_api_v1_me_profile_avatar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/provider-subscriptions": {
         parameters: {
             query?: never;
@@ -47484,6 +47512,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_my_profile_avatar_api_v1_me_profile_avatar_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };

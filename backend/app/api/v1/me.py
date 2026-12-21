@@ -1,8 +1,11 @@
+import io
 import re
+import warnings
 from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -205,12 +208,141 @@ _LINK_KINDS = {"linkedin", "github", "portfolio", "website", "other"}
 # envelope schema-valid by dropping a zone the contract cannot express.
 _TIMEZONE_PATTERN = re.compile(r"^(?:UTC|[A-Za-z0-9_+\-]+(?:/[A-Za-z0-9_+\-]+)+)$")
 
+_AVATAR_PATH = "/api/v1/me/profile/avatar"
+_AVATAR_MIME_BY_FORMAT = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp"}
+_AVATAR_MAX_EDGE = 4096
+_AVATAR_MAX_PIXELS = 16_777_216
+_AVATAR_CACHE_CONTROL = "private, max-age=300"
+_PHOTO_CHUNK_SIZE = 64 * 1024
+
 
 def _iso_utc(value: datetime) -> str:
     """UTC ISO 8601 (`...Z`) — the family envelope's date-time shape."""
     if value.tzinfo is None:
         value = value.replace(tzinfo=UTC)
     return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _avatar_url(profile) -> str | None:
+    """Same-origin avatar path when the Default profile has a photo document."""
+    if profile is None or profile.photo_document_id is None:
+        return None
+    cache = str(profile.photo_document_id).replace("-", "")[:8]
+    return f"{_AVATAR_PATH}?v={cache}"
+
+
+def _sniff_photo_mime(raw: bytes) -> str | None:
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if raw.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def _validated_photo_mime(raw: bytes) -> str | None:
+    """Sniff + decode-check stored photo bytes; return the sniffed MIME only.
+
+    The legacy `/me/photo` upload stored the client `Content-Type` and the
+    original bytes, so serving inline must never trust `documents.mime`:
+    only a real, single-frame PNG/JPEG/WebP within the pixel bounds is
+    eligible. Anything else is hidden behind a 404.
+    """
+    mime = _sniff_photo_mime(raw)
+    if mime is None:
+        return None
+    expected_format = next(
+        (fmt for fmt, value in _AVATAR_MIME_BY_FORMAT.items() if value == mime), None
+    )
+    if expected_format is None:
+        return None
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(raw)) as probe:
+                if probe.format != expected_format:
+                    return None
+                width, height = probe.size
+                if (
+                    width <= 0
+                    or height <= 0
+                    or width > _AVATAR_MAX_EDGE
+                    or height > _AVATAR_MAX_EDGE
+                    or width * height > _AVATAR_MAX_PIXELS
+                ):
+                    return None
+                if getattr(probe, "n_frames", 1) != 1:
+                    return None
+                probe.verify()
+            with Image.open(io.BytesIO(raw)) as source:
+                if source.format != expected_format:
+                    return None
+                if getattr(source, "n_frames", 1) != 1:
+                    return None
+                source.load()
+    except (
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+        OSError,
+        SyntaxError,
+        ValueError,
+    ):
+        return None
+    return mime
+
+
+def _photo_read_cap() -> int:
+    """min(2 MB photo cap, document upload cap) — never an unbounded read."""
+    from app.api.v1.profile.me_photo import PHOTO_MAX_BYTES
+    from app.core.config import settings
+
+    document_cap = max(1, int(settings.max_upload_mb)) * 1024 * 1024
+    return min(PHOTO_MAX_BYTES, document_cap)
+
+
+def _photo_etag(document) -> str:
+    updated = document.updated_at
+    if updated.tzinfo is None:
+        updated = updated.replace(tzinfo=UTC)
+    stamp = updated.astimezone(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    return f'"{document.id}-{stamp}"'
+
+
+def _if_none_match_matches(header: str | None, etag: str) -> bool:
+    if not header:
+        return False
+    for raw in header.split(","):
+        token = raw.strip()
+        if token == "*":
+            return True
+        if token.startswith("W/"):
+            token = token[2:].strip()
+        if token == etag:
+            return True
+    return False
+
+
+async def _read_photo_bounded(document, max_bytes: int) -> bytes | None:
+    from app.services.profile.document_storage import document_storage
+    from app.storage.object_storage import ObjectNotFound
+
+    chunk_size = min(_PHOTO_CHUNK_SIZE, max_bytes + 1)
+    stream = document_storage().astream(document, chunk_size=chunk_size)
+    buffer = bytearray()
+    try:
+        async for chunk in stream:
+            if len(buffer) + len(chunk) > max_bytes:
+                return None
+            buffer.extend(chunk)
+    except (ObjectNotFound, FileNotFoundError):
+        return None
+    finally:
+        close = getattr(stream, "aclose", None)
+        if close is not None:
+            await close()
+    return bytes(buffer) if buffer else None
 
 
 def _envelope_links(raw_links) -> list[UserProfileLinkOut]:
@@ -270,7 +402,7 @@ def _profile_envelope(user, profile) -> UserProfileEnvelope:
         display_name=display_name,
         full_name=full_name,
         email=email,
-        avatar_url=None,
+        avatar_url=_avatar_url(profile),
         bio=str(basics.get("headline") or "")[:2000],
         timezone=timezone,
         links=_envelope_links(basics.get("links")),
@@ -299,6 +431,69 @@ async def get_my_profile(
     profile = await get_default_profile(db, user.id)
     response.headers["Cache-Control"] = "private, no-store"
     return _profile_envelope(user, profile)
+
+
+@router.get("/profile/avatar")
+async def get_my_profile_avatar(
+    request: Request,
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Inline bytes for the caller's Default-profile photo (plan 86b).
+
+    The route is session-scoped and takes no user/document/hash parameter:
+    `?v=` is a decorative cache-buster and never a lookup key. Only the
+    session user's own Default-profile photo document is eligible; every
+    missing, foreign, unsupported, corrupt, animated, bomb-sized or
+    oversized case is the same hidden 404. Bytes are served with the sniffed
+    MIME (never the stored/client MIME), `inline`, `nosniff`, the image-only
+    private cache policy, an ETag and conditional 304 support.
+    """
+    from sqlalchemy import select
+
+    from app.models.document_model import Document
+    from app.models.enums import DocumentKind
+    from app.services.profile.profiles_service import get_default_profile
+
+    def hidden_not_found() -> HTTPException:
+        return HTTPException(status.HTTP_404_NOT_FOUND, "Avatar not found")
+
+    profile = await get_default_profile(db, user.id)
+    photo_id = profile.photo_document_id if profile is not None else None
+    if photo_id is None:
+        raise hidden_not_found()
+    document = (
+        (
+            await db.execute(
+                select(Document).where(
+                    Document.id == photo_id,
+                    Document.user_id == user.id,
+                    Document.kind == DocumentKind.PHOTO.value,
+                )
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if document is None:
+        raise hidden_not_found()
+    raw = await _read_photo_bounded(document, _photo_read_cap())
+    if raw is None:
+        raise hidden_not_found()
+    mime = _validated_photo_mime(raw)
+    if mime is None:
+        raise hidden_not_found()
+    etag = _photo_etag(document)
+    headers = {
+        "Content-Disposition": "inline",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": _AVATAR_CACHE_CONTROL,
+        "Vary": "Cookie",
+        "ETag": etag,
+    }
+    if _if_none_match_matches(request.headers.get("if-none-match"), etag):
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    return Response(content=raw, media_type=mime, headers=headers)
 
 
 @router.get("/locale", response_model=MeLocaleStateOut)

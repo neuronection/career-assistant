@@ -183,6 +183,21 @@ inline=False)` which redirects to the provider for a short TTL.
   contract raises `UnsupportedOperation` and the host streams through the
   app instead of minting a broken URL.
 
+**Career avatar inline exception (plan 86b).** `GET /api/v1/me/profile/avatar`
+streams only the session user's Default-profile photo document through the
+app (no presigned URL, no redirect). It reads through
+`DocumentStorage.astream` with a bounded cap of `min(2 MB, max_upload_mb)` and
+re-sniffs/decode-checks the stored bytes before going inline: because
+`/me/photo` stored the client-declared MIME and original bytes, only actual
+single-frame PNG/JPEG/WebP within the pixel bounds is served, with the sniffed
+`Content-Type`; unsupported, SVG/GIF, corrupt, animated, bomb, oversized,
+missing-object and foreign cases are the same hidden `404`. Responses carry
+`Content-Disposition: inline`, `X-Content-Type-Options: nosniff`,
+`Cache-Control: private, max-age=300`, `Vary: Cookie`, and an `ETag` derived
+from the document id/`updated_at`; `If-None-Match` answers `304` with no body.
+The existing `StorageError` handlers still map provider failures to a clean
+`503` without detail leaks.
+
 ## Cloud deployment checklist
 
 Prerequisites:

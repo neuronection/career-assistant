@@ -110,8 +110,27 @@ foreign header is ignored), and never writes; the rich `GET/PUT
 /api/v1/profile` editor remains the write surface. `updatedAt` is the Default
 profile's `updated_at`; if the Default row is missing (data bug), the entry
 falls back to the immutable account `created_at` rather than `users.updated_at`,
-so login-failure bookkeeping cannot move it. `avatarUrl` stays `null` until
-Career's thin avatar route lands (plan 86b follow-up).
+so login-failure bookkeeping cannot move it. When the Default profile has a
+photo document, `avatarUrl` is the same-origin
+`/api/v1/me/profile/avatar?v=<first 8 hex of photo_document_id>`; otherwise it
+is `null`, and active/other profile photos never leak into it.
+
+Avatar (`GET /api/v1/me/profile/avatar`): thin read-only, session-scoped route
+over the Default profile's `photo_document_id` — no user/document/hash
+parameter; `?v=` is a decorative cache-buster and never a lookup key.
+`/api/v1/me/photo` remains the metadata/upload/delete surface. The route
+resolves only the session user's owned photo document, reads its bytes with a
+bounded cap (`min(2 MB, max_upload_mb)`), and re-sniffs + decode-checks stored
+bytes because the legacy upload trusted the client MIME: only single-frame
+PNG/JPEG/WebP within the pixel bounds is served, with the sniffed
+`Content-Type` (never the stored/client MIME). Missing, foreign, unsupported,
+SVG/GIF, corrupt, animated, decompression-bomb or oversized cases are the same
+hidden `404` with no exception detail. A successful response is
+`Content-Disposition: inline`, `X-Content-Type-Options: nosniff`,
+`Cache-Control: private, max-age=300`, `Vary: Cookie`, and an `ETag` derived
+from the document id and `updated_at`; `If-None-Match` returns `304` with no
+body, and there is no presigned URL or redirect. A vanished object is `404`;
+provider failures keep the existing clean error mapping.
 
 User preferences (`/api/v1/me`): `GET/PUT/DELETE
 /provider-subscriptions/{provider_id}` (enabled, mode all/selected,

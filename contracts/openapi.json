@@ -65623,6 +65623,26 @@
         ]
       }
     },
+    "/api/v1/me/profile/avatar": {
+      "get": {
+        "description": "Inline bytes for the caller's Default-profile photo (plan 86b).\n\nThe route is session-scoped and takes no user/document/hash parameter:\n`?v=` is a decorative cache-buster and never a lookup key. Only the\nsession user's own Default-profile photo document is eligible; every\nmissing, foreign, unsupported, corrupt, animated, bomb-sized or\noversized case is the same hidden 404. Bytes are served with the sniffed\nMIME (never the stored/client MIME), `inline`, `nosniff`, the image-only\nprivate cache policy, an ETag and conditional 304 support.",
+        "operationId": "get_my_profile_avatar_api_v1_me_profile_avatar_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get My Profile Avatar",
+        "tags": [
+          "me"
+        ]
+      }
+    },
     "/api/v1/me/provider-subscriptions": {
       "get": {
         "operationId": "list_provider_subscriptions_api_v1_me_provider_subscriptions_get",
