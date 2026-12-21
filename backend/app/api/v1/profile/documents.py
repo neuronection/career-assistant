@@ -131,6 +131,9 @@ async def delete_document(
         logger.warning("document %s bytes could not be deleted", document.id, exc_info=True)
     await db.delete(document)
     await db.commit()
+    from app.api.v1.me import invalidate_avatar_cache
+
+    invalidate_avatar_cache(document_id)
 
 
 @router.get("/{document_id}/file")

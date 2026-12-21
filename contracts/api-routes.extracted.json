@@ -4549,6 +4549,13 @@
     },
     {
       "method": "GET",
+      "name": "get_my_profile_avatar_api_v1_me_profile_avatar_get",
+      "path": "/api/v1/me/profile/avatar",
+      "route_class": "session",
+      "source": "router"
+    },
+    {
+      "method": "GET",
       "name": "list_provider_subscriptions_api_v1_me_provider_subscriptions_get",
       "path": "/api/v1/me/provider-subscriptions",
       "route_class": "session",

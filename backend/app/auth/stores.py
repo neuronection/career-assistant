@@ -305,12 +305,17 @@ class CareerUserStore:
             row = session.get(UserRow, user_id)
             if row is None:
                 return
-            self._delete_uploaded_files(session, uuid.UUID(str(row.id)))
+            document_ids = self._delete_uploaded_files(session, uuid.UUID(str(row.id)))
             session.delete(row)
             session.commit()
+        if document_ids:
+            from app.api.v1.me import invalidate_avatar_cache
+
+            for document_id in document_ids:
+                invalidate_avatar_cache(document_id)
 
     @staticmethod
-    def _delete_uploaded_files(session: Session, user_id: uuid.UUID) -> None:
+    def _delete_uploaded_files(session: Session, user_id: uuid.UUID) -> Sequence[uuid.UUID]:
         from app.models.document_model import Document
         from app.models.persona_model import AIPersonaMediaAsset
         from app.services.persona_media_store import delete_asset_objects_sync
@@ -319,6 +324,7 @@ class CareerUserStore:
 
         documents = session.scalars(select(Document).where(Document.user_id == user_id)).all()
         storage = DocumentStorage()
+        document_ids = [document.id for document in documents]
         for document in documents:
             # Best-effort: the identity cascade must complete even when the
             # provider is transiently unavailable or the local volume is
@@ -329,6 +335,7 @@ class CareerUserStore:
             select(AIPersonaMediaAsset).where(AIPersonaMediaAsset.owner_user_id == user_id)
         ).all()
         delete_asset_objects_sync(assets)
+        return document_ids
 
     def activity_counts(self) -> dict[str, int]:
         """Product-defined activity per user (identity-auth §12): match

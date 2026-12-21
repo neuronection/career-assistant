@@ -173,18 +173,20 @@ async def set_default_profile(
 
 async def delete_profile(
     db: AsyncSession, user_id: str | UUID, profile_id: str | UUID
-) -> Profile | None:
+) -> tuple[Profile, UUID | None] | None:
     """Delete an owned profile (§12): profile-scoped rows cascade.
 
     Deleting the last profile re-provisions Default (§6); losing the
     default promotes the oldest remaining one. Returns None when the
-    profile is unknown or outside the user's ownership (hidden-404).
+    profile is unknown or outside the user's ownership (hidden-404); on
+    success returns ``(profile, deleted_photo_document_id)`` so callers
+    invalidate the avatar cache only after the transaction commits.
     """
     profile = await get_owned_profile(db, user_id, profile_id)
     if profile is None:
         return None
     was_default = bool(profile.is_default)
-    await _delete_photo_document(db, profile)
+    photo_id = await _delete_photo_document(db, profile)
     await db.delete(profile)
     await db.flush()
     remaining = await list_profiles(db, user_id)
@@ -193,26 +195,27 @@ async def delete_profile(
     elif was_default:
         remaining[0].is_default = True
     await db.flush()
-    return profile
+    return profile, photo_id
 
 
-async def _delete_photo_document(db: AsyncSession, profile: Profile) -> None:
+async def _delete_photo_document(db: AsyncSession, profile: Profile) -> UUID | None:
     """The profile photo is profile-scoped product data (§12 cascade):
     its `documents` row and uploaded file go with the profile."""
     if profile.photo_document_id is None:
-        return
+        return None
     from app.models.document_model import Document
     from app.services.profile.document_storage import document_storage
     from app.storage.object_storage import StorageError
 
-    document = await db.get(Document, profile.photo_document_id)
-    if document is None:
-        return
-    try:
-        await document_storage().adelete(document, db=db)
-    except (StorageError, OSError):
-        logger.warning("photo %s bytes could not be deleted", document.id, exc_info=True)
-    await db.delete(document)
+    photo_id = profile.photo_document_id
+    document = await db.get(Document, photo_id)
+    if document is not None:
+        try:
+            await document_storage().adelete(document, db=db)
+        except (StorageError, OSError):
+            logger.warning("photo %s bytes could not be deleted", document.id, exc_info=True)
+        await db.delete(document)
+    return photo_id
 
 
 async def touch_last_used(db: AsyncSession, profile_id: str | UUID) -> None:

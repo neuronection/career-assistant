@@ -65623,6 +65623,50 @@
         ]
       }
     },
+    "/api/v1/me/profile/avatar": {
+      "get": {
+        "description": "Inline canonical bytes for the caller's Default-profile photo (plan 86b).\n\nThe route is session-scoped and takes no user/document/hash parameter:\n`?v=` is a decorative cache-buster and never a lookup key. Only the\nsession user's own Default-profile photo document is eligible; every\nmissing, foreign, unsupported, corrupt, animated, bomb-sized or\noversized case is the same hidden 404. `If-None-Match` short-circuits to\nan empty 304 before any storage read or decode. Uncached reads and\nPillow validation/re-encoding run in a worker thread, bounded before\ndispatch by a per-event-loop 4-token anyio capacity limiter, and the\ncanonical payload is held in a bounded id/updated_at-keyed cache\n(8 entries / 16 MB max, invalidated on unset/delete); there is no\ndedicated per-user avatar decode limiter beyond the global middleware.\nBytes are served with the sniffed MIME (never the stored/client MIME),\n`inline`, `nosniff`, the image-only private cache policy and an ETag.",
+        "operationId": "get_my_profile_avatar_api_v1_me_profile_avatar_get",
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Canonical avatar image bytes"
+          },
+          "304": {
+            "description": "Not Modified"
+          },
+          "404": {
+            "description": "Avatar not found"
+          },
+          "503": {
+            "description": "Object storage is temporarily unavailable"
+          }
+        },
+        "summary": "Get My Profile Avatar",
+        "tags": [
+          "me"
+        ]
+      }
+    },
     "/api/v1/me/provider-subscriptions": {
       "get": {
         "operationId": "list_provider_subscriptions_api_v1_me_provider_subscriptions_get",

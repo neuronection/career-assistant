@@ -10943,6 +10943,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/profile/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get My Profile Avatar
+         * @description Inline canonical bytes for the caller's Default-profile photo (plan 86b).
+         *
+         *     The route is session-scoped and takes no user/document/hash parameter:
+         *     `?v=` is a decorative cache-buster and never a lookup key. Only the
+         *     session user's own Default-profile photo document is eligible; every
+         *     missing, foreign, unsupported, corrupt, animated, bomb-sized or
+         *     oversized case is the same hidden 404. `If-None-Match` short-circuits to
+         *     an empty 304 before any storage read or decode. Uncached reads and
+         *     Pillow validation/re-encoding run in a worker thread, bounded before
+         *     dispatch by a per-event-loop 4-token anyio capacity limiter, and the
+         *     canonical payload is held in a bounded id/updated_at-keyed cache
+         *     (8 entries / 16 MB max, invalidated on unset/delete); there is no
+         *     dedicated per-user avatar decode limiter beyond the global middleware.
+         *     Bytes are served with the sniffed MIME (never the stored/client MIME),
+         *     `inline`, `nosniff`, the image-only private cache policy and an ETag.
+         */
+        get: operations["get_my_profile_avatar_api_v1_me_profile_avatar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/provider-subscriptions": {
         parameters: {
             query?: never;
@@ -47485,6 +47519,49 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    get_my_profile_avatar_api_v1_me_profile_avatar_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical avatar image bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            /** @description Not Modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Avatar not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Object storage is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

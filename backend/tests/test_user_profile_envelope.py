@@ -46,6 +46,28 @@ async def _get_envelope(client, headers: dict) -> dict:
     return doc
 
 
+def _tiny_png() -> bytes:
+    import io
+
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    Image.new("RGB", (16, 16), (40, 120, 200)).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+async def _upload_photo(client, headers: dict, *, content_type: str = "image/png") -> str:
+    import io
+
+    response = await client.put(
+        "/api/v1/me/photo",
+        files={"file": ("avatar.png", io.BytesIO(_tiny_png()), content_type)},
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["document_id"]
+
+
 async def test_default_profile_maps_to_contract(client, auth_headers):
     links = [
         {"kind": "github", "url": "HTTPS://github.com/samrivera", "label": "GitHub"},
@@ -201,6 +223,7 @@ async def test_missing_default_profile_falls_back_without_writing(client, auth_h
     # Data-bug fallback: the account identity in memory, no profile detail.
     assert doc["displayName"] == "Test Student"
     assert doc["fullName"] == "Test Student"
+    assert doc["avatarUrl"] is None
     assert doc["bio"] == ""
     assert doc["timezone"] is None
     assert doc["links"] == []
@@ -225,6 +248,7 @@ async def test_missing_default_fallback_timestamp_is_stable_across_failed_login(
 
     user_row = (await db.execute(select(User).where(User.id == user_id))).scalars().one()
     before = await _get_envelope(client, auth_headers)
+    assert before["avatarUrl"] is None
     fallback_at = datetime.fromisoformat(before["updatedAt"].replace("Z", "+00:00"))
     assert fallback_at == user_row.created_at
 
@@ -237,6 +261,7 @@ async def test_missing_default_fallback_timestamp_is_stable_across_failed_login(
     after = await _get_envelope(client, auth_headers)
     assert after["updatedAt"] == before["updatedAt"]
     assert after["details"] == before["details"]
+    assert after["avatarUrl"] is None
 
 
 async def test_legacy_basics_are_projected_into_tightened_schema(client, auth_headers, db):
@@ -271,6 +296,7 @@ async def test_failed_login_does_not_move_updated_at(client, auth_headers):
     after = await _get_envelope(client, auth_headers)
     assert after["updatedAt"] == before["updatedAt"]
     assert after["details"] == before["details"]
+    assert after["avatarUrl"] is None
 
 
 async def test_no_patch_surface(client, auth_headers):
@@ -281,3 +307,85 @@ async def test_no_patch_surface(client, auth_headers):
     )
     # Career's envelope is read-only: no PATCH route is registered.
     assert response.status_code in {404, 405}, response.text
+
+
+async def test_default_photo_populates_schema_valid_avatar_url(client, auth_headers):
+    import io
+
+    from PIL import Image
+
+    doc_id = await _upload_photo(client, auth_headers)
+    doc = await _get_envelope(client, auth_headers)
+    assert doc["avatarUrl"] == f"/api/v1/me/profile/avatar?v={doc_id[:8]}"
+    _validate(doc)
+    served = await client.get(doc["avatarUrl"], headers=auth_headers)
+    assert served.status_code == 200, served.text
+    assert served.headers["content-type"] == "image/png"
+    with Image.open(io.BytesIO(served.content)) as image:
+        assert image.format == "PNG"
+
+
+async def test_avatar_url_requires_owned_photo_document(client, auth_headers, db):
+    from uuid import UUID
+
+    from app.models.document_model import Document
+    from app.models.enums import DocumentKind
+    from app.models.user_model import Profile
+    from tests.conftest import user_id_from_headers
+
+    user_id = UUID(user_id_from_headers(auth_headers))
+    profile = await db.get(Profile, UUID(auth_headers["X-Profile-Id"]))
+    wrong_kind = Document(
+        user_id=user_id,
+        kind=DocumentKind.CV.value,
+        filename="cv.pdf",
+        mime="application/pdf",
+        size_bytes=1,
+        status="ready",
+        error="",
+    )
+    db.add(wrong_kind)
+    await db.commit()
+    profile.photo_document_id = wrong_kind.id
+    await db.commit()
+    doc = await _get_envelope(client, auth_headers)
+    assert doc["avatarUrl"] is None
+
+    foreign = await register_user(client, "avatar-envelope-foreign@example.com")
+    foreign_doc_id = await _upload_photo(client, foreign)
+    profile = await db.get(Profile, UUID(auth_headers["X-Profile-Id"]))
+    profile.photo_document_id = UUID(foreign_doc_id)
+    await db.commit()
+    doc = await _get_envelope(client, auth_headers)
+    assert doc["avatarUrl"] is None
+    assert foreign_doc_id[:8] not in json.dumps(doc)
+
+
+async def test_active_profile_photo_does_not_leak_into_default_envelope(client, auth_headers):
+    created = await client.post("/api/v1/profiles", json={"name": "Active"}, headers=auth_headers)
+    assert created.status_code == 201, created.text
+    active_headers = {**auth_headers, "X-Profile-Id": created.json()["id"]}
+    await _upload_photo(client, active_headers)
+
+    doc = await _get_envelope(client, auth_headers)
+    assert doc["avatarUrl"] is None
+    active_doc = await _get_envelope(client, active_headers)
+    assert active_doc["avatarUrl"] is None
+    missing = await client.get("/api/v1/me/profile/avatar", headers=active_headers)
+    assert missing.status_code == 404, missing.text
+
+
+async def test_unset_photo_returns_null_avatar_and_keeps_timestamp(client, auth_headers):
+    await _upload_photo(client, auth_headers)
+    with_photo = await _get_envelope(client, auth_headers)
+    assert with_photo["avatarUrl"] is not None
+
+    cleared = await client.delete("/api/v1/me/photo", headers=auth_headers)
+    assert cleared.status_code == 204, cleared.text
+    without = await _get_envelope(client, auth_headers)
+    assert without["avatarUrl"] is None
+    assert without["details"] == with_photo["details"]
+    before_at = datetime.fromisoformat(with_photo["updatedAt"].replace("Z", "+00:00"))
+    after_at = datetime.fromisoformat(without["updatedAt"].replace("Z", "+00:00"))
+    assert after_at.tzinfo is not None
+    assert after_at >= before_at
