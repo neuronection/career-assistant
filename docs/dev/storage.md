@@ -433,20 +433,23 @@ space and memory for one object per concurrent process.
 **Career avatar inline exception.** `GET /api/v1/me/profile/avatar` serves only
 the session user's owned **Default**-profile photo document through the app (no
 presigned URL, no redirect). Its bounded read (`min(2 MB, max_upload_mb)`) uses
-the worker-thread `stream` path behind `astream` and then re-sniffs and
-decode-checks with Pillow: `/me/photo` stores the client-declared MIME and
-original bytes, so only single-frame PNG/JPEG/WebP within the pixel bounds is
-accepted. The response is a fresh canonical encode of the sniffed type (EXIF
-orientation normalized, EXIF/GPS and trailing bytes stripped), cached in a
-bounded process-wide id/`updated_at` cache (8 entries / 16 MB) with uncached
-decode serialized by a global 4-worker semaphore; no dedicated per-user decode
-limiter sits beyond the request middleware. `If-None-Match` returns an empty
-`304` before any read/decode. Responses carry `Content-Disposition: inline`,
-`X-Content-Type-Options: nosniff`, `Cache-Control: private, max-age=300`,
-`Vary: Cookie`, and an `ETag` from document id/`updated_at`.
-Unsupported/SVG/GIF/corrupt/animated/bomb/oversized/missing-object/foreign
-cases are the same hidden `404`; existing `StorageError` handlers map provider
-failures to a clean `503` without detail leaks.
+a synchronous `DocumentStorage.stream` read inside a worker thread (not
+`astream`) and then re-sniffs and decode-checks with Pillow: `/me/photo` stores
+the client-declared MIME and original bytes, so only single-frame PNG/JPEG/WebP
+within the pixel bounds is accepted. The response is a fresh canonical encode
+of the sniffed type (EXIF orientation normalized, EXIF/GPS and trailing bytes
+stripped, palette/RGB transparency preserved), cached in a bounded
+process-wide id/`updated_at` cache (8 entries / 16 MB) with uncached decode
+bounded before dispatch by a per-event-loop 4-token anyio capacity limiter (at
+most 4 worker threads consumed); no dedicated per-user decode limiter sits
+beyond the request middleware, and cache entries are invalidated on photo
+unset/delete, gallery/document delete, profile delete and account erasure.
+`If-None-Match` returns an empty `304` before any read/decode. Responses carry
+`Content-Disposition: inline`, `X-Content-Type-Options: nosniff`,
+`Cache-Control: private, max-age=300`, `Vary: Cookie`, and an `ETag` from
+document id/`updated_at`. Unsupported/SVG/GIF/corrupt/animated/bomb/oversized/
+missing-object/foreign cases are the same hidden `404`; existing `StorageError`
+handlers map provider failures to a clean `503` without detail leaks.
 
 ## Migrate objects (runbook)
 
@@ -656,7 +659,7 @@ null — never a local path — and `DocumentOut` scrubs any unmigrated value.
 | CV pipeline | source `aread`, pages `put_page`, `read_page` on the route |
 | document download / page image | `astream` / `aread_page` (no `FileResponse` path) |
 | profile photo (data URI, gallery delete) | `aread` / `adelete` |
-| account avatar inline (`GET /api/v1/me/profile/avatar`) | bounded `stream` in a worker thread (the path behind `astream`) + canonical re-encode (sniffed PNG/JPEG/WebP only) |
+| account avatar inline (`GET /api/v1/me/profile/avatar`) | bounded synchronous `DocumentStorage.stream` in a worker thread (not `astream`) + canonical re-encode (sniffed PNG/JPEG/WebP only) |
 | user data export | `aread` per document, ZIP uploaded with `put_export` |
 | account/profile delete | `adelete` before the row cascade |
 

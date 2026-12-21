@@ -10960,9 +10960,10 @@ export interface paths {
          *     missing, foreign, unsupported, corrupt, animated, bomb-sized or
          *     oversized case is the same hidden 404. `If-None-Match` short-circuits to
          *     an empty 304 before any storage read or decode. Uncached reads and
-         *     Pillow validation/re-encoding run in a worker thread, serialized by a
-         *     process-wide decode semaphore, and the canonical payload is held in a
-         *     bounded id/updated_at-keyed cache (8 entries / 16 MB max); there is no
+         *     Pillow validation/re-encoding run in a worker thread, bounded before
+         *     dispatch by a per-event-loop 4-token anyio capacity limiter, and the
+         *     canonical payload is held in a bounded id/updated_at-keyed cache
+         *     (8 entries / 16 MB max, invalidated on unset/delete); there is no
          *     dedicated per-user avatar decode limiter beyond the global middleware.
          *     Bytes are served with the sniffed MIME (never the stored/client MIME),
          *     `inline`, `nosniff`, the image-only private cache policy and an ETag.

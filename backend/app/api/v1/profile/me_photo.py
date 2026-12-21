@@ -83,10 +83,14 @@ async def delete_photo(
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """Unset the profile photo (the document row is kept for audit)."""
+    from app.api.v1.me import invalidate_avatar_cache
+
     profile = await _profile(db, user.id)
+    previous_id = profile.photo_document_id
     profile.photo_document_id = None
     db.add(profile)
     await db.commit()
+    invalidate_avatar_cache(previous_id)
 
 
 @router.get("/gallery")
@@ -199,6 +203,9 @@ async def delete_gallery_photo(
         logger.warning("photo %s bytes could not be deleted", document.id, exc_info=True)
     await db.delete(document)
     await db.commit()
+    from app.api.v1.me import invalidate_avatar_cache
+
+    invalidate_avatar_cache(document_id)
 
 
 async def photo_data_uri(document: Document) -> str:

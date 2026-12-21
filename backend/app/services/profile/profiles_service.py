@@ -201,18 +201,20 @@ async def _delete_photo_document(db: AsyncSession, profile: Profile) -> None:
     its `documents` row and uploaded file go with the profile."""
     if profile.photo_document_id is None:
         return
+    from app.api.v1.me import invalidate_avatar_cache
     from app.models.document_model import Document
     from app.services.profile.document_storage import document_storage
     from app.storage.object_storage import StorageError
 
-    document = await db.get(Document, profile.photo_document_id)
-    if document is None:
-        return
-    try:
-        await document_storage().adelete(document, db=db)
-    except (StorageError, OSError):
-        logger.warning("photo %s bytes could not be deleted", document.id, exc_info=True)
-    await db.delete(document)
+    photo_id = profile.photo_document_id
+    document = await db.get(Document, photo_id)
+    if document is not None:
+        try:
+            await document_storage().adelete(document, db=db)
+        except (StorageError, OSError):
+            logger.warning("photo %s bytes could not be deleted", document.id, exc_info=True)
+        await db.delete(document)
+    invalidate_avatar_cache(photo_id)
 
 
 async def touch_last_used(db: AsyncSession, profile_id: str | UUID) -> None:

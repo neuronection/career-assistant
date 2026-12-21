@@ -319,12 +319,15 @@ class CareerUserStore:
 
         documents = session.scalars(select(Document).where(Document.user_id == user_id)).all()
         storage = DocumentStorage()
+        from app.api.v1.me import invalidate_avatar_cache
+
         for document in documents:
             # Best-effort: the identity cascade must complete even when the
             # provider is transiently unavailable or the local volume is
             # read-only (the orphan is collectable).
             with contextlib.suppress(StorageError, OSError):
                 storage.delete(document)
+            invalidate_avatar_cache(document.id)
         assets = session.scalars(
             select(AIPersonaMediaAsset).where(AIPersonaMediaAsset.owner_user_id == user_id)
         ).all()

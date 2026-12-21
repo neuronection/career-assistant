@@ -10,6 +10,7 @@ unsafe/missing/foreign case is the same hidden 404.
 
 from __future__ import annotations
 
+import asyncio
 import io
 import struct
 import threading
@@ -29,6 +30,7 @@ from app.services.profile.document_storage import DocumentStorage, document_stor
 from tests.conftest import (
     auth_kit,
     decode_session_token,
+    mint_session_headers,
     register_user,
     user_id_from_headers,
 )
@@ -114,6 +116,13 @@ def _assert_served_image(
             assert len(image.getexif()) == 0
     with Image.open(io.BytesIO(content)) as image:
         image.verify()
+
+
+def _cached_document_ids() -> set[str]:
+    from app.api.v1 import me as me_module
+
+    with me_module._avatar_cache_lock:
+        return {key[0] for key in me_module._avatar_cache}
 
 
 def _png_bomb() -> bytes:
@@ -355,6 +364,67 @@ def test_avatar_cache_is_bounded(monkeypatch):
         me_module._clear_avatar_cache()
 
 
+async def test_avatar_concurrency_limiter_caps_actual_worker_threads(client, monkeypatch):
+    from app.api.v1 import me as me_module
+
+    me_module._clear_avatar_cache()
+    headers_list: list[dict] = []
+    try:
+        for index in range(6):
+            headers = mint_session_headers(
+                email=f"avatar-concurrency-{index}@example.com", is_admin=False
+            )
+            await _upload_ok(client, headers, _png((10 + index, 20, 30)))
+            headers_list.append(headers)
+
+        lock = threading.Lock()
+        active = 0
+        max_active = 0
+        release = threading.Event()
+        real = me_module._canonicalize_photo
+
+        def blocking(raw: bytes):
+            nonlocal active, max_active
+            with lock:
+                active += 1
+                max_active = max(max_active, active)
+            try:
+                release.wait(timeout=10)
+                return real(raw)
+            finally:
+                with lock:
+                    active -= 1
+
+        monkeypatch.setattr(me_module, "_canonicalize_photo", blocking)
+        tasks = [
+            asyncio.create_task(client.get(AVATAR_PATH, headers=headers))
+            for headers in headers_list
+        ]
+        try:
+            for _ in range(200):
+                with lock:
+                    if active >= 4:
+                        break
+                await asyncio.sleep(0.01)
+            await asyncio.sleep(0.2)
+            with lock:
+                assert active == 4, f"expected 4 decode workers, saw {active}"
+                assert max_active == 4
+            release.set()
+            responses = await asyncio.gather(*tasks)
+        finally:
+            release.set()
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+        assert all(response.status_code == 200 for response in responses)
+        with lock:
+            assert max_active == 4
+    finally:
+        me_module._clear_avatar_cache()
+
+
 async def test_avatar_requires_authenticated_session(client, auth_headers):
     await _upload_ok(client, auth_headers, _png())
 
@@ -508,6 +578,41 @@ async def test_polyglot_trailing_content_and_exif_are_canonicalized(client, auth
         _assert_served_image(response.content, mime, exif_empty=kind == "jpeg")
 
 
+async def test_canonical_png_preserves_palette_and_rgb_transparency(client, auth_headers):
+    palette = Image.new("P", (4, 4), 0)
+    palette.putpalette([255, 0, 0, 0, 255, 0] + [0] * (768 - 6))
+    palette_buffer = io.BytesIO()
+    palette.save(palette_buffer, format="PNG", transparency=0)
+    await _upload_ok(
+        client,
+        auth_headers,
+        palette_buffer.getvalue(),
+        filename="palette.png",
+        content_type="image/png",
+    )
+    served_palette = await client.get(AVATAR_PATH, headers=auth_headers)
+    assert served_palette.status_code == 200, served_palette.text
+    with Image.open(io.BytesIO(served_palette.content)) as image:
+        assert image.format == "PNG"
+        assert image.convert("RGBA").getpixel((0, 0))[3] == 0
+
+    rgb = Image.new("RGB", (4, 4), (255, 0, 0))
+    rgb_buffer = io.BytesIO()
+    rgb.save(rgb_buffer, format="PNG", transparency=(255, 0, 0))
+    await _upload_ok(
+        client,
+        auth_headers,
+        rgb_buffer.getvalue(),
+        filename="rgb-key.png",
+        content_type="image/png",
+    )
+    served_rgb = await client.get(AVATAR_PATH, headers=auth_headers)
+    assert served_rgb.status_code == 200, served_rgb.text
+    with Image.open(io.BytesIO(served_rgb.content)) as image:
+        assert image.format == "PNG"
+        assert image.convert("RGBA").getpixel((0, 0))[3] == 0
+
+
 async def test_oversized_stored_photo_is_hidden_404_without_unbounded_read(
     client, auth_headers, db, monkeypatch
 ):
@@ -608,27 +713,55 @@ async def test_avatar_after_photo_and_profile_deletion(client, auth_headers):
     first_id = await _upload_ok(client, auth_headers, _png((11, 22, 33)))
     served = await client.get(AVATAR_PATH, headers=auth_headers)
     assert served.status_code == 200, served.text
+    assert first_id in _cached_document_ids()
     envelope = await client.get("/api/v1/me/profile", headers=auth_headers)
     assert envelope.json()["avatarUrl"] == f"{AVATAR_PATH}?v={first_id[:8]}"
 
     unset = await client.delete("/api/v1/me/photo", headers=auth_headers)
     assert unset.status_code == 204, unset.text
+    assert first_id not in _cached_document_ids()
     assert (await client.get(AVATAR_PATH, headers=auth_headers)).status_code == 404
     assert (await client.get("/api/v1/me/profile", headers=auth_headers)).json()[
         "avatarUrl"
     ] is None
 
-    await _upload_ok(client, auth_headers, _png((44, 55, 66)))
+    second_id = await _upload_ok(client, auth_headers, _png((44, 55, 66)))
     assert (await client.get(AVATAR_PATH, headers=auth_headers)).status_code == 200
+    assert second_id in _cached_document_ids()
     profile_id = auth_headers["X-Profile-Id"]
     deleted = await client.delete(f"/api/v1/profiles/{profile_id}", headers=auth_headers)
     assert deleted.status_code == 204, deleted.text
+    assert second_id not in _cached_document_ids()
     gone = await client.get(AVATAR_PATH, headers=auth_headers)
     assert gone.status_code == 404, gone.text
     assert gone.json() == {"detail": "Avatar not found"}
     fallback = await client.get("/api/v1/me/profile", headers=auth_headers)
     assert fallback.status_code == 200, fallback.text
     assert fallback.json()["avatarUrl"] is None
+
+
+async def test_gallery_photo_delete_invalidates_avatar_cache(client, auth_headers):
+    document_id = await _upload_ok(client, auth_headers, _png((77, 88, 99)))
+    assert (await client.get(AVATAR_PATH, headers=auth_headers)).status_code == 200
+    assert document_id in _cached_document_ids()
+    deleted = await client.delete(f"/api/v1/me/photo/gallery/{document_id}", headers=auth_headers)
+    assert deleted.status_code == 204, deleted.text
+    assert document_id not in _cached_document_ids()
+    response = await client.get(AVATAR_PATH, headers=auth_headers)
+    assert response.status_code == 404, response.text
+    assert response.json() == {"detail": "Avatar not found"}
+
+
+async def test_document_delete_invalidates_avatar_cache(client, auth_headers):
+    document_id = await _upload_ok(client, auth_headers, _png((101, 102, 103)))
+    assert (await client.get(AVATAR_PATH, headers=auth_headers)).status_code == 200
+    assert document_id in _cached_document_ids()
+    deleted = await client.delete(f"/api/v1/documents/{document_id}", headers=auth_headers)
+    assert deleted.status_code == 204, deleted.text
+    assert document_id not in _cached_document_ids()
+    response = await client.get(AVATAR_PATH, headers=auth_headers)
+    assert response.status_code == 404, response.text
+    assert response.json() == {"detail": "Avatar not found"}
 
 
 async def test_avatar_storage_failure_maps_to_clean_503(client, auth_headers, monkeypatch):

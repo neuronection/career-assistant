@@ -124,20 +124,24 @@ resolves only the session user's owned photo document and returns `304` on an
 `If-None-Match` ETag match before reading or decoding. On a miss it reads the
 bytes with a bounded cap (`min(2 MB, max_upload_mb)`) and re-sniffs +
 decode-checks + re-encodes with Pillow in a worker thread (off the event loop,
-under a process-wide decode semaphore): only single-frame PNG/JPEG/WebP within
-the pixel bounds is served, as a fresh canonical encode of the sniffed type
-(EXIF orientation normalized, EXIF/GPS stripped, trailing bytes dropped) with
-the sniffed `Content-Type` (never the stored/client MIME). The canonical
-payload is cached in a bounded process-wide cache keyed by document
-id/`updated_at` (8 entries / 16 MB max), so repeated requests do not re-decode.
-Missing, foreign, unsupported, SVG/GIF, corrupt, animated, decompression-bomb
-or oversized cases are the same hidden `404` with no exception detail. A
-successful response is `Content-Disposition: inline`,
+bounded before dispatch by a per-event-loop 4-token anyio capacity limiter so
+at most 4 worker threads are occupied by avatar decodes): only single-frame
+PNG/JPEG/WebP within the pixel bounds is served, as a fresh canonical encode
+of the sniffed type (EXIF orientation normalized, EXIF/GPS stripped, palette/
+RGB transparency preserved, trailing bytes dropped) with the sniffed
+`Content-Type` (never the stored/client MIME). The canonical payload is cached
+in a bounded process-wide cache keyed by document id/`updated_at` (8 entries /
+16 MB max), so repeated requests do not re-decode; entries are invalidated on
+photo unset/delete, gallery/document delete, profile delete and account
+erasure. Missing, foreign, unsupported, SVG/GIF, corrupt, animated,
+decompression-bomb or oversized cases are the same hidden `404` with no
+exception detail. A successful response is `Content-Disposition: inline`,
 `X-Content-Type-Options: nosniff`, `Cache-Control: private, max-age=300`,
 `Vary: Cookie`, and an `ETag` derived from the document id and `updated_at`;
 `If-None-Match` returns `304` with no body, and there is no presigned URL or
-redirect. A vanished object is `404`; provider failures keep the existing clean
-error mapping.
+redirect. A vanished object is `404` when a stream read is attempted (matching
+conditional requests short-circuit to `304`); provider failures keep the
+existing clean error mapping.
 
 User preferences (`/api/v1/me`): `GET/PUT/DELETE
 /provider-subscriptions/{provider_id}` (enabled, mode all/selected,

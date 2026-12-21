@@ -1,7 +1,9 @@
+import asyncio
 import io
 import re
 import threading
 import warnings
+import weakref
 from collections import OrderedDict
 from datetime import UTC, datetime
 from uuid import UUID
@@ -224,7 +226,9 @@ _AVATAR_JPEG_QUALITY = 90
 _AVATAR_WEBP_QUALITY = 90
 _avatar_cache: OrderedDict[tuple[str, datetime], tuple[str, bytes]] = OrderedDict()
 _avatar_cache_lock = threading.Lock()
-_avatar_decode_semaphore = threading.BoundedSemaphore(_AVATAR_DECODE_CONCURRENCY)
+_avatar_decode_limiters: weakref.WeakKeyDictionary[
+    asyncio.AbstractEventLoop, anyio.CapacityLimiter
+] = weakref.WeakKeyDictionary()
 
 
 def _iso_utc(value: datetime) -> str:
@@ -263,10 +267,13 @@ def _flatten_photo_rgb(image: Image.Image) -> Image.Image:
     return image.convert("RGB")
 
 
-def _encode_photo(image: Image.Image, mime: str) -> bytes:
+def _encode_photo(image: Image.Image, mime: str, *, transparency=None) -> bytes:
     buffer = io.BytesIO()
     if mime == "image/png":
-        image.save(buffer, format="PNG", optimize=True)
+        if transparency is not None:
+            image.save(buffer, format="PNG", optimize=True, transparency=transparency)
+        else:
+            image.save(buffer, format="PNG", optimize=True)
     elif mime == "image/jpeg":
         image.save(buffer, format="JPEG", quality=_AVATAR_JPEG_QUALITY, optimize=True)
     else:
@@ -315,6 +322,7 @@ def _canonicalize_photo(raw: bytes) -> tuple[str, bytes] | None:
                 if getattr(source, "n_frames", 1) != 1:
                     return None
                 source.load()
+                transparency = source.info.get("transparency") if mime == "image/png" else None
                 oriented = ImageOps.exif_transpose(source)
                 clean = oriented.copy()
                 clean.info = {}
@@ -324,7 +332,7 @@ def _canonicalize_photo(raw: bytes) -> tuple[str, bytes] | None:
                     or (mime == "image/png" and clean.mode not in {"RGB", "RGBA", "P", "L", "LA"})
                 ):
                     clean = _flatten_photo_rgb(clean)
-                output = _encode_photo(clean, mime)
+                output = _encode_photo(clean, mime, transparency=transparency)
     except (
         UnidentifiedImageError,
         Image.DecompressionBombError,
@@ -405,6 +413,27 @@ def _clear_avatar_cache() -> None:
         _avatar_cache.clear()
 
 
+def invalidate_avatar_cache(document_id) -> None:
+    """Drop cached canonical bytes for a document on unset/delete paths."""
+    if document_id is None:
+        return
+    wanted = str(document_id)
+    with _avatar_cache_lock:
+        stale = [key for key in _avatar_cache if key[0] == wanted]
+        for key in stale:
+            del _avatar_cache[key]
+
+
+def _avatar_decode_limiter() -> anyio.CapacityLimiter:
+    """Per-event-loop 4-token limiter applied before a worker thread is used."""
+    loop = asyncio.get_running_loop()
+    limiter = _avatar_decode_limiters.get(loop)
+    if limiter is None:
+        limiter = anyio.CapacityLimiter(_AVATAR_DECODE_CONCURRENCY)
+        _avatar_decode_limiters[loop] = limiter
+    return limiter
+
+
 def _read_photo_bounded(document, max_bytes: int) -> bytes | None:
     from app.services.profile.document_storage import document_storage
     from app.storage.object_storage import ObjectNotFound
@@ -429,17 +458,16 @@ def _read_photo_bounded(document, max_bytes: int) -> bytes | None:
 
 def _decode_photo_payload(document, max_bytes: int) -> tuple[str, bytes] | None:
     """Worker-thread path: bounded read, sniff, Pillow verify/load/re-encode."""
-    with _avatar_decode_semaphore:
-        cached = _cached_photo(document)
-        if cached is not None:
-            return cached
-        raw = _read_photo_bounded(document, max_bytes)
-        if raw is None:
-            return None
-        payload = _canonicalize_photo(raw)
-        if payload is not None:
-            _cache_photo(document, payload)
-        return payload
+    cached = _cached_photo(document)
+    if cached is not None:
+        return cached
+    raw = _read_photo_bounded(document, max_bytes)
+    if raw is None:
+        return None
+    payload = _canonicalize_photo(raw)
+    if payload is not None:
+        _cache_photo(document, payload)
+    return payload
 
 
 async def _owned_photo_document(db, user_id, photo_id):
@@ -589,9 +617,10 @@ async def get_my_profile_avatar(
     missing, foreign, unsupported, corrupt, animated, bomb-sized or
     oversized case is the same hidden 404. `If-None-Match` short-circuits to
     an empty 304 before any storage read or decode. Uncached reads and
-    Pillow validation/re-encoding run in a worker thread, serialized by a
-    process-wide decode semaphore, and the canonical payload is held in a
-    bounded id/updated_at-keyed cache (8 entries / 16 MB max); there is no
+    Pillow validation/re-encoding run in a worker thread, bounded before
+    dispatch by a per-event-loop 4-token anyio capacity limiter, and the
+    canonical payload is held in a bounded id/updated_at-keyed cache
+    (8 entries / 16 MB max, invalidated on unset/delete); there is no
     dedicated per-user avatar decode limiter beyond the global middleware.
     Bytes are served with the sniffed MIME (never the stored/client MIME),
     `inline`, `nosniff`, the image-only private cache policy and an ETag.
@@ -620,7 +649,12 @@ async def get_my_profile_avatar(
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
     cached = _cached_photo(document)
     if cached is None:
-        cached = await anyio.to_thread.run_sync(_decode_photo_payload, document, _photo_read_cap())
+        cached = await anyio.to_thread.run_sync(
+            _decode_photo_payload,
+            document,
+            _photo_read_cap(),
+            limiter=_avatar_decode_limiter(),
+        )
         if cached is None:
             raise hidden_not_found()
     mime, raw = cached
