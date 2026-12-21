@@ -14,6 +14,7 @@ vi.mock("@/api/admin", async (importOriginal) => {
     ...actual,
     listMySessions: vi.fn(),
     revokeMySession: vi.fn(),
+    revokeOtherSessions: vi.fn(),
     changeMyPassword: vi.fn(),
     deleteMyAccount: vi.fn(),
     logoutAllDevices: vi.fn(),
@@ -89,6 +90,7 @@ describe("Account sessions device facts (rc.3)", () => {
     } as never);
     mocked.listMySessions.mockResolvedValue(SESSIONS);
     mocked.revokeMySession.mockResolvedValue(undefined);
+    mocked.revokeOtherSessions.mockResolvedValue({ revoked: 1 });
     mocked.changeMyPassword.mockResolvedValue(ME);
     mocked.deleteMyAccount.mockResolvedValue(undefined);
     mocked.logoutAllDevices.mockResolvedValue(undefined);
@@ -127,5 +129,51 @@ describe("Account sessions device facts (rc.3)", () => {
     const modal = screen.getByRole("dialog", { name: "Sign out on every device?" });
     fireEvent.click(within(modal).getByRole("button", { name: "Sign out everywhere" }));
     await waitFor(() => expect(mocked.logoutAllDevices).toHaveBeenCalled());
+    expect(mocked.revokeOtherSessions).not.toHaveBeenCalled();
+  });
+
+  it("revokes other sessions through the dedicated endpoint and keeps this device signed in", async () => {
+    const after = SESSIONS.map((session) =>
+      session.current
+        ? session
+        : { ...session, revoked_at: "2026-09-06T10:00:00Z" },
+    );
+    mocked.listMySessions
+      .mockResolvedValueOnce(SESSIONS)
+      .mockResolvedValueOnce(after);
+    render(<Account />);
+    const trigger = await screen.findByTestId("logout-others");
+    expect(trigger).toBeEnabled();
+    fireEvent.click(trigger);
+    const modal = screen.getByRole("dialog", { name: "Sign out other devices?" });
+    expect(mocked.revokeOtherSessions).not.toHaveBeenCalled();
+    fireEvent.click(within(modal).getByRole("button", { name: "Sign out other devices" }));
+    await waitFor(() => expect(mocked.revokeOtherSessions).toHaveBeenCalledTimes(1));
+    expect(mocked.logoutAllDevices).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocked.listMySessions).toHaveBeenCalledTimes(2));
+    expect(useAuthStore.getState().status).toBe("authenticated");
+    const message = await screen.findByTestId("sessions-message");
+    expect(message).toHaveTextContent("Other devices signed out.");
+    expect(message).toHaveAttribute("role", "status");
+    expect(message).toHaveFocus();
+    const rows = document.querySelectorAll('[data-as="account-session-row"]');
+    expect(rows[0]).toHaveAttribute("data-current", "true");
+    expect(rows[0]).not.toHaveAttribute("data-revoked");
+    expect(rows[1]).toHaveAttribute("data-revoked", "true");
+    expect(screen.getByTestId("logout-others")).toBeDisabled();
+    expect(screen.getByTestId("sessions-no-others")).toHaveTextContent(
+      "No other active devices to sign out.",
+    );
+  });
+
+  it("disables sign-out-other-sessions when only this device is signed in", async () => {
+    mocked.listMySessions.mockResolvedValue([SESSIONS[0]]);
+    render(<Account />);
+    await screen.findByText("Firefox on Linux");
+    expect(screen.getByTestId("logout-others")).toBeDisabled();
+    expect(screen.getByTestId("sessions-no-others")).toHaveTextContent(
+      "No other active devices to sign out.",
+    );
+    expect(screen.getByTestId("logout-all")).toBeEnabled();
   });
 });

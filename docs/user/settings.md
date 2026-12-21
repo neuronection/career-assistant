@@ -30,9 +30,10 @@ Account self-service — every signed-in user, on any instance mode:
 - **Signed-in devices** — every login opens one session per device
   (shown by its device label). Sign out anything you don't recognize;
   the device you are using is marked, and signing it out returns you to
-  the login screen. **Sign out everywhere** revokes every session at
-  once (this one included). Revoked sessions stay listed with a
-  **Signed out** badge and offer no sign-out action.
+  the login screen. **Sign out other devices** revokes every other
+  session while keeping this device signed in. **Sign out everywhere**
+  revokes every session at once (this one included). Revoked sessions
+  stay listed with a **Signed out** badge and offer no sign-out action.
 - **Password** — current password plus a new one (10+ chars). You stay
   signed in; every other device is signed out.
 - **Data & privacy** — request a full export of your profile,

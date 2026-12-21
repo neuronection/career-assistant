@@ -1,5 +1,12 @@
 import axios from "axios";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   CircleUser,
@@ -22,6 +29,7 @@ import {
   listMySessions,
   logoutAllDevices,
   revokeMySession,
+  revokeOtherSessions,
   type UserSession,
 } from "@/api/admin";
 import {
@@ -303,7 +311,12 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [pendingRevoke, setPendingRevoke] = useState<UserSession | null>(null);
   const [pendingLogoutAll, setPendingLogoutAll] = useState(false);
+  const [pendingLogoutOthers, setPendingLogoutOthers] = useState(false);
   const [busy, setBusy] = useState(false);
+  const messageRef = useRef<HTMLParagraphElement | null>(null);
+  const logoutOthersTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const logoutOthersWasOpen = useRef(false);
+  const logoutOthersOutcome = useRef<"success" | "error" | "cancel" | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -318,6 +331,30 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (message) messageRef.current?.focus();
+  }, [message]);
+
+  useEffect(() => {
+    if (pendingLogoutOthers) {
+      logoutOthersWasOpen.current = true;
+      return;
+    }
+    if (!logoutOthersWasOpen.current) return;
+    logoutOthersWasOpen.current = false;
+    const outcome = logoutOthersOutcome.current;
+    logoutOthersOutcome.current = null;
+    if (outcome === "success") {
+      messageRef.current?.focus();
+    } else {
+      logoutOthersTriggerRef.current?.focus();
+    }
+  }, [pendingLogoutOthers]);
+
+  const hasOtherActiveSessions = sessions.some(
+    (session) => !session.current && !session.revoked_at,
+  );
 
   const revoke = async () => {
     const target = pendingRevoke;
@@ -335,6 +372,25 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
       await load();
     } catch (err) {
       setPendingRevoke(null);
+      setError(errorText(err, t("account.errorWrongPassword"), t("account.errorGeneric")));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const logoutOtherSessions = async () => {
+    setBusy(true);
+    try {
+      await revokeOtherSessions();
+      logoutOthersOutcome.current = "success";
+      setPendingLogoutOthers(false);
+      setError(null);
+      setMessage(t("account.logoutOthersSuccess"));
+      await load();
+    } catch (err) {
+      logoutOthersOutcome.current = "error";
+      setPendingLogoutOthers(false);
+      setMessage(null);
       setError(errorText(err, t("account.errorWrongPassword"), t("account.errorGeneric")));
     } finally {
       setBusy(false);
@@ -367,8 +423,23 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
         </p>
       ) : null}
       {message ? (
-        <p className="mb-2 text-xs text-emerald-600" data-testid="sessions-message">
+        <p
+          ref={messageRef}
+          className="mb-2 text-xs text-emerald-600 focus:outline-2 focus:outline-offset-2 focus:outline-[var(--as-focus-ring)]"
+          role="status"
+          aria-live="polite"
+          tabIndex={-1}
+          data-testid="sessions-message"
+        >
           {message}
+        </p>
+      ) : null}
+      {!loading && sessions.length > 0 && !hasOtherActiveSessions ? (
+        <p
+          className="mb-2 text-xs text-[var(--as-muted-fg)]"
+          data-testid="sessions-no-others"
+        >
+          {t("account.logoutOthersNone")}
         </p>
       ) : null}
       {loading ? (
@@ -415,15 +486,27 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
             empty: t("account.sessionsEmpty"),
           }}
           headerAction={
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => setPendingLogoutAll(true)}
-              data-testid="logout-all"
-            >
-              {t("account.signOutEverywhere")}
-            </Button>
+            <>
+              <Button
+                ref={logoutOthersTriggerRef}
+                size="sm"
+                variant="outline"
+                disabled={busy || !hasOtherActiveSessions}
+                onClick={() => setPendingLogoutOthers(true)}
+                data-testid="logout-others"
+              >
+                {t("account.signOutOtherSessions")}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setPendingLogoutAll(true)}
+                data-testid="logout-all"
+              >
+                {t("account.signOutEverywhere")}
+              </Button>
+            </>
           }
         />
       )}
@@ -453,6 +536,22 @@ function SessionsCard({ dropToLogin }: { dropToLogin: () => void }) {
         busy={busy}
         onConfirm={() => void logoutEverywhere()}
         onOpenChange={(open) => (open ? undefined : setPendingLogoutAll(false))}
+      />
+      <ConfirmationModal
+        open={pendingLogoutOthers}
+        title={t("account.logoutOthersConfirmTitle")}
+        description={t("account.logoutOthersConfirmBody")}
+        confirmLabel={t("account.signOutOtherSessions")}
+        cancelLabel={t("common.cancel")}
+        destructive
+        busy={busy}
+        onConfirm={() => void logoutOtherSessions()}
+        onOpenChange={(open) => {
+          if (!open) {
+            logoutOthersOutcome.current = "cancel";
+            setPendingLogoutOthers(false);
+          }
+        }}
       />
     </SettingsSectionCard>
   );
