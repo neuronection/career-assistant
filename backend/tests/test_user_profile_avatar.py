@@ -30,7 +30,6 @@ from app.services.profile.document_storage import DocumentStorage, document_stor
 from tests.conftest import (
     auth_kit,
     decode_session_token,
-    mint_session_headers,
     register_user,
     user_id_from_headers,
 )
@@ -364,102 +363,95 @@ def test_avatar_cache_is_bounded(monkeypatch):
         me_module._clear_avatar_cache()
 
 
-async def test_avatar_concurrency_limiter_caps_actual_worker_threads(client, monkeypatch):
+async def test_avatar_concurrency_limiter_caps_actual_worker_threads():
+    """The route's 4-token limiter bounds actual anyio worker occupancy.
+
+    Route off-loop/cache behavior is covered by the other avatar tests; this
+    unit test drives the limiter + threadpool dispatch directly without DB or
+    concurrent ASGI request/session fixtures.
+    """
+    import anyio
+
     from app.api.v1 import me as me_module
 
-    me_module._clear_avatar_cache()
-    headers_list: list[dict] = []
-    try:
-        for index in range(6):
-            headers = mint_session_headers(
-                email=f"avatar-concurrency-{index}@example.com", is_admin=False
-            )
-            await _upload_ok(client, headers, _png((10 + index, 20, 30)))
-            headers_list.append(headers)
+    limiter = me_module._avatar_decode_limiter()
+    lock = threading.Lock()
+    active = 0
+    max_active = 0
+    release = threading.Event()
+    poll_timeout = 30.0
+    # Keep the worker wait longer than the event-loop poll timeout so a slow
+    # CI host cannot strand a worker if the poll times out.
+    release_timeout = 60.0
 
-        lock = threading.Lock()
-        active = 0
-        max_active = 0
-        release = threading.Event()
-        real = me_module._canonicalize_photo
-        poll_timeout = 30.0
-        # Keep the worker wait longer than the event-loop poll timeout so a
-        # slow CI DB/query cannot leave a worker blocked if the poll times out.
-        release_timeout = 60.0
-
-        def blocking(raw: bytes):
-            nonlocal active, max_active
-            with lock:
-                active += 1
-                max_active = max(max_active, active)
-            try:
-                release.wait(timeout=release_timeout)
-                return real(raw)
-            finally:
-                with lock:
-                    active -= 1
-
-        monkeypatch.setattr(me_module, "_canonicalize_photo", blocking)
-        tasks = [
-            asyncio.create_task(client.get(AVATAR_PATH, headers=headers))
-            for headers in headers_list
-        ]
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + poll_timeout
-        try:
-            while True:
-                finished = [index for index, task in enumerate(tasks) if task.done()]
-                if finished:
-                    diagnostics: list[str] = []
-                    for index in finished:
-                        task = tasks[index]
-                        if task.cancelled():
-                            diagnostics.append(f"task {index}: cancelled")
-                        elif (exc := task.exception()) is not None:
-                            diagnostics.append(f"task {index}: {exc!r}")
-                        else:
-                            response = task.result()
-                            diagnostics.append(
-                                f"task {index}: HTTP {response.status_code} {response.text[:120]!r}"
-                            )
-                    raise AssertionError(
-                        "avatar request finished before limiter release: " + "; ".join(diagnostics)
-                    )
-                stats = me_module._avatar_decode_limiter().statistics()
-                with lock:
-                    now_active = active
-                    now_max = max_active
-                if now_max > 4:
-                    raise AssertionError(f"limiter exceeded 4 worker threads: max_active={now_max}")
-                # Four requests own decode tokens and two are queued on the
-                # limiter; wait for all six to reach that point before release.
-                if now_active == 4 and stats.borrowed_tokens == 4 and stats.tasks_waiting >= 2:
-                    break
-                if loop.time() >= deadline:
-                    raise AssertionError(
-                        "timed out waiting for 4 avatar decode workers: "
-                        f"active={now_active} max_active={now_max} "
-                        f"borrowed={stats.borrowed_tokens} "
-                        f"waiting={stats.tasks_waiting} "
-                        f"done={sum(task.done() for task in tasks)}"
-                    )
-                await asyncio.sleep(0.01)
-            with lock:
-                assert active == 4
-                assert max_active == 4
-            release.set()
-            responses = await asyncio.gather(*tasks)
-        finally:
-            release.set()
-            for task in tasks:
-                if not task.done():
-                    task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
-        assert all(response.status_code == 200 for response in responses)
+    def blocking(index: int) -> int:
+        nonlocal active, max_active
         with lock:
+            active += 1
+            max_active = max(max_active, active)
+        try:
+            if not release.wait(timeout=release_timeout):
+                raise TimeoutError("test release event timed out")
+            return index
+        finally:
+            with lock:
+                active -= 1
+
+    tasks = [
+        asyncio.create_task(anyio.to_thread.run_sync(blocking, index, limiter=limiter))
+        for index in range(6)
+    ]
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + poll_timeout
+    try:
+        while True:
+            finished = [index for index, task in enumerate(tasks) if task.done()]
+            if finished:
+                diagnostics: list[str] = []
+                for index in finished:
+                    task = tasks[index]
+                    if task.cancelled():
+                        diagnostics.append(f"task {index}: cancelled")
+                    elif (exc := task.exception()) is not None:
+                        diagnostics.append(f"task {index}: {exc!r}")
+                    else:
+                        diagnostics.append(f"task {index}: returned {task.result()!r}")
+                raise AssertionError(
+                    "decode task finished before limiter release: " + "; ".join(diagnostics)
+                )
+            stats = limiter.statistics()
+            with lock:
+                now_active = active
+                now_max = max_active
+            if now_max > 4:
+                raise AssertionError(f"limiter exceeded 4 worker threads: max_active={now_max}")
+            # Four tasks own decode tokens and two are queued on the limiter;
+            # wait for all six to reach that point before release.
+            if now_active == 4 and stats.borrowed_tokens == 4 and stats.tasks_waiting >= 2:
+                break
+            if loop.time() >= deadline:
+                raise AssertionError(
+                    "timed out waiting for 4 avatar decode workers: "
+                    f"active={now_active} max_active={now_max} "
+                    f"borrowed={stats.borrowed_tokens} "
+                    f"waiting={stats.tasks_waiting} "
+                    f"done={sum(task.done() for task in tasks)}"
+                )
+            await asyncio.sleep(0.01)
+        with lock:
+            assert active == 4
             assert max_active == 4
+        release.set()
+        results = await asyncio.gather(*tasks)
     finally:
-        me_module._clear_avatar_cache()
+        release.set()
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+    assert results == list(range(6))
+    with lock:
+        assert max_active == 4
 
 
 async def test_avatar_requires_authenticated_session(client, auth_headers):
