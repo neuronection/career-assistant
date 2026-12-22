@@ -205,6 +205,17 @@ async def _array_facet(db: AsyncSession, scope, values: Sequence[str], *path: st
     return {value: int(count) for value, count in zip(values, row, strict=True)}
 
 
+def _family_subtree_counts(
+    families: Sequence[JobFamily], counts: dict[object, int]
+) -> dict[UUID, int]:
+    return {
+        family.id: sum(
+            counts.get(member.id, 0) for member in families if member.path.startswith(family.path)
+        )
+        for family in families
+    }
+
+
 class JobService:
     """Catalog CRUD, tree/graph queries and filtering."""
 
@@ -217,18 +228,18 @@ class JobService:
         return list(rows.scalars().all())
 
     async def family_tree(self) -> list[dict]:
-        """Families as a nested tree with published job counts."""
+        """Families as a nested tree with subtree-published job counts."""
         families = await self.families()
         counts_rows = await self.db.execute(
             select(Job.family_id, func.count(Job.id))
             .where(Job.status == "published")
             .group_by(Job.family_id)
         )
-        counts = dict(counts_rows.all())
+        counts = _family_subtree_counts(families, dict(counts_rows.all()))
         nodes = {
             f.id: {
                 **self._family_out(f),
-                "job_count": counts.get(f.id, 0),
+                "job_count": counts[f.id],
                 "children": [],
             }
             for f in families
@@ -518,14 +529,8 @@ class JobService:
 
             if axis == "family":
                 counts = await _grouped_scalar(self.db, scope, Job.family_id)
-                facets["family"] = {
-                    family.key: sum(
-                        counts.get(member.id, 0)
-                        for member in families
-                        if member.path.startswith(family.path)
-                    )
-                    for family in families
-                }
+                subtree = _family_subtree_counts(families, counts)
+                facets["family"] = {family.key: subtree[family.id] for family in families}
             elif axis == "skills":
                 rows = await self.db.execute(
                     select(Skill.key, func.count(JobSkill.job_id))

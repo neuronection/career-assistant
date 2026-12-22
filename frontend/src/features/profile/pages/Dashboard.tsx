@@ -377,6 +377,6 @@ function QuickLink({ to, icon: Icon, title, text }: { to: string; icon: typeof S
   );
 }
 
-function countJobs(families: { job_count: number; children: { job_count: number }[] }[]): number {
-  return families.reduce((sum, f) => sum + f.job_count + f.children.reduce((s, c) => s + c.job_count, 0), 0);
+function countJobs(families: { job_count: number }[]): number {
+  return families.reduce((sum, family) => sum + family.job_count, 0);
 }
