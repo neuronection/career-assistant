@@ -412,7 +412,8 @@ export const scenes = [
     viewports: ["mobile", "rail"],
     waitForSelector: "button[aria-label='Open chat assistant']",
   },
-
+  {
+    name: "settings-account",
     group: "Settings",
     caption: "Settings — account pane of the settings shell.",
     narration: "And everything stays yours — settings, export and account controls included.",
