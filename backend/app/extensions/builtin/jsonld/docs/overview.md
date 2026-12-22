@@ -11,8 +11,8 @@ postings.
   `<script type="application/ld+json">` block is parsed; `@type: JobPosting`
   nodes are found inside arrays, objects and `@graph` containers.
 - **Identity comes from the node.** `identifier`, then `url`, then
-  `title`/`name` becomes the posting's external id. A node missing all
-  three is skipped.
+  `title` becomes the posting's external id; a node missing all three is
+  skipped. `name` is only a title fallback and never supplies identity.
 - **No HTML-title fallback.** A page with no `JobPosting` node finishes
   with zero postings; it does not invent one from the page title.
 - **Incremental conditional GETs.** Unchanged pages cost one cheap 304:

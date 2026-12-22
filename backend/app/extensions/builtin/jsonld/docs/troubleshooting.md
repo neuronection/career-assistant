@@ -9,7 +9,7 @@ Symptom → cause → fix for the schema.org JobPosting page connector.
 | Sync finishes instantly with 0 postings | Usually correct: the page answered 304 Not Modified from the stored ETag/Last-Modified | Nothing to fix while the page is unchanged |
 | A posting title is `Untitled posting` | The `JobPosting` node has neither `title` nor `name` | Fix the upstream structured data or accept the fallback |
 | Company, location, salary or skills are blank | The JSON-LD omits those fields or uses a shape the schema.org mapping does not recognise | Check the node with a JSON-LD validator; the connector maps the documented fields only |
-| A page with several jobs lands fewer postings | Nodes missing `identifier`, `url` and `title`/`name` are skipped | Add a stable `identifier` (and title) to each node |
+| A page with several jobs lands fewer postings | Nodes missing `identifier`, `url` and `title` are skipped (`name` alone does not supply identity) | Add a stable `identifier`, `url` or `title` to each node |
 | Re-syncing a page creates a second posting | The node has no stable `identifier` or `url`, and its title changed | Prefer JSON-LD that declares `identifier` or a stable `url` |
 | Fetch is refused for a private or reserved address | The URL points at a local, private or reserved host or uses a non-HTTP(S) scheme | Point the source at a public HTTP(S) page |
 

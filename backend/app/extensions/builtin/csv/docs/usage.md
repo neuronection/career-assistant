@@ -21,7 +21,9 @@ always reads commas even though the manifest declares an optional
 - A non-200 response lands as a `provider` error carrying the status code;
   the sync does not invent postings.
 - Each row with `external_id` and `title` becomes a posting. Unknown
-  columns ride along in `raw`; empty or unparseable values stay unset.
+  columns ride along in `raw`; empty optional fields stay unset, and
+  optional dates that do not parse stay unset. A malformed numeric salary
+  aborts the parse (see Formatting details).
 - The source is incremental: the first sync reads the whole file, later
   syncs send ETag / Last-Modified and an unchanged file answers **304 Not
   Modified**, finishing with zero items fetched.
@@ -32,8 +34,9 @@ always reads commas even though the manifest declares an optional
   that do not parse stay unset.
 - **Salaries** are plain numbers in `salary_min` / `salary_max` with a
   three-letter `salary_currency` (defaults to `USD`). Strip symbols such
-  as `$` and thousands separators before export — a non-numeric value is
-  a parse error.
+  as `$` and thousands separators before export — a non-numeric value
+  raises a parse error, which aborts that sync's parse: zero items land
+  and the run records a `protocol` error.
 - **`remote`** is true only for `1`, `true` or `yes` (any case).
 - **`skills`** is one cell with pipe-separated names: `python|sql|dbt`.
 - Keep `external_id` stable between exports so re-syncs update the same

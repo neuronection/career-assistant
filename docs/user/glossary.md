@@ -112,8 +112,8 @@ concept is explained in full.
   under [Usage and cost](usage-and-cost.md).
 - **Price override** — a system-scoped, admin-managed price for a model
   used to value future AI calls.
-- **Unpriced** — a call with no resolved price; its cost is null, never
-  `$0`.
+- **Unpriced** — a call with no resolved price; its ledger cost is stored
+  as null rather than zero.
 - **Extension** — an installable bundle that adds a connector or
   mini-app, imported via git, zip or mounted folder. See
   [Import extensions](import-extensions-from-git.md).

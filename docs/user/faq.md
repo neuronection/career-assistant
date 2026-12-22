@@ -8,8 +8,10 @@ Career Assistant. Each answer links to the guide that covers the detail.
 **Where does my data live?**
 On your own server (Postgres and uploads volumes) or on your own machine
 in the desktop app. Career Assistant does not send data to a managed
-cloud; the only outbound traffic is the AI providers you configure and
-the public sources you add. See
+cloud. Outbound traffic is limited to the AI providers you configure, the
+public sources you add, and the public update check at
+`https://neuronection.com/api/v1/versions` — a plain GET static lookup that
+sends no account or telemetry payload and fails closed if unavailable. See
 [Privacy and security](privacy-and-security.md).
 
 **Do I need an AI provider?**
@@ -84,7 +86,10 @@ are recorded like any other edit in the AI ledger. See
 Administrators read **Settings → Audit & monitoring → Usage &
 throughput** for call-time usage, per-model tokens and cost, priced vs
 unpriced calls and system price overrides. Your provider's bill is
-authoritative, and unpriced calls are never shown as `$0`. See
+authoritative. An unpriced call is stored with a null cost, not zero: its
+row shows `—` and an unpriced count, though the card header can render
+`$0.00` when every row is unpriced — check the priced/unpriced counts
+rather than the headline total. See
 [Usage and cost](usage-and-cost.md).
 
 ## Operations and help

@@ -23,7 +23,8 @@ header configuration exists.
   walks nested objects, arrays and `@graph` containers for
   `@type: JobPosting`.
 - Each matching node becomes a posting, using `identifier` or `url` or
-  `title`/`name` as its external id. Nodes without any of those are skipped.
+  `title` as its external id. Nodes without any of those are skipped
+  (`name` is a title fallback only, not identity).
 - Unchanged pages answer **304 Not Modified** on later syncs and finish
   without re-parsing the page.
 

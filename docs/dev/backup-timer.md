@@ -7,9 +7,9 @@ the dump.
 
 `scripts/backup.sh` archives the Postgres dump, the uploads volume,
 `installer.json` (when present), the resolved `.env` (mode `0600`) and a
-manifest into `backups/career-assistant-YYYYMMDD-HHMMSS.tar.gz`, records one
-`backup_runs` ledger row and optionally uploads the encrypted archive to
-`BACKUP_REMOTE`.
+manifest into a dated `career-assistant-YYYYMMDD-HHMMSS.tar.gz` archive,
+records one `backup_runs` ledger row and optionally uploads the encrypted
+archive to `BACKUP_REMOTE`.
 
 ## Prerequisites
 
@@ -65,11 +65,16 @@ journalctl -u career-backup.service -n 50 --no-pager
 
 ## What the run records
 
-- **Archive:** `career-assistant-YYYYMMDD-HHMMSS.tar.gz` (mode `0600`) under
-  `backups/` (or `BACKUP_DIR`), containing `database.dump`, `uploads.tar.gz`,
-  `env` and `manifest.json`, plus `installer.json` when present.
+- **Archive:** `career-assistant-YYYYMMDD-HHMMSS.tar.gz` (mode `0600`),
+  containing `database.dump`, `uploads.tar.gz`, `env` and `manifest.json`,
+  plus `installer.json` when present. It is written to an explicit
+  output-dir argument, else `BACKUP_DIR`, else `backups/` when that
+  directory exists, else
+  `${XDG_DATA_HOME:-$HOME/.local/share}/neuronection/career/backups`.
 - **Encryption:** with `BACKUP_AGE_RECIPIENT` set, the archive is written as
-  `…tar.gz.age` before upload; its size and SHA-256 are stored in the ledger.
+  `…tar.gz.age` before upload; the ledger records the encrypted `.age`
+  file's size (`bytes`) but the pre-encryption archive's SHA-256
+  (`checksum`, computed before encryption).
 - **Ledger:** one `backup_runs` row per run — `started_at`, `finished_at`,
   `status`, `bytes`, `checksum`, destination (redacted) and `error_class`
   (`age-missing`, `unencrypted-secret`, `azcopy-missing`, `bad-remote`, …).
