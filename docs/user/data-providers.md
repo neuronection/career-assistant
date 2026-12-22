@@ -1,7 +1,7 @@
 # Data providers
 
 Admins manage the job-source **data providers** at
-[Tools → Sources → Data providers](/settings/tools?section=sources). A
+`Tools → Sources → Data providers`. A
 provider publishes versioned **packs** of presets (employer ATS tenants) and
 public endpoint hints. Packs are data: the app fetches them, stores an
 immutable content-addressed version, and nothing reaches the catalog until you

@@ -16,7 +16,7 @@ Clicking **Apply** on a posting card records the same state as before;
 the tracker is where it becomes a pipeline.
 
 The **Tailor & apply** button takes the review-first route: the
-[application kit](/postings/:ref/kit) opens instead, and **Mark as
+application kit (`/postings/:ref/kit`) opens instead, and **Mark as
 applied** there creates the same tracker row with the documents you
 choose. See [The application kit](application-kit.md).
 

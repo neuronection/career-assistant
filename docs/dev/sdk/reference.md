@@ -118,7 +118,7 @@ One row per external effect on the `ai_generations` funnel:
 |---|---|---|
 | `mcp_tool_call` | the T3 connector (injected `audit`) | every MCP tool call (sync and probe); `prompt` = `mcp:<source-key>:<tool>` |
 | `sandbox_capability_call` | the T2 host | every capability call (args hash, outcome, duration, extension id/digest) |
-| `tool_run` | the D20 funnel | every chat-tool execution |
+| `tool_run` | the destructive-confirm funnel | every chat-tool execution |
 
 Sandbox spawns additionally record `extension_sandbox_runs` rows,
 closing with outcome `completed | crashed | watchdog |

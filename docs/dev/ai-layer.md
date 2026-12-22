@@ -451,7 +451,7 @@ assignment row (the caller's own first, system second — the scope chain is
 the fallback chain) → model → provider. `off` is a resolution result;
 unassigned or failing slots fall through (fail-open), never raise.
 
-- `app/ai/decide/types.py` — the slot family, the D2b sparse capability
+- `app/ai/decide/types.py` — the slot family, the sparse capability
   matrix (transport-declared: `systemone` serves tool-dispatch,
   boolean-gate, choice, score; `open-args` is vocabulary-only), question /
   answer / outcome shapes.
@@ -462,7 +462,7 @@ unassigned or failing slots fall through (fail-open), never raise.
   one `ai_generations` audit row per invocation (ok or failed, tokens +
   latency + wire model); bounded-confidence band (act / confirm / refuse).
 - `app/ai/decide/systemone/` — the `typesafe_sdk` adapter (AI-layer
-  confined; alignment gate R1), the projection, and the D13 decision
+  confined; alignment gate R1), the projection, and the decision
   probe (one typed question under the abort timeout — decision-only
   providers validate through it, never a chat completion).
 

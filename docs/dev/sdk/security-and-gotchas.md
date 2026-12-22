@@ -190,7 +190,7 @@ T2 sandbox:
 - **Frozen builds**: no interpreter ⇒ T2 self-disables typed
   `unsupported` (capability detection, never a hard dependency).
 
-## The destructive-confirm funnel (D20)
+## The destructive-confirm funnel
 
 Every chat tool carries exactly one risk class — `read-only |
 state-changing | destructive` — declared in the manifest `tools` list
@@ -234,7 +234,7 @@ this subsystem, keep that boundary — it is charter law
   `net` without `domains` is the classic.
 - **A missing or wrong `entry` fails at registration**: an imported
   connector without `entry` is typed `invalid` ("an imported connector
-  must declare its entry path (D1 — the filename convention is
+  must declare its entry path (the filename convention is
   retired)"), `mcp` without `entry` likewise. Filenames decide nothing:
   `entry` + `mcp` ⇒ T3, `entry` ⇒ T2, no `entry` ⇒ T0 — and a T0 bundle
   claiming `kind: connector` fails. Name your code honestly in the

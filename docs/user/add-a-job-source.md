@@ -161,7 +161,7 @@ The gallery offers the applied **provider catalog** — nothing is bundled with
 the app, so it lists exactly what an admin applied. The official Neuronection
 provider, public Git repositories, static `seed-repo.json` indexes and
 uploaded packs are managed in
-[Tools → Sources → Data providers](/settings/tools?section=sources); every
+`Tools → Sources → Data providers`; every
 pack is digest-pinned and approved before it reaches this gallery.
 
 A preset card prefills the source wizard (connector, tenant config, display
