@@ -27,7 +27,7 @@ export function PersonaHeaderIdentity({
     <span className="flex min-w-0 max-w-full items-center gap-2">
       <span className="min-w-0 truncate">{t("app.name")}</span>
       {personaVisible ? (
-        <span className="min-w-0 shrink-0">
+        <span className="min-w-0 shrink">
           <PersonaSwitcherControl variant={variant} />
         </span>
       ) : null}
