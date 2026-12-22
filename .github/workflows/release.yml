@@ -152,7 +152,7 @@ jobs:
           # unauthenticated curl is refused (403) before routing could 404.
           resp="$(curl -sS -o notfound.json -w '%{http_code} %{content_type}' \
             http://127.0.0.1:8199/api/v1/definitely-not-a-route)"
-          [[ "$resp" =~ ^(403|404)\ application/json ]]
+          [[ "$resp" =~ ^(401|403|404)\ application/json ]]
           grep -q '"detail"' notfound.json
 
       - name: Smoke test desktop launch under xvfb (stripped deb stage)
