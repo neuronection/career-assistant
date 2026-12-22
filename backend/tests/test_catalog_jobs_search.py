@@ -362,6 +362,13 @@ async def test_family_facet_counts_a_parent_with_no_direct_jobs(db):
     assert facets["family"]["search-empty-root"] == 1
     assert facets["family"]["search-empty-child"] == 1
 
+    tree = await JobService(db).family_tree()
+    parent_node = next(n for n in tree if n["key"] == "search-empty-root")
+    child_node = next(c for c in parent_node["children"] if c["key"] == "search-empty-child")
+    assert parent_node["job_count"] == child_node["job_count"] == total == 1
+    assert parent_node["job_count"] == facets["family"]["search-empty-root"]
+    assert child_node["job_count"] == facets["family"]["search-empty-child"]
+
 
 async def test_has_roles_truth_table(db):
     await _seed(db)

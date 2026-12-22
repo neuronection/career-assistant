@@ -99,6 +99,7 @@ from app.models.experience_model import (  # noqa: E402
 )
 from app.models.identity_model import AuthSession, InstanceSetting  # noqa: E402
 from app.models.job_model import Job  # noqa: E402
+from app.models.settings_model import AppSetting  # noqa: E402
 from app.models.posting_model import (  # noqa: E402
     JobPosting,
     JobSource,
@@ -2064,8 +2065,26 @@ def _ensure_application(
     session.flush()
 
 
+def _ensure_demo_settings(session: Session) -> None:
+    personas = session.scalars(
+        select(AppSetting).where(AppSetting.key == "ai.personas_enabled")
+    ).first()
+    if personas is None:
+        session.add(
+            AppSetting(
+                key="ai.personas_enabled",
+                value={"enabled": True},
+                description="Persona presets (plan 87a)",
+            )
+        )
+    else:
+        personas.value = {"enabled": True}
+    session.flush()
+
+
 def seed_workspace(session: Session) -> SeedCounts:
     counts = SeedCounts()
+    _ensure_demo_settings(session)
     _ensure_postings(session, counts)
     password_hash = _demo_password_hash()
     for user_spec in DEMO_USERS:

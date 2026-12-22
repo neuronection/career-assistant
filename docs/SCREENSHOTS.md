@@ -190,6 +190,30 @@ _HITL proposals — the assistant drafts profile edits as review cards with befo
 
 ![chat-proposals — HITL proposals — the assistant drafts profile edits as review cards with before/after previews.](images/chat-proposals-desktop.png)
 
+### personas
+
+_Persona picker — grouped Yours / Organization / Built-in rows with scope, default and current badges._
+
+![personas — Persona picker — grouped Yours / Organization / Built-in rows with scope, default and current badges.](images/personas-desktop--picker.png)
+
+#### Storyboard
+
+_2 frames in order._
+
+**The grouped persona picker with search, scope badges and the active row.**
+
+![personas — The grouped persona picker with search, scope badges and the active row.](images/personas-desktop--picker.png)
+
+**Search narrows the same grouped list; no match names the query and offers Clear.**
+
+![personas — Search narrows the same grouped list; no match names the query and offers Clear.](images/personas-desktop--search.png)
+
+### personas-bubble
+
+_Bubble persona picker — the inline region sits in the transcript so the conversation is never unmounted._
+
+![personas-bubble — Bubble persona picker — the inline region sits in the transcript so the conversation is never unmounted.](images/personas-bubble-mobile--inline.png)
+
 ## Settings
 
 ### settings-account

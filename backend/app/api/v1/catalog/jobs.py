@@ -59,7 +59,7 @@ def _skill_entries(value: str | None) -> list[tuple[str, int | None]] | None:
 async def family_tree(
     user=Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ) -> list[dict]:
-    """Job families as a nested tree with published job counts."""
+    """Job families as a nested tree with subtree-published job counts."""
     from app.services.catalog.localized_view import localize_family_tree, resolve_locale
 
     tree = await JobService(db).family_tree()

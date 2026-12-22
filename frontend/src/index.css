@@ -630,3 +630,22 @@ body {
     0 0 0 2px #ffffff,
     0 0 0 5px #0f172a;
 }
+
+/* Keep the chat header identity (product name + persona trigger) readable
+   in narrow panels: the actions strip scrolls inside a bounded width
+   instead of squeezing the title and overflowing into the buttons. */
+.ca-chat-panel [data-as="chat-panel-header"] > div:first-child {
+  flex: 1 0 172px;
+  min-width: 0;
+}
+
+.ca-chat-panel [data-as="chat-panel-header"] > div + div {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 42%;
+  overflow-x: auto;
+}
+
+.ca-chat-panel [data-as="persona-trigger"] > bdi {
+  min-width: 0;
+}

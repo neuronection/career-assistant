@@ -35,23 +35,28 @@ export function useNotificationStream(): NotificationStreamState {
     let mounted = true;
     const controller = new AbortController();
     void refreshRef.current();
-    void streamNotifications(
-      (event) => {
-        if (!mounted) return;
-        setConnected(true);
-        if (event.event === "unread") {
-          setUnreadCount(event.data.unread_count);
-        } else {
-          setLastEvent(event.data);
-          void refreshRef.current();
-        }
-      },
-      controller.signal,
-    )
-      .catch(() => undefined)
-      .finally(() => {
-        if (mounted) setConnected(false);
-      });
+    const captureMode =
+      typeof window !== "undefined" &&
+      (window as { __CA_SCREENSHOT_CAPTURE__?: boolean }).__CA_SCREENSHOT_CAPTURE__;
+    if (!captureMode) {
+      void streamNotifications(
+        (event) => {
+          if (!mounted) return;
+          setConnected(true);
+          if (event.event === "unread") {
+            setUnreadCount(event.data.unread_count);
+          } else {
+            setLastEvent(event.data);
+            void refreshRef.current();
+          }
+        },
+        controller.signal,
+      )
+        .catch(() => undefined)
+        .finally(() => {
+          if (mounted) setConnected(false);
+        });
+    }
     return () => {
       mounted = false;
       controller.abort();

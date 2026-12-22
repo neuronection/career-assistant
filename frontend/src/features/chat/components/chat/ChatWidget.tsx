@@ -773,6 +773,7 @@ function ChatSurface({
   return (
     <ChatPanel
       variant={variant}
+      className="ca-chat-panel"
       title={<PersonaHeaderIdentity variant={variant} />}
       actions={
         <>

@@ -379,7 +379,9 @@ export const scenes = [
         id: "search",
         caption: "Search narrows the same grouped list; no match names the query and offers Clear.",
         actions: [
-          { action: "fill", selector: "[data-as='persona-picker'] input", value: "coach" },
+          { action: "click", selector: "[data-as='persona-search-toggle']" },
+          { action: "waitFor", selector: "[data-as='search-input'] input", timeout: 10000 },
+          { action: "fill", selector: "[data-as='search-input'] input", value: "coach" },
           { action: "wait", ms: 600 },
         ],
       },
@@ -412,13 +414,14 @@ export const scenes = [
     viewports: ["mobile", "rail"],
     waitForSelector: "button[aria-label='Open chat assistant']",
   },
-
+  {
+    name: "settings-account",
     group: "Settings",
     caption: "Settings — account pane of the settings shell.",
     narration: "And everything stays yours — settings, export and account controls included.",
     path: "/settings/account",
     viewports: ["desktop"],
-    waitForSelector: "[data-testid='settings-account']",
+    waitForSelector: "[data-testid='account-page']",
   },
   {
     name: "settings-job-radar",
@@ -427,7 +430,7 @@ export const scenes = [
     narration: "Tell it once what you are looking for — locations, work mode, salary floor — and search it everywhere.",
     path: "/radar",
     viewports: ["desktop"],
-    waitForSelector: "[data-testid='job-radar']",
+    waitForSelector: "[data-testid='radar-enabled']",
   },
   // ---- Component captures (plan 48) — element crops for the hub feature rows.
   // `tour: false` keeps them out of the manifest/GIF; `outDir: "components"`

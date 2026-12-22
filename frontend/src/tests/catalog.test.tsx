@@ -245,6 +245,8 @@ describe("Catalog subtabs", () => {
 
     await user.click(await screen.findByTestId("catalog-family-technology"));
     await waitFor(() => expect(screen.getByTestId("catalog-subfamilies")).toBeInTheDocument());
+    expect(screen.getByTestId("catalog-family-technology")).toHaveTextContent("2");
+    expect(screen.getByTestId("subfamily-software-dev")).toHaveTextContent("2");
 
     await user.click(screen.getByTestId("subfamily-software-dev"));
     await waitFor(() =>
