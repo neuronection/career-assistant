@@ -126,3 +126,5 @@ history back — nothing silently re-enables.
 - [Add a job source](add-a-job-source.md) — the bundled boards need
   none of this
 - [Extension troubleshooting](extension-troubleshooting.md)
+- [Connector SDK overview](../dev/sdk/overview.md) — the extension and connector contract
+- [Career extensions on neuronection.com](https://neuronection.com/en/extensions/career/) — the extensions hub

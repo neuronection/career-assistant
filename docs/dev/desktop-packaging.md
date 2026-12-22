@@ -9,7 +9,7 @@ tag-driven.
 
 `backend/careerassistant/__main__.py` is the dispatcher:
 
-```
+```bash
 python -m careerassistant [app|web|seed|backup|restore ZIP]
 python -m careerassistant app --tray     # background auto-start
 python -m careerassistant enginecheck    # PDF engine health probe
@@ -109,7 +109,7 @@ The extension sandbox spawns its child as
 `<interpreter> -I -B child.py`. The spec ships the
 bootstrap as **data** so it exists as a real file in the frozen layout:
 
-```
+```text
 <bundle>/_internal/app/extensions/runtime/sandbox/child.py
 ```
 

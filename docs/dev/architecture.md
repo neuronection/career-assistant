@@ -8,7 +8,7 @@ other.
 
 ## Repo map
 
-```
+```text
 ├── backend/
 │   ├── app/            # FastAPI: api/, services/, models, ai/, extensions/
 │   ├── alembic/        # migrations (dialect-aware)

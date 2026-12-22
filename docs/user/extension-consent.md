@@ -87,3 +87,6 @@ ordinary settings toggle, not an import.
   the same model for what the assistant's tools may do
 - [Privacy and security](privacy-and-security.md) — where your data
   lives and how keys are encrypted
+- [Connector SDK overview](../dev/sdk/overview.md) — write or read the
+  connector contract
+- [Career extensions on neuronection.com](https://neuronection.com/en/extensions/career/) — the extensions hub

@@ -47,7 +47,7 @@ uv run alembic upgrade head
 
 The last lines of the migration run:
 
-```
+```text
 INFO  [alembic.runtime.migration] Running upgrade 0048 -> 0049, the T2 sandbox runner's store.
 INFO  [alembic.runtime.migration] Running upgrade 0049 -> 0050, the destructive-confirm runtime funnel's store.
 ```
@@ -74,7 +74,7 @@ uv run python -m app.extensions.cli source sync "$CA/career-connector-template"
 of child directories), validates them against the vendored envelope
 schema and checks this host's profile. It reports one line per candidate:
 
-```
+```text
 candidate: example-posting-fetcher | compatible: True | hasEntry: True | digest: a9d112f30ca4… | subpath: .
 candidate: career-cv-gallery | compatible: True | hasEntry: False | digest: d37107885096… | subpath: cv-gallery
 ```
@@ -128,7 +128,7 @@ cloned content and persists its rows; the etag cursor it returns makes
 the second sync a no-op. Real output from this walkthrough (via the
 same service calls the admin API rides):
 
-```
+```text
 first sync:  {'synced': 3, 'extract_queued': 3, 'errors': []}
 second sync: {'synced': 0, 'extract_queued': 0, 'errors': []}
 postings persisted: 3

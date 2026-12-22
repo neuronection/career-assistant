@@ -35,7 +35,7 @@ admin-owned desired-state document reconciled at boot, hourly, and on
 demand — see the
 [GitOps recipe](examples-and-use-cases.md#recipe-5--a-gitops-admin-fleet)).
 
-```
+```text
 resolve → shallow fetch → discover manifests (subpath + one level)
 → schema-validate against the vendored envelope → host-profile compat
 → per-extension consent → pinned install
@@ -140,7 +140,7 @@ them. This is a staging mechanism, never a live source:
 
 ## Where artifacts live
 
-```
+```text
 <settings.data_dir>/extensions/<extension-id>/<digest>/   # content-addressed install content
                                         manifest.json    # the validated manifest
                                         <entry file>     # whatever "entry" names (the template's T3 writes server.py)

@@ -62,7 +62,7 @@ app.
 | **ATS API** | Public applicant-tracking-system job APIs (Greenhouse / Lever / Ashby) | the company's board slug; a token only for protected boards |
 | **JSON-LD** | `schema.org/JobPosting` structured data on any page you point at | a URL |
 | **RSS** | Job feeds | a feed URL |
-| **CSV** | Exported spreadsheets of postings | an upload |
+| **CSV** | Comma-delimited CSV of postings served at a URL (not an upload) | a CSV URL |
 | **Paste-a-URL** | A single posting you point at | a URL |
 
 Credentials, where a board needs them, are stored encrypted and only
@@ -178,3 +178,6 @@ already created keep running.
   sync errors
 - [Postings and search](postings-and-search.md) — what happens to
   postings after they land
+- [Connector SDK overview](../dev/sdk/overview.md) — write or read the
+  connector contract
+- [Career extensions on neuronection.com](https://neuronection.com/en/extensions/career/) — the extensions hub

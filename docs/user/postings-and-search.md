@@ -27,7 +27,7 @@ fetching silently.
 | **ATS API** | Public applicant-tracking-system job APIs |
 | **JSON-LD** | `schema.org/JobPosting` structured data |
 | **RSS** | Job feeds |
-| **CSV** | Exported spreadsheets of postings |
+| **CSV** | Comma-delimited CSV of postings served at a URL |
 | **Paste-a-URL** | A single posting you point at |
 
 More sources can be added as **extensions** — connectors imported from
@@ -425,3 +425,5 @@ on the [market statistics](market-stats.md) page.
 - [Career Autopilot](career-autopilot.md) — let an agent search for you
 - [Matching and rankings](matching-and-rankings.md) — the fit score postings inherit
 - [Feature catalog](features.md#postings--live-search) — the full pipeline
+- [Connector SDK overview](../dev/sdk/overview.md) — the connector contract for new engines
+- [Career extensions on neuronection.com](https://neuronection.com/en/extensions/career/) — the extensions hub

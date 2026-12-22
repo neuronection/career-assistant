@@ -69,7 +69,7 @@ path-aware CI skipping stays a deferred ruleset decision.
 
 `.env.test` (loaded by the test config) pins the test environment:
 
-```
+```bash
 CAREER_APP_ENV=test
 CAREER_DATABASE_URL=...neuronection_career_test
 CAREER_RATELIMIT_ENABLED=false

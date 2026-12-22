@@ -48,3 +48,5 @@ actually see. (Deep diagnostics for extension authors live in the
 - [Postings and search](postings-and-search.md) — what lands after a
   healthy sync
 - [Troubleshooting](troubleshooting.md) — app-wide problems
+- [Connector SDK overview](../dev/sdk/overview.md) — the connector and extension contract
+- [Career extensions on neuronection.com](https://neuronection.com/en/extensions/career/) — the extensions hub

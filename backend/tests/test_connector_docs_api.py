@@ -97,9 +97,33 @@ async def test_documentation_404_for_unknown_connectors(client, auth_headers) ->
     assert response.status_code == 404
 
 
-async def test_documentation_honest_absence_without_a_tree(client, auth_headers) -> None:
-    """csv + jsonld ship no docs pointer (honest absence — plan 35 wave B
-    documented the other seven builtins) — an absence page, not an error."""
+async def test_documentation_honest_absence_without_a_tree(
+    client, auth_headers, monkeypatch, tmp_path
+) -> None:
+    """A connector without a docs tree still answers with an honest
+    absence page, not an error."""
+    from app.extensions import registry, sdk
+
+    class BareConnector:
+        key = "bare"
+        title = "Bare connector"
+        manifest_file = None
+
+    monkeypatch.setattr(registry, "get_connector", lambda key: BareConnector())
+    monkeypatch.setattr(sdk, "manifest_path", lambda connector: tmp_path / "manifest.json")
+    response = await client.get(
+        "/api/v1/admin/postings/connectors/bare/documentation",
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["tree"] is None
+    assert "No documentation provided" in body["markdown"]
+
+
+async def test_documentation_serves_csv_and_jsonld_landing_pages(client, auth_headers) -> None:
+    """The CSV and JSON-LD engines now ship docs trees and open on their
+    overview page like every other documented builtin."""
     for key in ("csv", "jsonld"):
         response = await client.get(
             f"/api/v1/admin/postings/connectors/{key}/documentation",
@@ -107,8 +131,9 @@ async def test_documentation_honest_absence_without_a_tree(client, auth_headers)
         )
         assert response.status_code == 200
         body = response.json()
-        assert body["tree"] is None
-        assert "No documentation provided" in body["markdown"]
+        assert body["tree"]["version"] == 1
+        assert body["markdown"].startswith("# ")
+        assert body["served_file"] == "overview.md"
 
 
 # ------------------------------------------------- page-locale convention

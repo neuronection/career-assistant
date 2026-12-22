@@ -58,5 +58,6 @@
   "repository": "https://github.com/neuronection/career-assistant",
   "categories": [
     "search"
-  ]
+  ],
+  "docs": "docs/docs-tree.json"
 }

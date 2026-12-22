@@ -14,6 +14,7 @@ Read this page for the map, then jump into the page you need. The
 | If you are… | Read |
 |---|---|
 | New to the codebase | [architecture.md](architecture.md), then [development.md](development.md) |
+| Contributing a change | [contributing.md](contributing.md) and [development.md](development.md) |
 | Setting up and running it locally | [development.md](development.md) |
 | Changing the database schema | [data-model.md](data-model.md) and [migrations.md](migrations.md) |
 | Adding or changing an endpoint | [api.md](api.md) |
@@ -36,6 +37,7 @@ Read this page for the map, then jump into the page you need. The
 |---|---|
 | [architecture.md](architecture.md) | Modes, runtime topology, registries, AI flows, the structured pipeline |
 | [development.md](development.md) | Bootstrap, commands, conventions, git worktrees, verification gates |
+| [contributing.md](contributing.md) | Contribution workflow, pre-PR checks, conventions and the root CONTRIBUTING guide |
 | [testing.md](testing.md) | pytest + vitest, parallel xdist databases, fixtures, what to mock |
 | [visual-tour.md](visual-tour.md) | Regenerating the README GIF, screenshot gallery and tour manifest from the demo instance |
 | [data-model.md](data-model.md) | Tables by area, taxonomy joins, typed JSONB, dialect rules |

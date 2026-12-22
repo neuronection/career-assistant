@@ -134,7 +134,7 @@ gh workflow run release.yml --ref vX.Y.Z-rc.N
 
 ## Repo layout
 
-```
+```text
 backend/    FastAPI app (app/), alembic/, tests/ (pytest), venv/
 frontend/   React 18 + Vite + TypeScript SPA (src/)
 docker/     compose taxonomy: dev-db, prod, standalone (nginx); Dockerfile; nginx confs

@@ -5,10 +5,8 @@ form — manifest.json, never code-declared). These tests pin the wall:
   against the vendored bundled envelope at registration — including the
   tightened i18n map (plan 35 wave B: a default-locale title is
   REQUIRED, declared 1..80; summaries <= 200);
-- the seven documented builtins (the three real job boards + mcp, and
-  the three configure-me bundles ats_api/manual_url/rss from plan 35
-  wave B) carry the plan-34 docs pointer, and their trees exist +
-  validate;
+- the documented builtins (every shipped posting connector) carry the
+  docs pointer, and their trees exist + validate;
 - a missing or corrupt manifest file, a titleless i18n map, and a
   broken docs promise self-disable exactly like an invalid manifest
   did (the registration gate throws the same ``ValidationError``).
@@ -85,6 +83,9 @@ DOCUMENTED = {
     "teamtailor",
     # plan 177: the Workable careers feed ships its per-bundle docs tree.
     "workable",
+    # plan 245: the CSV and JSON-LD engines ship per-bundle docs trees.
+    "csv",
+    "jsonld",
 }
 
 
