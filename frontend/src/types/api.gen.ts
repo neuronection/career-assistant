@@ -9054,7 +9054,7 @@ export interface paths {
         };
         /**
          * Family Tree
-         * @description Job families as a nested tree with published job counts.
+         * @description Job families as a nested tree with subtree-published job counts.
          */
         get: operations["family_tree_api_v1_jobs_tree_get"];
         put?: never;
