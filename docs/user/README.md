@@ -21,6 +21,8 @@ the tour below. For the exhaustive list of everything the app does, see the
 | [Operations](operations.md) | Self-host install, update, rollback, backup and restore commands |
 | [Onboarding and your profile](onboarding-and-profile.md) | The wizard and start paths, every profile section, importing an existing CV |
 | [Feature catalog](features.md) | Everything, as built — the reference tour |
+| [Glossary](glossary.md) | Plain-language definitions for the app's vocabulary |
+| [FAQ](faq.md) | Short answers to common setup, AI, data, job and CV questions |
 | [Explore the job catalog](explore-the-catalog.md) | Job family tree, typed relation graph, rich job detail, AI-generated jobs |
 | [Skill pages](skills.md) | The per-skill page: stats, positions, the approved subgraph and the lifecycle history |
 | [Matching and rankings](matching-and-rankings.md) | AI scores with rationale, your own scores, the fit engine, rankings and compare |
@@ -46,6 +48,7 @@ the tour below. For the exhaustive list of everything the app does, see the
 | [Notifications and scheduler](notifications-and-scheduler.md) | Alerts, digests, quiet hours and the periodic engine |
 | [Desktop app](desktop-app.md) | The window, the tray, background scheduling and auto-start |
 | [Settings reference](settings.md) | Every settings page explained |
+| [Usage and cost](usage-and-cost.md) | Audit & monitoring → Usage & throughput, price overrides and honest cost rules |
 | [Import extensions from git](import-extensions-from-git.md) | Consent-gated, digest-pinned extension imports and their updates |
 | [Consent, explained](extension-consent.md) | What the import dialog shows: tiers, capabilities, the digest pin |
 | [Privacy and security](privacy-and-security.md) | Where your data lives and how it is protected |
@@ -76,3 +79,4 @@ the tour below. For the exhaustive list of everything the app does, see the
 - Questions: [Discord](https://discord.com/invite/SZCXNTwv)
 - Project status and known limitations: [STATUS.md](../STATUS.md)
 - Developers and self-hosters: [developer guide](../dev/README.md)
+- Contributing: [Contributing](../dev/contributing.md)

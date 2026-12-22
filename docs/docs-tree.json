@@ -57,6 +57,18 @@
               "description": "Everything Career Assistant ships, as built — catalog, matching, postings, Autopilot, CV Studio, chat, scheduler and more."
             },
             {
+              "id": "glossary",
+              "file": "user/glossary.md",
+              "title": "Glossary",
+              "description": "Plain-language definitions for the Career Assistant vocabulary — profiles, catalog, postings, connectors, matches, CVs, personas, AI tasks and extensions."
+            },
+            {
+              "id": "faq",
+              "file": "user/faq.md",
+              "title": "Frequently asked questions",
+              "description": "Short answers to common setup, AI, data, live job, CV and extension questions, with links to the detailed guides."
+            },
+            {
               "id": "visual-tour",
               "file": "SCREENSHOTS.md",
               "title": "Visual tour",
@@ -290,6 +302,12 @@
               "description": "Every settings page explained: AI configuration, models and tasks, taxonomy, users, scheduler, notifications, the AI audit, and the Audit → Usage Data & Cost ledger with system price overrides."
             },
             {
+              "id": "usage-and-cost",
+              "file": "user/usage-and-cost.md",
+              "title": "Usage and cost",
+              "description": "Reading AI usage and production throughput in Audit & monitoring → Usage & throughput, how system price overrides work, and why unpriced calls are never $0."
+            },
+            {
               "id": "mapping-coverage",
               "file": "user/mapping-coverage.md",
               "title": "Mapping coverage and triage",
@@ -381,6 +399,12 @@
               "file": "dev/development.md",
               "title": "Development workflow",
               "description": "Local setup, the run-dev/seed loop, conventions, git worktrees for concurrent sessions and the verification gates."
+            },
+            {
+              "id": "contributing",
+              "file": "dev/contributing.md",
+              "title": "Contributing",
+              "description": "How to contribute to Career Assistant: development setup, the pre-PR checks, project conventions, documentation rules and the public contribution guide."
             },
             {
               "id": "testing",

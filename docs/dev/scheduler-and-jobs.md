@@ -290,4 +290,4 @@ releases its `dedup_key`, so recovery never leaves a permanent silence.
 - [Architecture](architecture.md) — where the scheduler fits
 - [Data model](data-model.md) — `background_jobs`, `schedules`, notification tables
 - [User: Notifications and scheduler](../user/notifications-and-scheduler.md)
-- [Adding features](adding-features.md#add-a-scheduler-trigger)
+- [Adding features](adding-features.md#add-a-scheduler-trigger-or-job-type)

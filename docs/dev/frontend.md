@@ -7,7 +7,7 @@ app rather than a set of pages.
 
 ## Layout
 
-```
+```text
 frontend/src/
 ├── App.tsx          # BrowserRouter route table (the whole app's map)
 ├── main.tsx         # entry: i18n init, CSS import order, RenderBeacon
@@ -125,7 +125,7 @@ overrides live in `theme.css`.
 
 **CSS import order is sacred** (`main.tsx`):
 
-```
+```text
 assistant-ui/styles.css → index.css → styles/motion.css → theme.css
 ```
 

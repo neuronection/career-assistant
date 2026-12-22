@@ -84,7 +84,7 @@ it:
 
 Precedence is always, **per field**:
 
-```
+```text
 saved version  >  this CV's edit  >  profile source
 ```
 

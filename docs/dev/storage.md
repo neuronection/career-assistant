@@ -60,7 +60,7 @@ row whose object vanished is a 404 rather than a broken stream.
 
 ## Keys
 
-```
+```text
 tenants/<user-id>/documents/<document-id><ext>
 tenants/<user-id>/cv_pages/<document-id>-p<index>.png
 tenants/<user-id>/exports/<job-id>.zip
@@ -576,7 +576,7 @@ one-sided static credentials, a non-HTTPS cloud endpoint or `SSE=none`
 raises a `StorageConfigError` and stops the process. The successful boot
 logs one redacted line:
 
-```
+```text
 object storage: backend=s3 bucket/container=<bucket> prefix=prod sse=AES256
 ```
 

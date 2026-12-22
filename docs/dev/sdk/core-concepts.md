@@ -93,7 +93,7 @@ attack signal.
 
 ## How they connect
 
-```
+```text
                     family charter (kinds, tiers, capabilities, consent copy)
                                       │
    ┌──────────────────────────────────┼──────────────────────────────────┐
