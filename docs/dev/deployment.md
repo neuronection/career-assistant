@@ -55,8 +55,7 @@ bash career-bootstrap.sh --dry-run -- --bind 127.0.0.1
 bash career-bootstrap.sh -- --bind 127.0.0.1
 ```
 
-<details>
-<summary>Optional · Edit <code>.env</code> before the first start</summary>
+**Optional — edit `.env` before the first start**
 
 Instead of the default command, generate the configuration without starting the app.
 
@@ -70,8 +69,6 @@ Open `~/career-assistant/.env` in your editor. Change `HTTP_PORT` if port 8092 i
 cd ~/career-assistant
 bash scripts/install.sh
 ```
-
-</details>
 
 If asked to mount a folder for extension bundles, press **Enter** for No unless you need local imports. Continue to [connect to the server](#connect-to-the-server).
 
