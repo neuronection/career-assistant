@@ -129,6 +129,21 @@ body {
   }
 }
 
+/* Plan 86c: on mobile the app/focused-settings header must fit 360px. The
+   shared UserMenu trigger carries the name/email (~218px); hide only that
+   text block so the avatar disc remains the trigger (same accessible name
+   "Open user menu", full identity still in the menu popup). The avatar span
+   is aria-hidden without min-w-0, so it stays visible. */
+@media (max-width: 639px) {
+  [data-as="user-menu"] button > span.min-w-0 {
+    display: none;
+  }
+
+  [data-as="user-menu"] button {
+    padding-right: 0.25rem;
+  }
+}
+
 /* Generate-flow advanced options: grouped tiles reflow by the PANEL's
  * width (container query — the generate modal shrinks beside the chat
  * dock, viewport breakpoints cannot see that). Below 42rem the tiles
@@ -364,6 +379,21 @@ body {
   .ca-settings-duo {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.ca-settings-content {
+  min-width: 0;
+}
+
+/* Plan 86c follow-up: the KindMatrix table has min-w-[32rem]; on a 360px
+   viewport a plain overflow-x-auto wrapper still let Chromium count the
+   table in document.scrollWidth (504px). Paint containment + relative on
+   the scroll box clips it to the wrapper so the page stays 360 wide while
+   the table scrolls horizontally inside. */
+.ca-kind-matrix-scroll {
+  position: relative;
+  overflow-x: auto;
+  contain: paint;
 }
 
 @container (min-width: 62rem) {

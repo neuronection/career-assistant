@@ -1727,6 +1727,8 @@
     "sessionsDescription": "Jeder Login öffnet eine Sitzung pro Gerät. Melde die, die du nicht erkennst, ab.",
     "sessionsLoading": "Sitzungen werden geladen...",
     "sessionsEmpty": "Keine Sitzungen.",
+    "sessionsLoadError": "Deine angemeldeten Geräte konnten nicht geladen werden. Versuche es erneut.",
+    "sessionsRetry": "Erneut versuchen",
     "sessionCurrent": "dieses Gerät",
     "sessionCreated": "Angemeldet {{when}}",
     "sessionExpires": "läuft {{when}} ab",

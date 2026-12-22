@@ -4439,6 +4439,8 @@
     "sessionsDescription": "Chaque connexion crée une session par appareil. Déconnectez ceux que vous ne reconnaissez pas.",
     "sessionsLoading": "Chargement des sessions…",
     "sessionsEmpty": "Aucune session.",
+    "sessionsLoadError": "Impossible de charger vos appareils connectés. Réessayez.",
+    "sessionsRetry": "Réessayer",
     "sessionCurrent": "cet appareil",
     "sessionCreated": "Connecté {{when}}",
     "sessionExpires": "expire {{when}}",

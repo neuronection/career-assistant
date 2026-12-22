@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -652,6 +652,7 @@ function OverviewSection({
 
 function PhotoSection() {
   const { t } = useTranslation();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [gallery, setGallery] = useState<GalleryPhoto[]>([]);
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -736,20 +737,26 @@ function PhotoSection() {
       error={error || undefined}
     >
       <div data-testid="photo-card">
-        <label className="inline-block cursor-pointer rounded-lg border border-[var(--as-border)] px-3 py-1.5 text-sm text-[var(--as-fg)] transition-colors hover:border-[var(--as-accent)]">
+        <button
+          type="button"
+          className="inline-block cursor-pointer rounded-lg border border-[var(--as-border)] px-3 py-1.5 text-sm text-[var(--as-fg)] transition-colors hover:border-[var(--as-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--as-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50"
+          onClick={() => inputRef.current?.click()}
+          disabled={photoBusy}
+        >
           {photoBusy ? t("common.saving") : t("profileEdit.upload")}
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            className="hidden"
-            data-testid="photo-input"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) void onPhotoSelected(file);
-              event.target.value = "";
-            }}
-          />
-        </label>
+        </button>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="hidden"
+          data-testid="photo-input"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) void onPhotoSelected(file);
+            event.target.value = "";
+          }}
+        />
         {gallery.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-3">
             {gallery.map((photo) => (

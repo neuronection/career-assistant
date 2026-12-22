@@ -1727,6 +1727,8 @@
     "sessionsDescription": "Every login opens one session per device. Sign out the ones you don't recognize.",
     "sessionsLoading": "Loading sessions…",
     "sessionsEmpty": "No sessions.",
+    "sessionsLoadError": "Couldn't load your signed-in devices. Try again.",
+    "sessionsRetry": "Retry",
     "sessionCurrent": "this device",
     "sessionCreated": "Signed in {{when}}",
     "sessionExpires": "expires {{when}}",

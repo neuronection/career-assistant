@@ -1568,4 +1568,32 @@ describe("ProfileEdit (settings-shell restructure)", () => {
       screen.getByRole("button", { name: "Delete account…" })
     ).toBeInTheDocument();
   });
+
+  it("exposes photo upload as a focusable button wired to the hidden file input", async () => {
+    render(
+      <MemoryRouter>
+        <ProfileEdit />
+      </MemoryRouter>
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Photo" }));
+    const upload = await screen.findByRole("button", { name: "Upload" });
+    expect(upload.tagName).toBe("BUTTON");
+    expect(upload).toHaveAttribute("type", "button");
+    expect(upload).toHaveClass("focus-visible:outline-2");
+    upload.focus();
+    expect(upload).toHaveFocus();
+
+    const input = screen.getByTestId("photo-input");
+    expect(input).toHaveAttribute("type", "file");
+    expect(input).toHaveClass("hidden");
+
+    const click = vi.spyOn(input, "click");
+    fireEvent.click(upload);
+    expect(click).toHaveBeenCalledTimes(1);
+
+    const file = new File(["x"], "me.png", { type: "image/png" });
+    fireEvent.change(input, { target: { files: [file] } });
+    const { uploadPhoto } = await import("@/api/mePhoto");
+    await waitFor(() => expect(vi.mocked(uploadPhoto)).toHaveBeenCalledWith(file));
+  });
 });

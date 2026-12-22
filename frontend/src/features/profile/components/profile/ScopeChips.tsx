@@ -81,7 +81,8 @@ export function ScopeFocusTabs({
       </span>
       <SegmentedTabs
         ariaLabel={t("profileScopes.filterAria")}
-        className="max-w-xl"
+        className="max-w-full"
+        wrap
         items={[
           { value: "all", label: t("profileScopes.all") },
           ...PROFILE_SCOPE_KEYS.map((key) => ({

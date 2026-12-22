@@ -4439,6 +4439,8 @@
     "sessionsDescription": "Cada inicio de sesión abre una sesión por dispositivo. Cierre las que no reconozca.",
     "sessionsLoading": "Cargando sesiones…",
     "sessionsEmpty": "No hay sesiones.",
+    "sessionsLoadError": "No se pudieron cargar los dispositivos con sesión iniciada. Inténtelo de nuevo.",
+    "sessionsRetry": "Reintentar",
     "sessionCurrent": "este dispositivo",
     "sessionCreated": "Sesión iniciada {{when}}",
     "sessionExpires": "Caduca {{when}}",

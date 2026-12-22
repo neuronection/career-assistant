@@ -259,6 +259,14 @@ describe("profile goal scopes", () => {
     );
     await screen.findByTestId("section-rail");
 
+    // Plan 86c: long (e.g. Greek) goal labels must wrap inside the tabs
+    // instead of overlapping on a 360px viewport.
+    const tablist = screen
+      .getByTestId("scope-focus")
+      .querySelector('[data-as="segmented-tabs"]');
+    expect(tablist).toHaveAttribute("data-wrap");
+    expect(tablist).toHaveClass("flex-wrap");
+
     const allTab = screen.getByRole("tab", { name: "Everything", selected: true });
     fireEvent.click(screen.getByRole("tab", { name: "CV" }));
 
