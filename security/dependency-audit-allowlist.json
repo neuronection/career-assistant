@@ -28,6 +28,13 @@
       "reason": "no fixed release published; orjson is used only for JSON response encoding and never parses untrusted templates; tracked upstream",
       "reviewed": "2026-12-12",
       "expires": "2027-03-12"
+    },
+    {
+      "id": "CVE-2026-137940",
+      "package": "pillow",
+      "reason": "no fixed release published; Pillow is used only for bounded image decode/verify/re-encode and thumbnails (avatar/persona media/CV); the advisory requires ImageMath integer divide/modulo by -1 which this codebase does not invoke; tracked upstream",
+      "reviewed": "2026-12-22",
+      "expires": "2027-02-28"
     }
   ],
   "pipUnresolved": [
