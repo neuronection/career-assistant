@@ -364,6 +364,82 @@
       ]
     },
     {
+      "name": "personas",
+      "group": "AI assistant",
+      "caption": "Persona picker — grouped Yours / Organization / Built-in rows with scope, default and current badges.",
+      "narration": "The persona changes how the assistant replies here — and only uses the tools you already have.",
+      "viewports": [
+        "desktop",
+        "rail"
+      ],
+      "files": {
+        "desktop": "personas-desktop--picker.png",
+        "rail": "personas-rail--picker.png"
+      },
+      "frames": [
+        {
+          "viewport": "desktop",
+          "id": "picker",
+          "file": "personas-desktop--picker.png",
+          "caption": "The grouped persona picker with search, scope badges and the active row.",
+          "holdMs": 2500,
+          "still": true
+        },
+        {
+          "viewport": "desktop",
+          "id": "search",
+          "file": "personas-desktop--search.png",
+          "caption": "Search narrows the same grouped list; no match names the query and offers Clear."
+        },
+        {
+          "viewport": "rail",
+          "id": "picker",
+          "file": "personas-rail--picker.png",
+          "caption": "The grouped persona picker with search, scope badges and the active row.",
+          "holdMs": 2500,
+          "still": true
+        },
+        {
+          "viewport": "rail",
+          "id": "search",
+          "file": "personas-rail--search.png",
+          "caption": "Search narrows the same grouped list; no match names the query and offers Clear."
+        }
+      ]
+    },
+    {
+      "name": "personas-bubble",
+      "group": "AI assistant",
+      "caption": "Bubble persona picker — the inline region sits in the transcript so the conversation is never unmounted.",
+      "narration": "On the bubble the same picker opens inline over the transcript — the reply in progress stays visible.",
+      "viewports": [
+        "mobile",
+        "rail"
+      ],
+      "files": {
+        "mobile": "personas-bubble-mobile--inline.png",
+        "rail": "personas-bubble-rail--inline.png"
+      },
+      "frames": [
+        {
+          "viewport": "mobile",
+          "id": "inline",
+          "file": "personas-bubble-mobile--inline.png",
+          "caption": "The inline bubble picker at 320px: readable trigger, capped panel, internal scroll.",
+          "holdMs": 2500,
+          "still": true
+        },
+        {
+          "viewport": "rail",
+          "id": "inline",
+          "file": "personas-bubble-rail--inline.png",
+          "caption": "The inline bubble picker at 320px: readable trigger, capped panel, internal scroll.",
+          "holdMs": 2500,
+          "still": true
+        }
+      ]
+    },
+    {
       "name": "settings-account",
       "group": "Settings",
       "caption": "Settings — account pane of the settings shell.",

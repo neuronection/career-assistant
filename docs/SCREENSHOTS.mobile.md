@@ -69,6 +69,13 @@ _4 frames in order._
 
 
 
+
+### personas-bubble
+
+_Bubble persona picker — the inline region sits in the transcript so the conversation is never unmounted._
+
+![personas-bubble — Bubble persona picker — the inline region sits in the transcript so the conversation is never unmounted.](images/personas-bubble-mobile--inline.png)
+
 ## Settings
 
 

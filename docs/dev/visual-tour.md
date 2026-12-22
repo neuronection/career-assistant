@@ -25,8 +25,9 @@ bash scripts/ui-capture/seed-demo.sh
 # 2. backend on :8100 against the demo DB, server identity, mock AI
 #    (rate limiting off — scripted boots would otherwise 429 the auth
 #    endpoint mid-run, as in the e2e harness; the demo instance is local)
-cd backend && CAREER_DATABASE_URL="sqlite+aiosqlite:///$PWD/../dev/demo-data/career.sqlite3" \
+cd backend && CAREER_APP_ENV=development CAREER_DATABASE_URL="sqlite+aiosqlite:///$PWD/../dev/demo-data/career.sqlite3" \
   CAREER_IDENTITY_MODE=server CAREER_DEMO_MODE=true CAREER_MOCK_AI=1 CAREER_RATELIMIT_ENABLED=false \
+  CAREER_RATELIMIT_AUTH=1000 CAREER_RATELIMIT_AUTH_EMAIL=1000 CAREER_JOBS_WORKERS=0 \
   uv run uvicorn app.main:app --host 127.0.0.1 --port 8100
 
 # 3. frontend on :3100 (vite proxies /api to :8100)

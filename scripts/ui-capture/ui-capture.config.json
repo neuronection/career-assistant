@@ -105,6 +105,7 @@
   },
   "gif": {
     "output": "docs/images/visual-tour.gif",
+    "stageHeight": 600,
     "order": [
       "login",
       "dashboard",
