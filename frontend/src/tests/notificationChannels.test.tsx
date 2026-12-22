@@ -264,7 +264,7 @@ describe("notification settings (plan 148)", () => {
     expect(screen.getByTestId("settings-section-webhook")).toBeInTheDocument();
     expect(screen.getByTestId("kind-matrix")).toBeInTheDocument();
     const matrixScroll = screen.getByTestId("kind-matrix-scroll");
-    expect(matrixScroll).toHaveClass("relative", "overflow-x-auto");
+    expect(matrixScroll).toHaveClass("relative", "overflow-x-auto", "ca-kind-matrix-scroll");
     expect(within(matrixScroll).getByRole("table")).toBeInTheDocument();
     expect(screen.getByTestId("notifications-active-channels")).toHaveTextContent("2");
   });
