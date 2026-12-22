@@ -191,8 +191,7 @@ whether that posting is **Indexed**, **Indexed · text changed since**,
 space facts and record count behind it. It is information, never a gate:
 indexing only ever adds the semantic ranking signal, and a posting without
 an index entry is still fully served and ranked by the lexical path. The
-line links straight to
-[the retrieval settings](/settings/tools?section=retrieval); a failed status
+line links straight to `Tools → Retrieval`; a failed status
 read says “status unavailable” instead of disappearing or pretending the
 posting is indexed.
 

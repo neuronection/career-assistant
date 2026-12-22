@@ -114,7 +114,7 @@ external MCP client bridge: registered external servers, explicit
 refresh, per-tool enablement and the chat-tools GitHub credential. It is
 distinct from the product-as-server surface and from legacy tokens.
 
-**Connected clients** ([`/settings/tools/connected-clients`](/settings/tools/connected-clients),
+**Connected clients** (`/settings/tools/connected-clients`,
 `tools.mcp-server`) is the product-as-server page: pair a local harness
 with a one-time code or create a one-time token (shown exactly once),
 review each client's closed `career.read` / `career.propose` scopes,
@@ -130,7 +130,7 @@ legacy compatibility API remains present for its deprecation window). See
 [MCP access](assistant-chat.md#mcp-access).
 
 **Retrieval** is the vector-index operations surface at
-[`/settings/tools?section=retrieval`](/settings/tools?section=retrieval).
+`/settings/tools?section=retrieval`.
 The active-space card
 shows the honest backend label (PostgreSQL pgvector/HNSW, SQLite sqlite-vec,
 or the desktop-scale linear fallback), model and dimension, store health,
@@ -177,7 +177,7 @@ against its baseline and shows recall, precision and the gate. The **danger
 zone** exports the status JSON (aggregates, counts, ids and scores only —
 never document, query or prompt text) and offers typed-confirmation deletion
 of retired spaces. Observation lives in
-[Audit → Retrieval](/settings/audit?tab=retrieval&section=overview): a
+`Audit → Retrieval`: a
 read-only tab with overview, spaces, runs, quality, query-health, failures,
 usage and changes sections, each deep-linkable and every action handing off
 to this Tools surface. A space that has never been reconciled says “never
@@ -217,7 +217,7 @@ as their own card — **Install from Git** — digest-pinned and
 consent-gated.
 
 **Mappings** is the job-post → job-type mapping console at
-[`/settings/tools?section=mappings`](/settings/tools?section=mappings):
+`/settings/tools?section=mappings`:
 the honest funnel (described → extracted → mapped → accounted for) with
 the accounted-for gate, the filterable triage queue with typed outcomes,
 a decision trace and bounded bulk actions, per-source and per-job-type
@@ -226,7 +226,7 @@ Taxonomy home. See
 [Mapping coverage and triage](mapping-coverage.md).
 
 **Posting hygiene** is the cross-source duplicate console at
-[`/settings/tools?section=hygiene`](/settings/tools?section=hygiene):
+`/settings/tools?section=hygiene`:
 the deterministic scan (same canonical URL or same organisation + a
 near-identical title and compatible location), the canonical postings
 with their repost counts and last-verified dates, low-confidence

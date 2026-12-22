@@ -419,8 +419,8 @@ What the base class gives you (`sdk.py`) beyond `fetch`:
 | `capabilities: ConnectorCapabilities` | declared operational constraints — `network_scopes`, `requires_credentials`, `supports_incremental`, `max_requests_per_minute`, `url_fetching`. The runtime enforces them; the conformance kit checks honesty |
 | `fixture_payload` | the captured wire payload for offline contract tests |
 | `manifest()` / `manifest_file` | the bundle's `manifest.json` (a FILE at the bundle root, never code-declared); out-of-tree entry-point plugins override `manifest_file` with their shipped path |
-| `secret_slots()` | the D19 merge: `configSchema` fields marked `x-secret` **plus** the manifest `secrets` list → `{slot id: purpose}` |
-| `chat_tools()` | chat-tool contributions (D20) — must agree with the manifest `tools` list; the registration bridge cross-checks both directions |
+| `secret_slots()` | the secret-slot merge: `configSchema` fields marked `x-secret` **plus** the manifest `secrets` list → `{slot id: purpose}` |
+| `chat_tools()` | chat-tool contributions — must agree with the manifest `tools` list; the registration bridge cross-checks both directions |
 | `audits_effects` + the `audit` parameter | connectors that cause effects outside the injected transport (the T3 tier) set this; sync/probe then receive an `audit` callback and every external effect lands on the audit funnel |
 
 ## The three real connectors as worked T1 examples

@@ -189,7 +189,7 @@ Observations never hold computed aggregates (those are derived in
 
 Imported content itself is data on disk — content-addressed under
 `data_dir/extensions/<id>/<digest>/` — never a table row, never
-importlib'd (D2). The GitOps desired-state document lives in
+importlib'd. The GitOps desired-state document lives in
 `app_settings` under `extensions.desired_state` (admin-owned; validated
 against the vendored `desiredStateDocument` schema, which cannot express
 deletion).

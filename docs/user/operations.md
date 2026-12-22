@@ -18,8 +18,10 @@ never commit it, and keep it with the data it encrypts.
 
 Probe the service:
 
-- Liveness: `/health`
-- Readiness: `not shipped`
+- Liveness: `GET /health` returns 200 unless the process is broken.
+- Readiness: `GET /ready` returns 200 after boot completes, the database is
+  at this release's migration head and required storage is available;
+  otherwise it returns 503.
 
 ## Update and roll back
 
@@ -48,8 +50,8 @@ bash scripts/backup.sh
 ```
 
 The archive carries the database dump, `installer.json`, the live root `.env`
-(`0600`) and uploads when stored locally (health's object storage stays
-external). The backup run ledger is recorded in `postgres`.
+(`0600`) and uploads when stored locally. The backup run ledger is recorded
+in `postgres`.
 Encrypt every archive that leaves the host with `BACKUP_AGE_RECIPIENT` (age)
 or `BACKUP_ENCRYPTION_KEY` (OpenSSL AES-256-CBC, PBKDF2); an off-host
 destination without either key is refused, and the private key stays off the
@@ -77,6 +79,6 @@ the keys you need — especially the data key — into the live env by hand.
 
 ## More
 
-- Product documentation: https://neuronection.com/docs/career
+- Product documentation: https://neuronection.com/en/docs/career/
 - Canonical cross-VM and restore runbook:
   [self-host migration](https://github.com/neuronection/self-host/blob/main/docs/migration.md)

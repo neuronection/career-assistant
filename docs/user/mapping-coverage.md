@@ -93,16 +93,15 @@ The **Types & sources** view breaks coverage down per source (detail mode,
 funnel counts, top unmapped bucket, last sync) and per catalog job type
 (mapped postings, open roles, and a **zero postings** flag for types
 nothing maps to yet). The proposed types waiting in the
-[Taxonomy → Enrichment](/settings/taxonomy?tab=enrichment) queue appear as
+`Taxonomy → Enrichment` queue appear as
 clusters — the console links there, it never creates job types itself.
 
 ## Run controls
 
 The **Runs** view shows the three mapping switches (job proposals,
 semantic rescue, semantic rerank) **read-only** — they live in
-[Taxonomy → Relations → Resolution](/settings/taxonomy?tab=relations), and
-the embeddings index lives in
-[Tools → Retrieval](/settings/tools?section=retrieval). The console never
+`Taxonomy → Relations → Resolution`, and the embeddings index lives in
+`Tools → Retrieval`. The console never
 duplicates them.
 
 The Runs view also carries the owner-run **Re-decide stale mappings**
