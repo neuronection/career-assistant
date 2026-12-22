@@ -9,8 +9,19 @@ async def test_family_tree(client, auth_headers, seeded_catalog):
     assert "technology-software" in child_keys
     assert tech["level"] == 0
     assert tech["children"][0]["level"] == 1
-    total_count = tech["job_count"] + sum(c["job_count"] for c in tech["children"])
-    assert total_count >= 5
+    tech_jobs = (
+        await client.get("/api/v1/jobs?family_key=technology&page_size=100", headers=auth_headers)
+    ).json()
+    assert tech_jobs["total"] >= 5
+    assert tech["job_count"] == tech_jobs["total"]
+    for child in tech["children"]:
+        child_jobs = (
+            await client.get(
+                f"/api/v1/jobs?family_key={child['key']}&page_size=100",
+                headers=auth_headers,
+            )
+        ).json()
+        assert child["job_count"] == child_jobs["total"]
 
 
 async def test_list_jobs_seeded(client, auth_headers, seeded_catalog):
