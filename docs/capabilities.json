@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "career",
-  "updated": "2026-12-09",
+  "updated": "2026-12-23",
   "capabilities": [
     {
       "id": "update-checks",
@@ -191,7 +191,7 @@
     {
       "id": "live-postings",
       "verb": "Find openings on live job boards that match your profile",
-      "summary": "Seventeen connectors pull deep-extracted postings with resolved employers, eligibility signals and an evidence-backed gap report; layer curated ATS catalogs and filter Explore by visa, closing window and trust signals.",
+      "summary": "Fifteen connectors pull deep-extracted postings with resolved employers, eligibility signals and an evidence-backed gap report; layer curated ATS catalogs and filter Explore by work authorization and closing window.",
       "category": "integrate",
       "status": "beta",
       "links": [
