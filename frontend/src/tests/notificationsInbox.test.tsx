@@ -110,4 +110,38 @@ describe("NotificationsInbox (rc.3 failure paths)", () => {
     await waitFor(() => expect(mockMarkRead).toHaveBeenCalledWith([]));
     expect(await screen.findByText("0 unread")).toBeInTheDocument();
   });
+
+  it("shows an alert with retry when loading fails and recovers", async () => {
+    mockFetch.mockRejectedValueOnce(new Error("offline"));
+    renderInbox();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load notifications.");
+    expect(screen.queryByText("Nothing yet — fit alerts land here.")).toBeNull();
+    mockFetch.mockResolvedValueOnce({ items: [item()], unread_count: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("New match")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("restores a dismissed row and alerts when dismiss fails", async () => {
+    mockDismiss.mockRejectedValueOnce(new Error("offline"));
+    renderInbox();
+    await screen.findByText("New match");
+    fireEvent.click(screen.getByLabelText("Dismiss notification"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't update notifications — try again.",
+    );
+    expect(screen.getByText("New match")).toBeInTheDocument();
+  });
+
+  it("restores the unread count and alerts when mark-all fails", async () => {
+    mockMarkRead.mockRejectedValueOnce(new Error("offline"));
+    renderInbox();
+    await screen.findByText("1 unread");
+    fireEvent.click(screen.getByRole("button", { name: "Mark all read" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't update notifications — try again.",
+    );
+    expect(screen.getByText("1 unread")).toBeInTheDocument();
+    expect(screen.getByText("New match")).toBeInTheDocument();
+  });
 });

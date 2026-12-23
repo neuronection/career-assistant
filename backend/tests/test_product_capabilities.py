@@ -218,3 +218,20 @@ def test_semantics_channel_catches_the_unstructureable(
 def test_semantics_accept_a_clean_minimal_document() -> None:
     problems = capabilities_semantics(_doc())
     assert problems == []
+
+
+def test_live_postings_claim_matches_shipped_connectors_and_filters() -> None:
+    from app.extensions.registry import _BUILTINS
+    from app.services.postings.explore_service import ALLOWED_FILTER_KEYS
+
+    doc = json.loads(CAPABILITIES.read_text(encoding="utf-8"))
+    capability = next(c for c in doc["capabilities"] if c["id"] == "live-postings")
+    summary = capability["summary"]
+    assert len(summary) <= 220
+    assert len(_BUILTINS) == 15, (
+        "update the live-postings capability summary when connectors change"
+    )
+    assert "Fifteen connectors" in summary
+    assert "trust signals" not in summary
+    assert "work authorization" in summary and "closing window" in summary
+    assert {"work_authorization", "closing_within"} <= ALLOWED_FILTER_KEYS

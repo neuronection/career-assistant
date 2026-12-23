@@ -32,8 +32,10 @@ disclosure process, see [SECURITY.md](https://github.com/neuronection/career-ass
   sealed value re-encrypted or cleared).
 - **No `AI_*` environment variables.** This is deliberate: it keeps keys out
   of shells, CI logs and process listings.
-- **Desktop** key material lives in the generated 0600 `auth_keys.json`
-  (data dir).
+- **Desktop** key material lives in the generated 0600 `auth_keys.json` in
+  the config dir (`~/.config/CareerAssistant` on Linux, separate from the
+  `~/.local/share/CareerAssistant` data dir; Application Support/`APPDATA` on
+  macOS/Windows, where it coincides with the data dir).
 - Never commit secrets. Dev-only defaults in `.env.example`,
   `backend/.env.test` and `docker/docker-compose.dev-db.yml` are weak on
   purpose and rejected by the production boot guards.

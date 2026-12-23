@@ -1517,3 +1517,62 @@ def test_default_section_titles_fallback_chain():
         "unsupported languages fall back to English"
     )
     assert default_section_title("volunteer", "el") == "Εθελοντισμός"
+
+
+async def test_cv_preview_and_json_export_strip_uploaded_photo_exif(
+    client, auth_headers, profile_ready, seeded_catalog
+):
+    import base64
+    import io
+    import re
+
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    exif = Image.Exif()
+    exif[0x010F] = "SecretCameraMaker"
+    exif[0x0110] = "SecretCameraModel"
+    Image.new("RGB", (32, 32), (40, 120, 200)).save(
+        buffer, format="JPEG", quality=90, exif=exif.tobytes()
+    )
+    raw = buffer.getvalue()
+    assert b"SecretCameraMaker" in raw
+    upload = await client.put(
+        "/api/v1/me/photo",
+        files={"file": ("spoofed.png", io.BytesIO(raw), "image/png")},
+        headers=auth_headers,
+    )
+    assert upload.status_code == 200, upload.text
+
+    templates = (await client.get("/api/v1/cv/templates", headers=auth_headers)).json()
+    template = next(
+        t for t in templates if (t.get("content") or {}).get("design", {}).get("show_photo") is True
+    )
+    cv = await client.post(
+        "/api/v1/cv",
+        json={"title": "Photo CV", "template_id": template["id"]},
+        headers=auth_headers,
+    )
+    assert cv.status_code == 201, cv.text
+    cv_id = cv.json()["id"]
+
+    preview = await client.post(f"/api/v1/cv/{cv_id}/preview", headers=auth_headers)
+    assert preview.status_code == 200, preview.text
+    uri = re.search(r"data:image/jpeg;base64,([A-Za-z0-9+/=]+)", preview.json()["html"])
+    assert uri is not None, "the preview embeds the canonical JPEG photo"
+    embedded = base64.b64decode(uri.group(1))
+    with Image.open(io.BytesIO(embedded)) as image:
+        assert len(image.getexif()) == 0
+    assert b"SecretCameraMaker" not in embedded
+
+    exported = await client.post(
+        f"/api/v1/cv/{cv_id}/export", json={"format": "json"}, headers=auth_headers
+    )
+    assert exported.status_code == 200, exported.text
+    assert "SecretCameraMaker" not in exported.text
+    payload = exported.json()
+    photo_uri = payload["content"]["snapshot"]["basics"]["photo"]
+    assert photo_uri.startswith("data:image/jpeg;base64,")
+    decoded = base64.b64decode(photo_uri.split(",", 1)[1])
+    with Image.open(io.BytesIO(decoded)) as image:
+        assert len(image.getexif()) == 0

@@ -129,3 +129,40 @@ def test_every_migration_only_app_module_is_a_hidden_import():
         "app modules imported only by an Alembic migration are outside PyInstaller's "
         f"import graph and must be listed in the spec's hiddenimports: {missing}"
     )
+
+
+def test_cv_fonts_and_sqlite_vec_native_library_are_shipped():
+    text = SPEC.read_text(encoding="utf-8")
+    assert 'os.path.join(ROOT, "backend", "app", "services", "cv", "cv_fonts")' in text
+    assert 'os.path.join("app", "services", "cv", "cv_fonts")' in text
+    fonts = APP / "services" / "cv" / "cv_fonts"
+    for name in (
+        "inter-latin.woff2",
+        "inter-greek.woff2",
+        "inter-latin-ext.woff2",
+        "sourceserif-latin.woff2",
+        "sourceserif-greek.woff2",
+        "sourceserif-latin-ext.woff2",
+        "OFL.txt",
+    ):
+        assert (fonts / name).is_file(), f"missing embedded CV font {name}"
+    assert "import sqlite_vec" in text
+    assert '("vec0.so", "vec0.dll", "vec0.dylib")' in text
+    assert 'datas.append((os.path.join(_sqlite_vec_dir, _sqlite_vec_lib), "sqlite_vec"))' in text
+
+
+def test_contract_readers_resolve_under_the_frozen_bundle(monkeypatch, tmp_path):
+    import sys
+
+    from app.api.v1 import ai_admin
+    from app.extensions import market_data
+
+    contracts = tmp_path / "contracts"
+    contracts.mkdir()
+    (contracts / "search-providers.json").write_text("{}", encoding="utf-8")
+    (contracts / "extension-manifest.schema.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
+
+    assert ai_admin._provider_catalog_path() == contracts / "search-providers.json"
+    assert market_data._manifest_schema_path() == contracts / "extension-manifest.schema.json"

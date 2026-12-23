@@ -1,6 +1,8 @@
 """Data portability: export zip, account deletion, download, desktop backups."""
 
 import io
+import json
+import shutil
 import sqlite3
 import zipfile
 
@@ -141,15 +143,21 @@ async def test_sole_admin_cannot_delete_account(client):
 
 
 def test_desktop_backup_roundtrip(tmp_path, monkeypatch):
+    from nx_auth import KeyRing
+
     from app import backups
     from app.core.config import settings
     from app.local import run_migrations
 
-    data_dir = tmp_path
+    data_dir = tmp_path / "data"
+    config_dir = tmp_path / "config"
+    data_dir.mkdir()
+    config_dir.mkdir()
     db_path = data_dir / "app.db"
     import sqlite3
 
     monkeypatch.setattr(settings, "database_url", f"sqlite+aiosqlite:///{db_path}")
+    monkeypatch.setattr(settings, "config_dir", config_dir, raising=False)
     # A real datastore is stamped by this release's chain; an unstamped file
     # is a previous-line datastore and a restore refuses it by design.
     run_migrations()
@@ -161,10 +169,11 @@ def test_desktop_backup_roundtrip(tmp_path, monkeypatch):
     connection.close()
     (data_dir / "uploads").mkdir()
     (data_dir / "uploads" / "doc.txt").write_text("document")
-    (data_dir / "auth_keys.json").write_text('{"session": "s", "refresh": "r", "data": "d"}')
+    ring = KeyRing.generate()
+    ring.save_to_file(config_dir / "auth_keys.json")
     (data_dir / "secret.key").write_text("s3cret")
 
-    archive = backups.create_backup(data_dir)
+    archive = backups.create_backup(data_dir, config_dir=config_dir)
     assert archive.is_file()
     assert backups.prune_backups(data_dir) == 0
     with zipfile.ZipFile(archive) as bundle:
@@ -177,16 +186,17 @@ def test_desktop_backup_roundtrip(tmp_path, monkeypatch):
     connection.execute("DROP TABLE t")
     connection.commit()
     connection.close()
-    (data_dir / "auth_keys.json").unlink()
+    (config_dir / "auth_keys.json").unlink()
     (data_dir / "secret.key").unlink()
 
-    summary = backups.restore_backup(data_dir, archive)
+    summary = backups.restore_backup(data_dir, archive, config_dir=config_dir)
     assert summary["db"] is True and summary["secret"] is True
     assert (data_dir / "mcp_restore_marker").is_file()
     # The key family rides every backup — without it a restore can
     # decrypt nothing and every session invalidates (identity-auth §8).
     assert summary["keys"] is True
-    assert (data_dir / "auth_keys.json").is_file()
+    assert not (data_dir / "auth_keys.json").exists()
+    assert KeyRing.from_file(config_dir / "auth_keys.json") == ring
     connection = sqlite3.connect(db_path)
     rows = connection.execute("SELECT x FROM t").fetchall()
     connection.close()
@@ -333,3 +343,74 @@ def test_restore_rejects_corrupt_archive_and_leaves_live_db(tmp_path, monkeypatc
     tables = connection.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
     connection.close()
     assert ("t",) in tables
+
+
+def test_restore_failure_after_swap_keeps_live_db_and_keys(tmp_path, monkeypatch):
+    from app import backups
+    from app.core.config import settings
+    from app.local import head_revision, run_migrations
+
+    data_dir = tmp_path / "data"
+    config_dir = tmp_path / "config"
+    data_dir.mkdir()
+    config_dir.mkdir()
+    db_path = data_dir / "app.db"
+    monkeypatch.setattr(settings, "database_url", f"sqlite+aiosqlite:///{db_path}")
+    monkeypatch.setattr(settings, "config_dir", config_dir, raising=False)
+    run_migrations()
+    connection = sqlite3.connect(db_path)
+    connection.execute("CREATE TABLE t (x TEXT)")
+    connection.execute("INSERT INTO t VALUES ('live')")
+    connection.commit()
+    connection.close()
+    old_key = b'{"session":"old","refresh":"old","data":"old"}'
+    (config_dir / "auth_keys.json").write_bytes(old_key)
+    (data_dir / "secret.key").write_text("old-secret")
+
+    candidate = tmp_path / "candidate.db"
+    shutil.copy2(db_path, candidate)
+    connection = sqlite3.connect(candidate)
+    connection.execute("UPDATE t SET x = 'restored'")
+    connection.commit()
+    connection.close()
+    archive = tmp_path / "backup-restore.zip"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.write(candidate, arcname="app.db")
+        bundle.writestr("auth_keys.json", '{"session":"new","refresh":"new","data":"new"}')
+        bundle.writestr("secret.key", "new-secret")
+        bundle.writestr("manifest.json", json.dumps({"schema": head_revision()}))
+
+    def fail_migrations() -> None:
+        raise RuntimeError("migration failed")
+
+    monkeypatch.setattr("app.local.run_migrations", fail_migrations)
+    with pytest.raises(RuntimeError, match="migration failed"):
+        backups.restore_backup(data_dir, archive, config_dir=config_dir)
+
+    assert (config_dir / "auth_keys.json").read_bytes() == old_key
+    assert (data_dir / "secret.key").read_text() == "old-secret"
+    assert not (data_dir / "mcp_restore_marker").exists()
+    connection = sqlite3.connect(db_path)
+    rows = connection.execute("SELECT x FROM t").fetchall()
+    connection.close()
+    assert rows == [("live",)]
+    assert not list((data_dir).glob("*.restore-old"))
+
+
+def test_backup_prune_caps_weekly_buckets(tmp_path):
+    from datetime import datetime, timedelta
+
+    from app import backups
+
+    start = datetime(2026, 1, 1)
+    for index in range(90):
+        stamp = start + timedelta(days=index)
+        path = backups.backups_dir(tmp_path) / (f"backup-{stamp.strftime('%Y%m%d-%H%M%S')}.zip")
+        path.write_bytes(b"")
+    assert len(backups.list_backups(tmp_path)) == 90
+
+    backups.prune_backups(tmp_path)
+    remaining = backups.list_backups(tmp_path)
+    weeks = {backups._backup_timestamp(path).isocalendar()[:2] for path in remaining}
+    assert len(remaining) <= backups.KEEP_DAILY + backups.KEEP_WEEKLY
+    assert len(weeks) <= backups.KEEP_WEEKLY

@@ -340,3 +340,31 @@ async def test_instance_config_survives_a_malformed_marker(
     assert response.status_code == 200
     assert response.json()["datastore_quarantine"] is None
     assert read_marker(tmp_path) is None
+
+
+def test_newer_datastore_stamp_is_refused_without_quarantine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    local = _local_settings(tmp_path)
+    db_path = tmp_path / "career-assistant.db"
+    connection = sqlite3.connect(db_path)
+    try:
+        connection.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) PRIMARY KEY)")
+        connection.execute("INSERT INTO alembic_version VALUES (?)", ("9999",))
+        connection.execute("CREATE TABLE future_profile (id VARCHAR(32) PRIMARY KEY)")
+        connection.commit()
+    finally:
+        connection.close()
+    before = db_path.read_bytes()
+
+    with pytest.raises(DatabaseVersionError, match="created by a newer release"):
+        guard_datastore(local)
+    assert db_path.read_bytes() == before
+    assert not list(tmp_path.glob("previous-datastore-*"))
+    assert read_marker(tmp_path) is None
+    assert not (tmp_path / "future_profile").exists()
+
+    _use_database(monkeypatch, db_path)
+    with pytest.raises(DatabaseVersionError, match="created by a newer release"):
+        run_migrations()
+    assert _revision(db_path) == "9999"

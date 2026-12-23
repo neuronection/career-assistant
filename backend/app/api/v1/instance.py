@@ -17,7 +17,7 @@ from nx_auth.instance import IdentityMode, effective_auth_mode
 from pydantic import BaseModel
 
 from app import __version__
-from app.core.version_check import check_update
+from app.core.version_check import channel_of, check_update
 from app.storage.datastore_guard import read_marker
 
 router = APIRouter(prefix="/instance", tags=["instance"])
@@ -101,6 +101,7 @@ def update_check() -> dict[str, object]:
     payload = check_update(
         "career-assistant",
         __version__,
+        channel=channel_of(__version__) or "stable",
         releases_page_url=RELEASE_PAGE_URL,
     )
     _UPDATE_CACHE = payload

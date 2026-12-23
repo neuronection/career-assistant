@@ -18,6 +18,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.encryption import mask_secret
 from app.core.errors import ConflictError, DomainError, PermissionDeniedError
+from app.core.resources import contracts_dir
 from app.models.ai_model import AIBudget
 from app.models.ai_provider_model import AIModel, AIProvider, AITaskAssignment
 from app.models.user_model import User
@@ -782,7 +783,8 @@ def _provider_view(view: dict) -> SearchProviderOut:
     return SearchProviderOut.model_validate(view)
 
 
-_CATALOG_PATH = Path(__file__).resolve().parents[4] / "contracts" / "search-providers.json"
+def _provider_catalog_path() -> Path:
+    return contracts_dir() / "search-providers.json"
 
 
 @web_router.get("/search-providers/catalog")
@@ -790,7 +792,7 @@ async def search_provider_catalog(
     user: User = Depends(require_admin),
 ) -> dict:
     """The vendored family provider catalog (ADR-0035) — data-once."""
-    return json.loads(_CATALOG_PATH.read_text(encoding="utf-8"))
+    return json.loads(_provider_catalog_path().read_text(encoding="utf-8"))
 
 
 @web_router.get("/search-providers", response_model=SearchProvidersOut)

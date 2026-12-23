@@ -35,6 +35,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.core.errors import ValidationError
+from app.core.resources import contracts_dir
 from app.extensions import contract
 from app.models.enums import CoverageLevel, GeoRegionKind, LicenseClass
 
@@ -42,7 +43,11 @@ logger = logging.getLogger(__name__)
 
 ENTRY_POINT_GROUP = "career_assistant.market_data"
 _BUNDLE_ROOT = Path(__file__).resolve().parent / "builtin" / "market_data"
-_SCHEMA_PATH = Path(__file__).resolve().parents[3] / "contracts" / "extension-manifest.schema.json"
+
+
+def _manifest_schema_path() -> Path:
+    return contracts_dir() / "extension-manifest.schema.json"
+
 
 _INGESTIBLE_LICENSES = {
     LicenseClass.PUBLIC_DOMAIN,
@@ -167,11 +172,12 @@ class MarketDataRegistry:
 
 
 def _envelope_schema() -> dict:
+    schema_path = _manifest_schema_path()
     try:
-        return json.loads(_SCHEMA_PATH.read_text(encoding="utf-8"))
+        return json.loads(schema_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise RuntimeError(
-            f"extension envelope schema unavailable at {_SCHEMA_PATH}: {exc} — "
+            f"extension envelope schema unavailable at {schema_path}: {exc} — "
             "market-data registration fails closed (vendored contract set incomplete)"
         ) from exc
 

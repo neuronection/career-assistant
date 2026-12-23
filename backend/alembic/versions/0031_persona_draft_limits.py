@@ -502,15 +502,16 @@ def _truncate_for_downgrade() -> None:
     bind = op.get_bind()
     versions = sa.table(
         "ai_persona_versions",
+        sa.column("id", sa.Uuid()),
         sa.column("default_locale", sa.String()),
         sa.column("response_language", sa.String()),
     )
     for row in bind.execute(
-        sa.select(versions.c.default_locale, versions.c.response_language)
+        sa.select(versions.c.id, versions.c.default_locale, versions.c.response_language)
     ).all():
         bind.execute(
             versions.update()
-            .where(versions.c.default_locale == row.default_locale)
+            .where(versions.c.id == row.id)
             .values(
                 default_locale=(row.default_locale or "en")[:20],
                 response_language=(row.response_language or "auto")[:20],

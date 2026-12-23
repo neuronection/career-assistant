@@ -109,8 +109,10 @@ async def stream(
     db: AsyncSession = Depends(get_db),
 ) -> StreamingResponse:
     """SSE: `notification` (new inbox row), `unread` (count), heartbeats."""
-    count = await NotificationService(db).unread_count(user.id)
-    queue = notification_stream.subscribe(user.id)
+    user_id = user.id
+    count = await NotificationService(db).unread_count(user_id)
+    await db.close()
+    queue = notification_stream.subscribe(user_id)
 
     async def event_source():
         try:
@@ -129,7 +131,7 @@ async def stream(
                     continue
                 yield _sse(message["event"], message["data"])
         finally:
-            notification_stream.unsubscribe(user.id, queue)
+            notification_stream.unsubscribe(user_id, queue)
 
     return StreamingResponse(event_source(), media_type="text/event-stream", headers=_SSE_HEADERS)
 

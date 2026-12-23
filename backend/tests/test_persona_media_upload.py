@@ -946,7 +946,7 @@ def test_desktop_backup_restore_includes_persona_media_assets(tmp_path, monkeypa
         connection.commit()
     finally:
         connection.close()
-    archive = backups.create_backup(data_dir)
+    archive = backups.create_backup(data_dir, config_dir=tmp_path / "config")
     connection = sqlite3.connect(db_path)
     try:
         connection.execute("DELETE FROM ai_persona_media_assets")
@@ -956,7 +956,7 @@ def test_desktop_backup_restore_includes_persona_media_assets(tmp_path, monkeypa
     for key in (object_key, thumb_key):
         assert store.delete(key) is True
     assert store.get(object_key) is None
-    summary = backups.restore_backup(data_dir, archive)
+    summary = backups.restore_backup(data_dir, archive, config_dir=tmp_path / "config")
     assert summary["db"] is True
     connection = sqlite3.connect(db_path)
     try:

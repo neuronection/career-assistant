@@ -74,8 +74,13 @@ def _require_local_storage() -> None:
         )
 
 
-def create_backup(data_dir: Path) -> Path:
-    """Create one backup archive; returns its path."""
+def create_backup(data_dir: Path, config_dir: Path | None = None) -> Path:
+    """Create one backup archive; returns its path.
+
+    ``config_dir`` is the instance config directory holding the generated
+    ``auth_keys.json`` (distinct from ``data_dir`` on Linux — see
+    ``Settings.config_dir``); it defaults to the active settings.
+    """
     from app.local import head_revision
     from app.storage.datastore_guard import database_state
 
@@ -89,7 +94,8 @@ def create_backup(data_dir: Path) -> Path:
 
     created = datetime.now(UTC)
     out = backups_dir(data_dir) / (f"backup-{created.strftime('%Y%m%d-%H%M%S')}.zip")
-    keys_file = data_dir / "auth_keys.json"
+    key_root = config_dir if config_dir is not None else settings.config_dir
+    keys_file = key_root / "auth_keys.json"
     secret = data_dir / "secret.key"
     contents = ["db", "uploads"]
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as bundle:
@@ -152,8 +158,8 @@ def prune_backups(data_dir: Path) -> int:
         iso = stamp.isocalendar()
         bucket = (iso.year, iso.week)
         week_buckets[bucket] = path  # later entries overwrite → newest of week
-    for path in week_buckets.values():
-        keep.add(path)
+    weekly = sorted(week_buckets.values(), key=_backup_timestamp)[-KEEP_WEEKLY:]
+    keep.update(weekly)
     removed = 0
     for path in candidates:
         if path not in keep:
@@ -162,7 +168,7 @@ def prune_backups(data_dir: Path) -> int:
     return removed
 
 
-def backup_if_due(data_dir: Path) -> Path | None:
+def backup_if_due(data_dir: Path, config_dir: Path | None = None) -> Path | None:
     """Back up when the newest archive is older than 24h (boot-time hook)."""
     existing = list_backups(data_dir)
     if existing:
@@ -171,7 +177,7 @@ def backup_if_due(data_dir: Path) -> Path | None:
         if age_hours < 24:
             return None
     try:
-        archive = create_backup(data_dir)
+        archive = create_backup(data_dir, config_dir=config_dir)
         prune_backups(data_dir)
         return archive
     except Exception:
@@ -185,6 +191,9 @@ def _validate_sqlite(path: Path) -> bool:
         try:
             connection.execute("PRAGMA schema_version").fetchone()
             connection.execute("SELECT count(*) FROM sqlite_master").fetchone()
+            integrity = connection.execute("PRAGMA integrity_check").fetchone()
+            if not integrity or str(integrity[0]).lower() != "ok":
+                return False
         finally:
             connection.close()
         return True
@@ -222,52 +231,118 @@ def _assert_restorable(bundle: zipfile.ZipFile, candidate: Path) -> None:
         )
 
 
-def restore_backup(data_dir: Path, archive: Path) -> dict:
+def restore_backup(data_dir: Path, archive: Path, config_dir: Path | None = None) -> dict:
     """Replace the live db/uploads/keys with an archive's contents.
 
-    The swapped-in database is migrated to head before this returns —
-    restore is the declared D6 exception (reference-architecture §4): an
-    ops action that migrates, exactly like study's restore API (audit F12).
+    Everything is extracted and validated in a staging directory first; a
+    failure during migration restores the previously live database and key
+    files. The swapped-in database is migrated to head before this returns —
+    restore is the declared D6 exception (reference-architecture §4): an ops
+    action that migrates, exactly like study's restore API (audit F12).
     """
+    import os
+
     _require_local_storage()
+    key_root = config_dir if config_dir is not None else settings.config_dir
     restored = {"db": False, "uploads": 0, "keys": False, "secret": False}
-    with zipfile.ZipFile(archive) as bundle:
-        names = bundle.namelist()
-        db_path = _db_path()
-        if db_path.name in names:
-            staging = data_dir / ".restore-staging"
-            staging.mkdir(exist_ok=True)
-            try:
-                bundle.extract(db_path.name, staging)
-                candidate = staging / db_path.name
-                if not _validate_sqlite(candidate):
+    staging = data_dir / ".restore-staging"
+    if staging.exists():
+        shutil.rmtree(staging)
+    staging.mkdir(parents=True)
+    try:
+        with zipfile.ZipFile(archive) as bundle:
+            names = bundle.namelist()
+            db_path = _db_path()
+            db_member = db_path.name
+            db_staged = staging / db_member
+            if db_member in names:
+                bundle.extract(db_member, staging)
+                if not _validate_sqlite(db_staged):
                     raise RuntimeError("Backup contains a corrupt database")
-                _assert_restorable(bundle, candidate)
-                for suffix in ("-wal", "-shm"):
-                    db_path.with_name(db_path.name + suffix).unlink(missing_ok=True)
-                candidate.replace(db_path)
+                _assert_restorable(bundle, db_staged)
+            if "auth_keys.json" in names:
+                bundle.extract("auth_keys.json", staging)
+            if "secret.key" in names:
+                bundle.extract("secret.key", staging)
+            upload_members = [
+                name for name in names if name.startswith("uploads/") and not name.endswith("/")
+            ]
+            for name in upload_members:
+                bundle.extract(name, staging)
+
+        if db_member in names:
+            backup_paths: dict[Path, Path] = {}
+            for source in (
+                db_path,
+                db_path.with_name(db_path.name + "-wal"),
+                db_path.with_name(db_path.name + "-shm"),
+            ):
+                if source.exists():
+                    backup = source.with_name(f".{source.name}.restore-old")
+                    os.replace(source, backup)
+                    backup_paths[source] = backup
+            old_keys = (
+                (key_root / "auth_keys.json").read_bytes()
+                if (key_root / "auth_keys.json").is_file()
+                else None
+            )
+            old_secret = (
+                (data_dir / "secret.key").read_bytes()
+                if (data_dir / "secret.key").is_file()
+                else None
+            )
+            try:
+                os.replace(db_staged, db_path)
                 restored["db"] = True
-            finally:
-                shutil.rmtree(staging, ignore_errors=True)
-        if "auth_keys.json" in names:
-            bundle.extract("auth_keys.json", data_dir)
+                # The one sanctioned runtime migration site (F12) — declared to
+                # the C3 gate; every other migration stays entrypoint/CLI-owned.
+                from app.local import run_migrations  # gate-allow: run_migrations (F12 restore)
+
+                run_migrations()  # gate-allow: run_migrations (F12 restore)
+                # Durable restore signal outside the swapped-in database so the MCP
+                # epoch gate bumps/revokes old bindings before serving on next boot.
+                from app.services.mcp.bindings import write_restore_marker
+
+                write_restore_marker(data_dir, archive.name[:80])
+            except Exception:
+                for sidecar in (
+                    db_path,
+                    db_path.with_name(db_path.name + "-wal"),
+                    db_path.with_name(db_path.name + "-shm"),
+                ):
+                    sidecar.unlink(missing_ok=True)
+                for original, backup in backup_paths.items():
+                    os.replace(backup, original)
+                key_target = key_root / "auth_keys.json"
+                if old_keys is None:
+                    key_target.unlink(missing_ok=True)
+                else:
+                    key_root.mkdir(parents=True, exist_ok=True)
+                    key_target.write_bytes(old_keys)
+                secret_target = data_dir / "secret.key"
+                if old_secret is None:
+                    secret_target.unlink(missing_ok=True)
+                else:
+                    secret_target.write_bytes(old_secret)
+                restored["db"] = False
+                raise
+            for backup in backup_paths.values():
+                backup.unlink(missing_ok=True)
+
+        if (staging / "auth_keys.json").is_file():
+            key_root.mkdir(parents=True, exist_ok=True)
+            target = key_root / "auth_keys.json"
+            os.replace(staging / "auth_keys.json", target)
+            os.chmod(target, 0o600)
             restored["keys"] = True
-        if "secret.key" in names:
-            bundle.extract("secret.key", data_dir)
+        if (staging / "secret.key").is_file():
+            os.replace(staging / "secret.key", data_dir / "secret.key")
             restored["secret"] = True
-        for name in names:
-            if name.startswith("uploads/") and not name.endswith("/"):
-                bundle.extract(name, data_dir)
-                restored["uploads"] += 1
-    if restored["db"]:
-        # The one sanctioned runtime migration site (F12) — declared to
-        # the C3 gate; every other migration stays entrypoint/CLI-owned.
-        from app.local import run_migrations  # gate-allow: run_migrations (F12 restore)
-
-        run_migrations()  # gate-allow: run_migrations (F12 restore)
-        # Durable restore signal outside the swapped-in database so the MCP
-        # epoch gate bumps/revokes old bindings before serving on next boot.
-        from app.services.mcp.bindings import write_restore_marker
-
-        write_restore_marker(data_dir, archive.name[:80])
+        for name in upload_members:
+            destination = data_dir / Path(name)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(staging / name, destination)
+            restored["uploads"] += 1
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
     return restored

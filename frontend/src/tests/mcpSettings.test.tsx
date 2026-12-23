@@ -48,7 +48,7 @@ const LEGACY: McpClientBindingView = {
   legacy_migrated_at: "2026-12-01T09:00:00Z",
   expiry_warning: true,
   migration_notice: "Legacy local-only token — rotate it to clear the migration warning.",
-  expires_at: "2027-01-01T00:00:00Z",
+  expires_at: "2099-01-01T00:00:00Z",
   epoch: 2,
   created_at: "2026-10-01T09:00:00Z",
   last_used_at: "2026-12-10T09:00:00Z",

@@ -8697,6 +8697,7 @@
   },
   "notificationsPage": {
     "preferences": "Einstellungen",
-    "actionError": "Benachrichtigungen konnten nicht aktualisiert werden — bitte erneut versuchen."
+    "actionError": "Benachrichtigungen konnten nicht aktualisiert werden — bitte erneut versuchen.",
+    "loadError": "Benachrichtigungen konnten nicht geladen werden."
   }
 }

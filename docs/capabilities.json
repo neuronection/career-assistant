@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "career",
-  "updated": "2026-12-09",
+  "updated": "2026-12-23",
   "capabilities": [
     {
       "id": "update-checks",
@@ -191,7 +191,7 @@
     {
       "id": "live-postings",
       "verb": "Find openings on live job boards that match your profile",
-      "summary": "Seventeen connectors pull deep-extracted postings with resolved employers, eligibility signals and an evidence-backed gap report; layer curated ATS catalogs and filter Explore by visa, closing window and trust signals.",
+      "summary": "Fifteen connectors pull deep-extracted postings with resolved employers, eligibility signals and an evidence-backed gap report; layer curated ATS catalogs and filter Explore by work authorization and closing window.",
       "category": "integrate",
       "status": "beta",
       "links": [
@@ -903,6 +903,44 @@
         "desktop"
       ],
       "order": 74
+    },
+    {
+      "id": "ai-personas",
+      "verb": "Switch how the assistant writes with reusable personas",
+      "summary": "Choose a persona that bundles prompt instructions, tools and skills; personas persist per conversation, and admins stage, review and publish versions atomically.",
+      "category": "ai",
+      "status": "shipped",
+      "links": [
+        {
+          "kind": "guide",
+          "href": "docs/career/user/personas"
+        }
+      ],
+      "platforms": [
+        "selfhosted",
+        "web",
+        "desktop"
+      ],
+      "order": 75
+    },
+    {
+      "id": "connected-clients",
+      "verb": "Connect local harnesses with scoped, revocable clients",
+      "summary": "Pair or mint one-time local MCP clients with closed read/propose scopes, expiry and redacted per-client audit rows; the remote MCP control stays disabled by default.",
+      "category": "integrate",
+      "status": "shipped",
+      "links": [
+        {
+          "kind": "guide",
+          "href": "docs/career/user/settings"
+        }
+      ],
+      "platforms": [
+        "selfhosted",
+        "web",
+        "desktop"
+      ],
+      "order": 76
     }
   ],
   "useCases": [

@@ -158,9 +158,13 @@ def pip_findings(
                     f"(fix: {', '.join(vuln.get('fix_versions', [])) or 'none'})"
                 )
                 continue
-            matched.update(i for i in ids if i in active)
             if entry["package"] != name:
-                notes.append(f"{identifier}: package changed {entry['package']} -> {name}")
+                blocking.append(
+                    f"vulnerable dependency: {name} {dependency.get('version')} — {identifier} "
+                    f"(allowlist exception is for {entry['package']}, not {name})"
+                )
+                continue
+            matched.update(i for i in ids if i in active)
     for identifier in active:
         if identifier not in matched:
             blocking.append(
@@ -211,9 +215,13 @@ def npm_findings(
                 f"vulnerable dependency: {package} — {identifier} ({severity}) {title}"
             )
             continue
-        matched.add(identifier)
         if entry["package"] != package:
-            notes.append(f"{identifier}: package changed {entry['package']} -> {package}")
+            blocking.append(
+                f"vulnerable dependency: {package} — {identifier} ({severity}) {title} "
+                f"(allowlist exception is for {entry['package']}, not {package})"
+            )
+            continue
+        matched.add(identifier)
     for identifier in active:
         if identifier not in matched:
             blocking.append(
@@ -313,12 +321,26 @@ def _self_test() -> int:
     expired = pip_findings(pip_report("demo", "CVE-2026-1"), expired_allow, today)
     cases.append(("expired exception blocks", len(expired[0]) == 2, expired[0]))
 
+    mismatched = pip_findings(
+        pip_report("other", "CVE-2026-1"), pip_allow("CVE-2026-1"), today
+    )
+    cases.append(("pip allowlist for another package does not waive", bool(mismatched[0]), []))
+
     npm_allowed = npm_findings(
         npm_report("demo", "GHSA-demo-demo-demo", "high"),
         npm_allow("GHSA-demo-demo-demo"),
         today,
     )
     cases.append(("npm allowlisted advisory passes", not npm_allowed[0], npm_allowed[0]))
+
+    npm_mismatched = npm_findings(
+        npm_report("other", "GHSA-demo-demo-demo", "high"),
+        npm_allow("GHSA-demo-demo-demo"),
+        today,
+    )
+    cases.append(
+        ("npm allowlist for another package does not waive", bool(npm_mismatched[0]), [])
+    )
 
     npm_low = npm_findings(
         npm_report("demo2", "GHSA-low0-low0-low0", "low"), npm_allow(), today

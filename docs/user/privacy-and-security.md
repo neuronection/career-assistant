@@ -6,9 +6,11 @@ traffic that leaves is the AI calls you configure yourself.
 
 ## Where your data lives
 
-- **Desktop app:** under your OS data directory — the SQLite database,
-  uploaded documents, the per-instance key file `auth_keys.json` and the
-  checkpointer database.
+- **Desktop app:** data lives under your OS data directory — the SQLite
+  database, uploaded documents and the checkpointer database. On Linux the
+  per-instance key file `auth_keys.json` lives in the separate config
+  directory (`~/.config/CareerAssistant`); on macOS/Windows both resolve to
+  Application Support/`%APPDATA%\CareerAssistant`.
 - **Self-hosted:** the Postgres volume (`db_data`) and the uploads volume
   (`uploads_data`). Back both up (see
   [Deployment](../dev/deployment.md#backups)).
