@@ -144,9 +144,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"No such archive: {archive}", file=sys.stderr)
             return 1
         try:
-            summary = backups.restore_backup(
-                data_dir, archive, config_dir=restore_settings.config_dir
-            )
+            summary = backups.restore_backup(data_dir, archive, restore_settings.config_dir)
         except RuntimeError as exc:
             print(f"Restore failed: {exc}", file=sys.stderr)
             return 1
@@ -169,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
     if mode == "backup":
         run_migrations()
         try:
-            archive = backups.create_backup(data_dir, config_dir=settings.config_dir)
+            archive = backups.create_backup(data_dir, settings.config_dir)
         except RuntimeError as exc:
             print(f"Backup failed: {exc}", file=sys.stderr)
             return 1
@@ -180,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
     run_migrations()
     seed_reference_data()
 
-    archive = backups.backup_if_due(data_dir, config_dir=settings.config_dir)
+    archive = backups.backup_if_due(data_dir, settings.config_dir)
     if archive is not None:
         print(f"Scheduled backup: {archive.name}")
 

@@ -108,11 +108,7 @@ async def stream(
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> StreamingResponse:
-    """SSE: `notification` (new inbox row), `unread` (count), heartbeats.
-
-    The request session is closed before returning the stream so the pool
-    connection is released; the stream only reads the process-local hint bus.
-    """
+    """SSE: `notification` (new inbox row), `unread` (count), heartbeats."""
     user_id = user.id
     count = await NotificationService(db).unread_count(user_id)
     await db.close()
