@@ -55,7 +55,7 @@
 # missing it prints the official install page and exits.
 #
 # Exit codes: 0 ok · 1 usage/prerequisite/root refusal · 2 download/verify.
-# Docs: https://neuronection.com/docs/career
+# Docs: https://neuronection.com/en/docs/career/
 
 set -euo pipefail
 
@@ -73,7 +73,7 @@ readonly SUPPORTED_CONTRACT_VERSIONS="1 2"
 # shellcheck disable=SC2088
 # rendered as ~/<dir> on purpose; the code expands it explicitly via ${DIR/#\~/$HOME}
 readonly DEFAULT_DIR="~/career-assistant"
-readonly DOCS_URL="https://neuronection.com/docs/career"
+readonly DOCS_URL="https://neuronection.com/en/docs/career/"
 readonly MIN_RAM_GB="4"
 readonly IMAGE_KEYS="app"
 readonly SENSITIVE_BACKUPS="0"

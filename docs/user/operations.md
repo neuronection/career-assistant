@@ -18,10 +18,8 @@ never commit it, and keep it with the data it encrypts.
 
 Probe the service:
 
-- Liveness: `GET /health` returns 200 unless the process is broken.
-- Readiness: `GET /ready` returns 200 after boot completes, the database is
-  at this release's migration head and required storage is available;
-  otherwise it returns 503.
+- Liveness: `/health`
+- Readiness: `/ready`
 
 ## Update and roll back
 
@@ -50,8 +48,8 @@ bash scripts/backup.sh
 ```
 
 The archive carries the database dump, `installer.json`, the live root `.env`
-(`0600`) and uploads when stored locally. The backup run ledger is recorded
-in `postgres`.
+(`0600`) and uploads when stored locally. The backup run ledger is recorded in
+`postgres`.
 Encrypt every archive that leaves the host with `BACKUP_AGE_RECIPIENT` (age)
 or `BACKUP_ENCRYPTION_KEY` (OpenSSL AES-256-CBC, PBKDF2); an off-host
 destination without either key is refused, and the private key stays off the
