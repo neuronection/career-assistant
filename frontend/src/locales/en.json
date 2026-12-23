@@ -8698,6 +8698,7 @@
   },
   "notificationsPage": {
     "preferences": "Preferences",
-    "actionError": "Couldn't update notifications — try again."
+    "actionError": "Couldn't update notifications — try again.",
+    "loadError": "Couldn't load notifications."
   }
 }

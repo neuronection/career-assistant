@@ -8773,6 +8773,7 @@
   },
   "notificationsPage": {
     "preferences": "Préférences",
-    "actionError": "Impossible de mettre à jour les notifications — réessayez."
+    "actionError": "Impossible de mettre à jour les notifications — réessayez.",
+    "loadError": "Impossible de charger les notifications."
   }
 }

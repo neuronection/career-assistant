@@ -22,13 +22,18 @@ export function NotificationsInbox() {
   const navigate = useNavigate();
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = () => {
     setLoading(true);
+    setLoadError(false);
     void fetchNotifications({ limit: 100 })
-      .then((r) => setItems(r.items))
-      .catch(() => setItems([]))
+      .then((r) => {
+        setItems(r.items);
+        setLoadError(false);
+      })
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
   };
 
@@ -56,14 +61,17 @@ export function NotificationsInbox() {
 
   const dismiss = (item: NotificationItem) => {
     setError(null);
+    const previous = items;
     setItems((prev) => prev.filter((x) => x.id !== item.id));
-    void dismissNotifications([item.id]).catch(() =>
-      setError(t("notificationsPage.actionError")),
-    );
+    void dismissNotifications([item.id]).catch(() => {
+      setItems(previous);
+      setError(t("notificationsPage.actionError"));
+    });
   };
 
   const markAll = () => {
     setError(null);
+    const previous = items;
     setItems((prev) =>
       prev.map((x) =>
         x.status === "unread"
@@ -71,9 +79,10 @@ export function NotificationsInbox() {
           : x,
       ),
     );
-    void markNotificationsRead([]).catch(() =>
-      setError(t("notificationsPage.actionError")),
-    );
+    void markNotificationsRead([]).catch(() => {
+      setItems(previous);
+      setError(t("notificationsPage.actionError"));
+    });
   };
 
   const unread = items.filter((x) => x.status === "unread").length;
@@ -108,6 +117,22 @@ export function NotificationsInbox() {
         </div>
       </header>
 
+      {loadError ? (
+        <div
+          role="alert"
+          className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-[var(--as-danger)] px-3 py-2 text-xs text-[var(--as-danger)]"
+        >
+          <span>{t("notificationsPage.loadError")}</span>
+          <button
+            type="button"
+            onClick={() => load()}
+            className="rounded border border-current px-2 py-1 font-medium"
+          >
+            {t("common.retry")}
+          </button>
+        </div>
+      ) : null}
+
       {error ? (
         <p
           role="alert"
@@ -122,9 +147,11 @@ export function NotificationsInbox() {
           {t("common.loading")}
         </p>
       ) : items.length === 0 ? (
-        <p className="rounded-xl border border-slate-200 bg-white py-12 text-center text-sm text-slate-400">
-          {t("notificationBell.empty")}
-        </p>
+        loadError ? null : (
+          <p className="rounded-xl border border-slate-200 bg-white py-12 text-center text-sm text-slate-400">
+            {t("notificationBell.empty")}
+          </p>
+        )
       ) : (
         <ul className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           {items.map((item) => (
