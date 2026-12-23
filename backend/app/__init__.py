@@ -1,3 +1,3 @@
 """Career Assistant backend."""
 
-__version__ = "0.22.0-rc.8"
+__version__ = "0.22.0-rc.9"

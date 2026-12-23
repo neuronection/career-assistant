@@ -4,7 +4,7 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
-## [v0.22.0-rc.8] - 2026-12-22
+## [v0.22.0-rc.9] - 2026-12-23
 
 ### Added
 
@@ -27,6 +27,9 @@ All notable changes to **Career Assistant** are documented here.
 - **Personas accept an optional avatar and authored tags.** `POST`/`PATCH /api/v1/personas` and `/api/v1/admin/personas` accept an optional `avatar` (`{data_url}`) and up to eight `tags` (`{label, icon?, image_url?}`); the fields are returned by list, bootstrap and detail responses, and duplication copies both. The server validates the base64 PNG/JPEG/WebP data URLs against magic bytes and decoded caps (96 KiB avatar, 32 KiB tag logo), trims/deduplicates labels case-insensitively and rejects invalid payloads with typed 422s. Migration `0030` adds the nullable `ai_personas.avatar` and non-null `ai_personas.tags` JSON columns; OpenAPI and generated API types are regenerated.
 
 ### Fixed
+
+- **Release smoke accepts the authenticated 401 for unknown API routes.** The frozen-bundle web smoke in `.github/workflows/release.yml` now matches `packaging/smoke-bundle.sh` (401/403/404), unblocking Linux package publication.
+- **Generated artifact manifest matches the updated operations guide.** `scripts/generated.sha256` is refreshed for `docs/user/operations.md` after the deployment-doc cleanup so the deploy bundle checksum gate passes.
 
 - **Dependency audit: bumped `pypdf` to 7.4.2 for CVE-2026-150312 and refreshed `axios` to 1.23.0 for GHSA-6746-99mh-37fc.** The previous `pypdf` constraint `>=6.21.4,<7` resolved 6.21.4, affected by uncontrolled memory use via crafted CMap entries (fixed in 7.2.0); the bound is now `>=7.2.0,<8` with `uv.lock` refreshed. `frontend/package-lock.json` moves `axios` 1.20.0 → 1.23.0 (fixed in 1.21.0; drops the transitive `proxy-from-env`). PDF text extraction, CV PDF tests and the frontend suite pass unchanged; active dependency-audit allowlist entries are retained.
 
