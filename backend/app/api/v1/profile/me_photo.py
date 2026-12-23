@@ -58,7 +58,7 @@ async def upload_photo(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Set (or replace) the caller's profile photo."""
-    content = await file.read()
+    content = await file.read(PHOTO_MAX_BYTES + 1)
     if file.content_type not in PHOTO_MIME:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Photo must be PNG, JPEG or WebP")
     if len(content) > PHOTO_MAX_BYTES:
@@ -134,7 +134,7 @@ async def upload_gallery_photo(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Add a photo to the gallery without changing the profile default."""
-    content = await file.read()
+    content = await file.read(PHOTO_MAX_BYTES + 1)
     if file.content_type not in PHOTO_MIME:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Photo must be PNG, JPEG or WebP")
     if len(content) > PHOTO_MAX_BYTES:
@@ -209,8 +209,14 @@ async def delete_gallery_photo(
 
 
 async def photo_data_uri(document: Document) -> str:
-    """Self-contained data URI for the renderer (asset-free HTML)."""
+    """Self-contained canonical data URI for the renderer (asset-free HTML)."""
     raw = await document_storage().aread(document)
     if raw is None or len(raw) > PHOTO_MAX_BYTES:
         return ""
-    return f"data:{document.mime};base64,{base64.b64encode(raw).decode()}"
+    from app.api.v1.me import _canonicalize_photo
+
+    canonical = _canonicalize_photo(raw)
+    if canonical is None:
+        return ""
+    mime, clean = canonical
+    return f"data:{mime};base64,{base64.b64encode(clean).decode()}"
