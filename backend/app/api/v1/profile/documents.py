@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.errors import ValidationError
 from app.models.enums import BackgroundJobType, DocumentKind, DocumentStatus
@@ -62,7 +63,13 @@ async def upload_document(
     allowed = CV_ALLOWED_MIME if kind == DocumentKind.CV else ALLOWED_MIME
     if (file.content_type or "") not in allowed:
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Unsupported file type")
-    content = await file.read()
+    max_bytes = max(1, int(settings.max_upload_mb)) * 1024 * 1024
+    content = await file.read(max_bytes + 1)
+    if len(content) > max_bytes:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"File exceeds {settings.max_upload_mb}MB limit",
+        )
     service = DocumentService(db)
     try:
         document = await service.create_upload(
