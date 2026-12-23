@@ -74,6 +74,11 @@ datas = [
     # Family language catalog (ADR-0024) — cv_languages.py json-loads it at
     # import time, so the frozen bundle must carry it at app/data/catalogs.
     (os.path.join(ROOT, "backend", "app", "data"), "app/data"),
+    # Embedded CV WOFF2 subsets + OFL license read beside cv_fonts.py at render.
+    (
+        os.path.join(ROOT, "backend", "app", "services", "cv", "cv_fonts"),
+        os.path.join("app", "services", "cv", "cv_fonts"),
+    ),
     # Vendored family extension-contract set (ADR-0040 / plan 32): the
     # registry validates manifests against the envelope schema at
     # registration — frozen builds read it from the bundle's contracts/.
@@ -117,6 +122,21 @@ try:
     datas += copy_metadata("fastmcp-slim")
 except Exception:
     pass
+
+# sqlite-vec loads its native vec0 extension from beside its package at runtime;
+# collect_data_files skips shared libraries, so include the wheel's binary.
+import sqlite_vec  # noqa: E402
+
+_sqlite_vec_dir = os.path.dirname(sqlite_vec.__file__)
+_sqlite_vec_libs = [
+    name
+    for name in ("vec0.so", "vec0.dll", "vec0.dylib")
+    if os.path.isfile(os.path.join(_sqlite_vec_dir, name))
+]
+if not _sqlite_vec_libs:
+    raise SystemExit("sqlite_vec native extension is missing from the build environment")
+for _sqlite_vec_lib in _sqlite_vec_libs:
+    datas.append((os.path.join(_sqlite_vec_dir, _sqlite_vec_lib), "sqlite_vec"))
 
 if IS_LINUX:
     typelib_dirs = [
