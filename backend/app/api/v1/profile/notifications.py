@@ -108,9 +108,15 @@ async def stream(
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> StreamingResponse:
-    """SSE: `notification` (new inbox row), `unread` (count), heartbeats."""
-    count = await NotificationService(db).unread_count(user.id)
-    queue = notification_stream.subscribe(user.id)
+    """SSE: `notification` (new inbox row), `unread` (count), heartbeats.
+
+    The request session is closed before returning the stream so the pool
+    connection is released; the stream only reads the process-local hint bus.
+    """
+    user_id = user.id
+    count = await NotificationService(db).unread_count(user_id)
+    await db.close()
+    queue = notification_stream.subscribe(user_id)
 
     async def event_source():
         try:
@@ -129,7 +135,7 @@ async def stream(
                     continue
                 yield _sse(message["event"], message["data"])
         finally:
-            notification_stream.unsubscribe(user.id, queue)
+            notification_stream.unsubscribe(user_id, queue)
 
     return StreamingResponse(event_source(), media_type="text/event-stream", headers=_SSE_HEADERS)
 

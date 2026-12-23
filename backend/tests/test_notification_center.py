@@ -2,6 +2,7 @@
 SSE stream, VAPID subscriptions, admin broadcast."""
 
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -512,6 +513,65 @@ async def test_notification_hub_subscribe_publish(db):
 async def test_stream_endpoint_requires_auth(client):
     response = await client.get("/api/v1/notifications/stream")
     assert response.status_code in (401, 403)
+
+
+async def test_stream_releases_request_session_before_subscribing(monkeypatch):
+    from starlette.requests import Request
+
+    from app.api.v1.profile import notifications as notifications_api
+    from app.services import notification_stream
+
+    order: list[str] = []
+
+    class FakeDb:
+        async def close(self) -> None:
+            order.append("close")
+
+    class FakeService:
+        def __init__(self, _db):
+            pass
+
+        async def unread_count(self, _user_id) -> int:
+            return 2
+
+    queue = object()
+
+    def fake_subscribe(_user_id):
+        order.append("subscribe")
+        return queue
+
+    def fake_unsubscribe(_user_id, _queue):
+        order.append("unsubscribe")
+
+    monkeypatch.setattr(notifications_api, "NotificationService", FakeService)
+    monkeypatch.setattr(notification_stream, "subscribe", fake_subscribe)
+    monkeypatch.setattr(notification_stream, "unsubscribe", fake_unsubscribe)
+
+    request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/api/v1/notifications/stream",
+            "headers": [],
+            "query_string": b"",
+            "scheme": "http",
+            "server": ("test", 80),
+            "client": ("test", 123),
+        }
+    )
+    user = SimpleNamespace(id=uuid4())
+
+    response = await notifications_api.stream(
+        request=request,
+        user=user,
+        db=FakeDb(),
+    )
+    assert response.media_type == "text/event-stream"
+    assert order == ["close", "subscribe"]
+    first_chunk = await response.body_iterator.__anext__()
+    assert "event: unread" in first_chunk
+    await response.body_iterator.aclose()
+    assert order == ["close", "subscribe", "unsubscribe"]
 
 
 async def test_preferences_matrix_shape(client, auth_headers, kinds):
