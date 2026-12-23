@@ -99,9 +99,10 @@ database. Merges are fast-forward only, so rebase/merge `main` before
 tag created by CI **after** the merge:
 
 1. On a `release/vX.Y.Z[-rc.N]` branch, `python3 scripts/version_manager.py
-   set X.Y.Z-rc.N` (or `bump rc`) rewrites the version files and the README
-   badge. Do **not** pass `--git`/`--push`: the tag belongs on the merged
-   commit, not on the branch, and `--push` pushes `main` to every remote.
+   set X.Y.Z-rc.N` (or `bump rc`) rewrites the version files (the README
+   release badge is dynamic and updates from the GitHub release). Do **not**
+   pass `--git`/`--push`: the tag belongs on the merged commit, not on the
+   branch, and `--push` pushes `main` to every remote.
 2. Commit the bump (with the `## [vX.Y.Z-rc.N]` changelog section), push the
    **branch** only, open the PR and wait for the required checks; squash-merge.
 3. `git reset --hard origin/main` — a squash merge is not a fast-forward.

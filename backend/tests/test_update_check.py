@@ -115,3 +115,17 @@ async def test_endpoint_requires_session_and_caches(
 
     second = await client.get("/api/v1/instance/update-check", headers=auth_headers)
     assert second.json() == body
+
+
+def test_prerelease_client_uses_beta_channel(monkeypatch: pytest.MonkeyPatch) -> None:
+    instance._UPDATE_CACHE = None
+    instance._UPDATE_CACHE_AT = None
+    monkeypatch.setattr(instance, "__version__", "0.22.0-rc.8")
+
+    def fake_fetch(_url: str) -> dict[str, Any]:
+        return make_doc("0.21.1", "0.22.0-rc.9")
+
+    monkeypatch.setattr(version_check, "_default_fetch_json", fake_fetch)
+    payload = instance.update_check()
+    assert payload["update_available"] is True
+    assert payload["latest_version"] == "v0.22.0-rc.9"
