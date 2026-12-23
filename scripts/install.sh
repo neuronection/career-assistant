@@ -86,7 +86,7 @@ HEALTH_PATH="$(json_field installer.json healthPath)"
 [ -n "$HEALTH_PATH" ] || HEALTH_PATH="/health"
 READY_PATH="$(json_field installer.json readyPath)"
 DOCS_URL="$(json_field installer.json docsUrl)"
-[ -n "$DOCS_URL" ] || DOCS_URL="https://neuronection.com/docs/career"
+[ -n "$DOCS_URL" ] || DOCS_URL="https://neuronection.com/en/docs/career/"
 # shellcheck disable=SC2034
 SETUP_MODE="$(json_field installer.json setupMode)"
 # Product flags parsed by install_flag_product (read by post_env).
@@ -224,7 +224,7 @@ config_extra() {
     PUBLIC_URL_ENV="CAREER_PUBLIC_URL"
     [ -n "${HEALTH_PATH:-}" ] || HEALTH_PATH="/health"
     [ -n "${IMAGE_ENV:-}" ] || IMAGE_ENV="CAREER_IMAGE"
-    [ -n "${DOCS_URL:-}" ] || DOCS_URL="https://neuronection.com/docs/career"
+    [ -n "${DOCS_URL:-}" ] || DOCS_URL="https://neuronection.com/en/docs/career/"
     return 0
 }
 
@@ -306,8 +306,7 @@ post_start() {
 }
 wait_backend() { wait_for_backend_healthy; }
 
-# readyPath is null at this release (no /ready), so the core skips this; keep a
-# real probe for the release that ships one.
+# wait_ready probes installer.json readyPath; skipped when readyPath is null.
 wait_ready() {
     local interval="${READY_WAIT_INTERVAL:-2}" attempts="${READY_WAIT_ATTEMPTS:-60}"
     local url="http://127.0.0.1:${HTTP_PORT}${READY_PATH}"

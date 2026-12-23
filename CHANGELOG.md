@@ -6,7 +6,7 @@ All notable changes to **Career Assistant** are documented here.
 
 ### Changed
 
-- **Installer artifacts re-synced from the canonical contract.** The generated bootstrap, `installer.json` documentation link (`/en/docs/career/`), `/ready` readiness path, release workflow checkout pin (v7.0.1) and checksum manifest now match the family installer template.
+- **Installer artifacts re-synced from the canonical contract.** The generated bootstrap, `installer.json` documentation link (`/en/docs/career/`), `/ready` readiness path, release workflow checkout pin (v7.0.1), checksum manifest and installer self-test expectations now match the family installer template.
 
 ## [v0.22.0-rc.9] - 2026-12-23
 

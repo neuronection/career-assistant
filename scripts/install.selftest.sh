@@ -104,11 +104,11 @@ assert cfg["repo"] == "neuronection/career-assistant"
 assert cfg["targetPath"] == "scripts/bootstrap.sh"
 assert cfg["imageEnv"] == "CAREER_IMAGE"
 assert cfg["imageKeys"] == ["app"], cfg["imageKeys"]
-assert cfg["readyPath"] is None, "career ships no /ready yet (plan 64 adds it)"
+assert cfg["readyPath"] == "/ready", "career exposes its readiness probe"
 assert cfg["setupMode"] == "first user = admin", cfg["setupMode"]
 assert cfg["defaultPort"] == 8092, cfg["defaultPort"]  # family default (8090/8091/8092)
 assert cfg["healthPath"] == "/health"
-assert cfg["docsUrl"] == "https://neuronection.com/docs/career", cfg["docsUrl"]
+assert cfg["docsUrl"] == "https://neuronection.com/en/docs/career/", cfg["docsUrl"]
 assert cfg["installUrl"] == "https://neuronection.com/install/career.sh", cfg["installUrl"]
 assert cfg["contractVersion"] == "2", cfg["contractVersion"]
 assert cfg["envFile"] == ".env", cfg["envFile"]
@@ -381,8 +381,8 @@ assert_contains "health wait passes" "$CASE_OUT" "App is healthy"
 assert_contains "summary names the URL" "$CASE_OUT" ":$FREE_PORT"
 assert_contains "summary names the image pin" "$CASE_OUT" "$PIN_DIGEST"
 assert_contains "first-admin setup note" "$CASE_OUT" "first user becomes the admin"
-assert_not_contains "no Ready line (career readyPath is null)" "$CASE_OUT" "Ready:"
-assert_contains "summary links the canonical docs" "$CASE_OUT" "https://neuronection.com/docs/career"
+assert_contains "summary names the readiness endpoint" "$CASE_OUT" "Ready:"
+assert_contains "summary links the canonical docs" "$CASE_OUT" "https://neuronection.com/en/docs/career/"
 ENV_SHA="$(sha256sum "$SB/.env" | awk '{print $1}')"
 harness_run "$SB" install.sh
 assert_eq "re-run exits 0" "$RUN_STATUS" "0"
