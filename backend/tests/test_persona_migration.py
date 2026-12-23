@@ -164,6 +164,7 @@ def _decode_json(value):
 _LEGACY_PERSONA_ID = uuid.UUID("11111111-1111-1111-1111-111111111111")
 _LEGACY_VERSION_1 = uuid.UUID("22222222-2222-2222-2222-222222222222")
 _LEGACY_VERSION_2 = uuid.UUID("33333333-3333-3333-3333-333333333333")
+_LEGACY_VERSION_3 = uuid.UUID("55555555-5555-5555-5555-555555555555")
 _LEGACY_LOCALE_ID = uuid.UUID("44444444-4444-4444-4444-444444444444")
 
 
@@ -242,6 +243,18 @@ def _seed_legacy_0031(engine: sa.Engine) -> None:
                 prompt_template="Draft prompt",
                 content_hash="b" * 64,
                 published_at=None,
+            )
+        )
+        conn.execute(
+            versions.insert().values(
+                id=_LEGACY_VERSION_3,
+                persona_id=_LEGACY_PERSONA_ID,
+                version=3,
+                default_locale="en-GB",
+                response_language="fr-FR",
+                prompt_template="Shared locale prompt",
+                content_hash="e" * 64,
+                published_at=datetime(2026, 12, 2, tzinfo=UTC),
             )
         )
         conn.execute(
@@ -364,6 +377,15 @@ def test_persona_draft_and_limits_migration_roundtrips_on_sqlite(tmp_path, monke
                 sa.text("SELECT default_locale FROM ai_persona_versions WHERE version = 2")
             ).scalar_one()
             assert len(default_locale) <= 20
+            languages = dict(
+                conn.execute(
+                    sa.text(
+                        "SELECT version, response_language FROM ai_persona_versions "
+                        "WHERE version IN (1, 3)"
+                    )
+                ).fetchall()
+            )
+            assert languages == {1: "auto", 3: "fr-FR"}
     finally:
         engine.dispose()
     command.upgrade(config, "head")
@@ -401,6 +423,15 @@ def test_persona_draft_and_limits_migration_roundtrips_on_postgres(tmp_path, mon
         try:
             with engine.connect() as conn:
                 assert "ai_persona_drafts" not in sa.inspect(conn).get_table_names()
+                languages = dict(
+                    conn.execute(
+                        sa.text(
+                            "SELECT version, response_language FROM ai_persona_versions "
+                            "WHERE version IN (1, 3)"
+                        )
+                    ).fetchall()
+                )
+                assert languages == {1: "auto", 3: "fr-FR"}
         finally:
             engine.dispose()
     finally:

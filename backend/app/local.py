@@ -152,6 +152,19 @@ def incompatible_message(revision: str | None) -> str:
     )
 
 
+def newer_datastore_message(revision: str | None) -> str:
+    """Operator guidance for a datastore stamped by a newer release."""
+    found = f"schema revision {revision}" if revision else "a newer schema"
+    return (
+        f"This datastore uses {found}, which was created by a newer release.\n"
+        "This release cannot read it, and nothing was changed.\n"
+        "- Desktop (SQLite): install the newer Career Assistant release again, or\n"
+        "  restore a backup made by this release; the live datastore was left untouched.\n"
+        "- Server (PostgreSQL): deploy the matching newer release, or restore a\n"
+        "  compatible backup."
+    )
+
+
 def run_migrations() -> None:
     """Apply pending migrations programmatically at startup.
 

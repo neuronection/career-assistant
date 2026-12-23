@@ -155,11 +155,12 @@ def main(argv: list[str] | None = None) -> int:
 
     # The datastore break guard must run before anything opens the database.
     from app.core.config import settings
+    from app.local import DatabaseVersionError
     from app.storage.datastore_guard import DatastoreQuarantineError, guard_datastore
 
     try:
         guard_datastore(settings)
-    except DatastoreQuarantineError as error:
+    except (DatastoreQuarantineError, DatabaseVersionError) as error:
         _report_startup_error(data_dir, error)
         return 1
 

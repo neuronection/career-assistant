@@ -20,7 +20,12 @@ from pathlib import Path
 from typing import Any
 
 from app.core.config import Settings
-from app.local import DatabaseVersionError, incompatible_message, known_revisions
+from app.local import (
+    DatabaseVersionError,
+    incompatible_message,
+    known_revisions,
+    newer_datastore_message,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +38,7 @@ MARKER_NAME = "datastore-quarantine.json"
 FRESH = "fresh"
 CURRENT = "current"
 PREVIOUS = "previous"
+NEWER = "newer"
 UNREADABLE = "unreadable"
 
 REASON_SCHEMA = "incompatible-schema"
@@ -83,6 +89,17 @@ def _sync_url(url: str) -> str:
     return url
 
 
+def _revision_state(revision: str) -> str:
+    known = known_revisions()
+    if revision in known:
+        return CURRENT
+    if revision.isdigit() and len(revision) == 4:
+        latest = max((int(item) for item in known if item.isdigit()), default=0)
+        if int(revision) > latest:
+            return NEWER
+    return PREVIOUS
+
+
 def _probe_sqlite(db_path: Path) -> tuple[str, str | None]:
     try:
         if not db_path.exists() or db_path.stat().st_size == 0:
@@ -100,7 +117,7 @@ def _probe_sqlite(db_path: Path) -> tuple[str, str | None]:
             row = None
         revision = str(row[0]) if row and row[0] is not None else None
         if revision is not None:
-            return (CURRENT if revision in known_revisions() else PREVIOUS), revision
+            return _revision_state(revision), revision
         tables = [
             str(entry[0])
             for entry in connection.execute(
@@ -127,7 +144,7 @@ def _probe_server(url: str) -> tuple[str, str | None]:
                 row = connection.execute(text("SELECT version_num FROM alembic_version")).first()
                 revision = str(row[0]) if row and row[0] is not None else None
             if revision is not None:
-                return (CURRENT if revision in known_revisions() else PREVIOUS), revision
+                return _revision_state(revision), revision
             tables = [name for name in inspector.get_table_names() if name != "alembic_version"]
             return (PREVIOUS if tables else FRESH), None
     finally:
@@ -155,6 +172,8 @@ def database_state(url: str | None = None) -> tuple[str, str | None]:
 def assert_compatible_database(url: str | None = None) -> None:
     """Refuse a datastore this release cannot read, before anything opens it."""
     state, revision = database_state(url)
+    if state == NEWER:
+        raise DatabaseVersionError(newer_datastore_message(revision))
     if state == PREVIOUS:
         raise DatabaseVersionError(incompatible_message(revision))
     if state == UNREADABLE:
@@ -276,6 +295,8 @@ def guard_datastore(settings: Settings) -> QuarantineNotice | None:
     state, revision = _probe_sqlite(db_path)
     if state in (FRESH, CURRENT):
         return None
+    if state == NEWER:
+        raise DatabaseVersionError(newer_datastore_message(revision))
     return quarantine(
         settings,
         reason=REASON_UNREADABLE if state == UNREADABLE else REASON_SCHEMA,
