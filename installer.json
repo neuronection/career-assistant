@@ -17,10 +17,10 @@
   "defaultDirName": "career-assistant",
   "defaultPort": 8092,
   "healthPath": "/health",
-  "readyPath": null,
+  "readyPath": "/ready",
   "setupMode": "first user = admin",
   "minRamGb": 4,
-  "docsUrl": "https://neuronection.com/docs/career",
+  "docsUrl": "https://neuronection.com/en/docs/career/",
   "installUrl": "https://neuronection.com/install/career.sh",
   "contractVersion": "2",
   "installFlags": [
