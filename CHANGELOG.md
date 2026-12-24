@@ -4,6 +4,10 @@ All notable changes to **Career Assistant** are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Capability guide links to the Personas user guide at its published docs slug (`personas-guide`).** The `ai-personas` showcase card now resolves on the docs hub instead of pointing at a non-existent `user/personas` route.
+
 ## [v0.22.0] - 2026-12-23
 
 ### Added
